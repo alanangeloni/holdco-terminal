@@ -16,9 +16,10 @@ npm run dev
 Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
 ```bash
-npm test        # vitest, including the API and the wall tests
-npm run lint    # eslint
-npm run build   # production build
+npm test            # vitest, including the API and the wall tests
+npm run lint        # eslint
+npm run typecheck   # next typegen, then tsc --noEmit
+npm run build       # production build
 ```
 
 The first request seeds the demo book and the demo roster. There are **no passwords**: open `/switch` and pick a person or an agent to view the terminal as them.
