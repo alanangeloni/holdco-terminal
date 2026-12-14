@@ -41,12 +41,18 @@ await page.evaluate(() => {
 })
 await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" })
 await page.waitForSelector('[data-testid="boot-sequence"]', { state: "visible", timeout: 8000 })
-await page.waitForTimeout(340)
+// The sequence takes ~2.4s in full mode; sample three beats inside it, allowing
+// for screenshot latency rather than assuming it is free.
+const bootStart = Date.now()
 await shot(page, "01-boot-system-checks-cold-start")
-await page.waitForTimeout(620)
-await shot(page, "02-boot-clearance-resolved")
-await page.waitForTimeout(900)
-await shot(page, "03-boot-operator-authenticated")
+for (const [at, name] of [
+  [1150, "02-boot-clearance-resolved"],
+  [2050, "03-boot-operator-authenticated"],
+]) {
+  const wait = at - (Date.now() - bootStart)
+  if (wait > 0) await page.waitForTimeout(wait)
+  await shot(page, name)
+}
 await page.waitForSelector('[data-testid="boot-sequence"]', { state: "detached", timeout: 8000 }).catch(() => {})
 await page.waitForTimeout(800)
 
