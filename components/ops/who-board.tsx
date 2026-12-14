@@ -5,6 +5,7 @@ import { useState } from "react"
 import { cn } from "cn"
 import { BarList, Empty, FilterChip, PageHead, Panel, SegTabs, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { ActorBadge, ActorStatusTag, CompanyTag, PriorityTag, StatusDot, TaskStatusTag, completedWithin, dueLabel, isOverdue, isStale, relativeTime } from "@/components/ops/ui"
+import { StatusPip } from "@/components/warroom/kit"
 import { useOpsRoster, useOpsTasks } from "@/lib/ops/client"
 import { companyName } from "@/lib/ops/companies"
 import type { Actor, Task } from "@/lib/ops/types"
@@ -95,6 +96,8 @@ export function WhoBoard() {
           <Stat label="Open tasks" value={String(work.length)} sub="across the book" />
           <Stat label="Done today" value={String(completedWithin(work, 24).length)} sub="last 24 hours" />
         </StatStrip>
+
+        <OperatorStatusStrip actors={people} tasks={work} />
 
         <div className="flex flex-wrap items-center gap-1">
           {([
@@ -280,5 +283,49 @@ export function WhoBoard() {
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * The unit-status board: every operator as a lamp with the work they are holding.
+ * It reads the same roster and task rows the board above does, so it can never
+ * disagree with them, and it adds no new source of truth.
+ */
+function OperatorStatusStrip({ actors, tasks }: { actors: Actor[]; tasks: Task[] }) {
+  if (!actors.length) return null
+  const mission = (actor: Actor) => {
+    const mine = tasks.filter((task) => task.assigneeActorId === actor.id && task.status !== "done")
+    return mine.find((task) => task.status === "blocked") ?? mine.find((task) => task.status === "doing") ?? mine[0] ?? null
+  }
+  const ordered = [...actors].sort((left, right) => {
+    const weight = (actor: Actor) => (actor.status === "blocked" ? 0 : actor.status === "active" ? 1 : actor.status === "idle" ? 2 : 3)
+    return weight(left) - weight(right) || left.name.localeCompare(right.name)
+  })
+  return (
+    <Panel title={`Unit status · ${ordered.length}`} sub="Agents and people as operators, with the mission in front of them." bodyClassName="p-0">
+      <div className="grid gap-px bg-border/70 sm:grid-cols-2 xl:grid-cols-3">
+        {ordered.map((actor) => {
+          const next = mission(actor)
+          const tone = actor.status === "blocked" ? "down" : actor.status === "active" ? "up" : actor.status === "idle" ? "warn" : "idle"
+          return (
+            <Link
+              key={actor.id}
+              href={`/operations/team/${actor.id}`}
+              className="flex min-w-0 items-start gap-2 bg-card px-2.5 py-2 hover:bg-muted/40"
+            >
+              <StatusPip tone={tone} live={actor.status === "active"} label={actor.status} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-medium">{actor.name}</span>
+                <span className="block truncate font-mono text-[9px] tracking-[0.12em] text-muted-foreground uppercase">
+                  {actor.kind} · {actor.status} · {relativeTime(actor.lastCheckinAt)}
+                </span>
+                <span className="mt-0.5 block truncate text-[11px] text-foreground/85">{next ? next.title : "No mission assigned"}</span>
+              </span>
+              {next?.status === "blocked" ? <Tag tone="down">blocked</Tag> : actor.kind === "agent" ? <Tag tone="info">agent</Tag> : null}
+            </Link>
+          )
+        })}
+      </div>
+    </Panel>
   )
 }

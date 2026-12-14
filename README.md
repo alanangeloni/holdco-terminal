@@ -2,6 +2,8 @@
 
 A dense, terminal-style operating picture for a holding company. It keeps the jobs of a ledger, an analytics view, and a company notebook in one dark terminal: structure, statements, customers, vendors, cash, audience, people, agents, assets, work, and the corporate record.
 
+The default look is now the **War Room**: a situation room over the same close, with a boot sequence on the way in, a portfolio theatre map, a threat board, a capital allocation cockpit, an operator console on the keyboard, and a unit-status board for the agents. The previous **Terminal** look and every other style on `/styles` are still there, and the original Command desk is one toggle away on the Command page.
+
 Alongside the book sits a **command center** for the people and the agents: a roster with company-level access walls, a live "who is working on what" board, tasks, a collab space, an activity feed, and a small HTTP API so an outside agent can report in.
 
 The book itself (statements, invoices, and the rest) lives in this browser. The command center is server-backed, because a wall that only hides rows in the browser is not a wall.
@@ -91,11 +93,30 @@ Consolidation adds subsidiary books without eliminating intercompany loans. Thos
 
 ## Design notes
 
-The terminal look is the default, and the other styles on `/styles` still work: every new surface uses the same design tokens (`--amber`, `--up`, `--down`, `--border`, `--card`) rather than hard-coded colors.
+The **War Room** is the default look. The other styles on `/styles` still work: every new surface uses the same design tokens (`--amber`, `--up`, `--down`, `--border`, `--card`) rather than hard-coded colors, and the tactical garnish — corner brackets, scanline wash, the glow on critical items — is scoped to `[data-style="warroom"]` in `globals.css`, so every other look gets a plain hairline panel instead.
+
+The terminal look is still available, and the other styles on `/styles` still work the same way they always did.
 
 Charts follow one rule: **green for up, red for down, never blue** for anything directional. The palette's fourth slot is a warm clay rather than a blue so a third series still separates from the up/down pair. The sparkline keeps its original behaviour.
 
 Numbers use tabular figures and are right-aligned in every table.
+
+### War Room surfaces
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Boot sequence | over Command, after a sign-in | Skips on any key, is short after the first visit on a browser, and stops entirely under `prefers-reduced-motion`. No password, no typed credential: clearance is read from the session the switcher set. |
+| War Room layout | `/` | Situation-room grid: feed ribbon, readouts, portfolio theatre, threat board, capital deployment, allocation cockpit, agent ops, then the full statement tables. Toggle to **Desk** for the original Command desk. |
+| Allocation cockpit | `/capital` and the Command page | Every open ask side by side with the owner-earnings math, a conviction reading, a decision log, and Kill / Park / Double down. Those write to the existing ask record, so the Kills and parks table below it updates. |
+| Operator console | `Ctrl K` or `/` | Keyboard-first: desks, companies, open tasks, agents, customers, documents, and the capital asks. Arrows move, Enter opens, Escape closes. |
+| Unit-status board | `/operations/who` | Every person and agent as an operator with the mission in front of them. Reads the same roster and task rows the board does. |
+| Sound | header toggle, `/styles` | Off by default. Short synthesised cues, no audio files. |
+| Replay the boot | `/styles` | Forgets the "seen" flag so the full sequence runs once more. |
+
+Allocation figures are derived in `lib/alloc.ts` from the ask, the company's closed month, and the holdco hurdle — the console divides one real figure by another and never invents a number. `lib/warroom.ts` does the same for the theatre map, threat board, and feed.
+
+A company-scoped session keeps the wall on the new surfaces: the theatre map drops dry powder, the #1 priority and the ask book (they are holdco-level records), the allocation cockpit and capital deployment panel are not rendered, and the operator console indexes the book through `filterBook` so no walled company or ask can be surfaced.
+
 
 ## Data
 

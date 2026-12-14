@@ -8,7 +8,10 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Empty, MiniActions, PageHead, Panel, Stat, StatStrip, TermTable } from "@/components/terminal/kit"
+import { AllocationDesk } from "@/components/warroom/allocation"
+import { OpsLink } from "@/components/warroom/kit"
 import { CONFIDENCE_LABEL, RECOMMENDATION_LABEL, killAndParkLog, latestDecided, openAsks, stealsPriority } from "@/lib/capital"
+import { allocationOptions } from "@/lib/alloc"
 import { dayLabel, money } from "@/lib/format"
 import { usePortfolio } from "@/lib/store"
 import { useScopedBook } from "@/lib/scope"
@@ -102,8 +105,22 @@ export function CapitalDesk() {
           <Stat label="Killed or parked" value={String(log.length)} sub="kept on the record" />
           <Stat label="#1 priority" value={priority?.name ?? "None"} sub="next dollar lands here" />
         </StatStrip>
-        <section className="grid gap-3 border border-border bg-card px-2.5 py-2 md:grid-cols-[180px_240px_1fr_auto] md:items-end">
-          <label className="grid gap-1">
+        <AllocationDesk
+          book={book}
+          currency={book.holdcos[0]?.currency ?? "USD"}
+          holdcoWide
+          options={allocationOptions(book)}
+          title="Allocate the next dollar"
+          limit={6}
+          sub="Every open ask side by side, with the owner-earnings math and the conviction read."
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <OpsLink href="/">War room</OpsLink>
+          <span className="font-mono text-[9.5px] text-muted-foreground">
+            Kill, park, and double down write to the same ask record the tables below show.
+          </span>
+        </div>
+        <section className="grid gap-3 border border-border bg-card px-2.5 py-2 md:grid-cols-[180px_240px_1fr_auto] md:items-end">          <label className="grid gap-1">
             <span className="text-[10px] tracking-wider text-amber uppercase">Dry powder</span>
             <Input value={cash} type="number" min={0} onChange={(event) => setCash(event.target.value)} className="h-8 font-mono text-xs" />
           </label>

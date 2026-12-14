@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from "react"
 import { PageHead } from "@/components/terminal/kit"
 import { cn } from "cn"
+import { replayBoot } from "@/components/warroom/boot"
+import { SoundToggle } from "@/components/warroom/sound-toggle"
 import {
   parseStyleSnapshot,
   STYLE_SERVER_SNAPSHOT,
@@ -117,6 +119,25 @@ export function StyleDesk() {
         lede="One skin for the whole book. It stays on this browser."
       />
       <div className="style-list flex max-w-3xl flex-col gap-3 p-3">
+        <div className="wr-corners relative flex flex-wrap items-center gap-3 border border-border bg-card px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <div className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Ops settings</div>
+            <p className="text-xs text-muted-foreground">
+              Sound is off by default and only covers this browser. The boot sequence runs once per browser, is skippable with any key, and stops
+              entirely when the system asks for reduced motion.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <SoundToggle />
+            <button
+              type="button"
+              onClick={replayBoot}
+              className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber"
+            >
+              Replay boot
+            </button>
+          </div>
+        </div>
         {STYLES.map((item) => {
           const on = style === item.id
           return (
