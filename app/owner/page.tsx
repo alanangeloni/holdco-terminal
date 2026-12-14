@@ -1,7 +1,6 @@
-"use client"
-
 import { OwnerDesk } from "@/components/desks/owner-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <OwnerDesk />
+export default async function Page() {
+  return gate("/owner", <OwnerDesk />)
 }

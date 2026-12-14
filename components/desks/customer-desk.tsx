@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { Empty, Num, PageHead, Panel, TermTable } from "@/components/terminal/kit"
+import { Empty, Meter, Num, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { pct } from "@/lib/format"
 import { kpiMiss } from "@/lib/alerts"
 import {
@@ -18,9 +18,10 @@ import {
   weightedPipeline,
 } from "@/lib/additions"
 import { usePortfolio } from "@/lib/store"
+import { useScopedBook } from "@/lib/scope"
 
 export function CustomerDesk() {
-  const book = usePortfolio()
+  const book = useScopedBook()
   const saveMemo = usePortfolio((state) => state.saveMemo)
   const memo = book.memos.find((item) => item.period === book.asOf)
   const [changed, setChanged] = useState(memo?.changed ?? "")
@@ -42,8 +43,25 @@ export function CustomerDesk() {
         title="Customer's math"
         job="See who the revenue depends on, and write the memo for the close."
         lede="Concentration, retention, input metrics, and the note of what changed. The board pack still prints beside this."
+        meta={
+          <>
+            <span>{customers.length} customers</span>
+            <span>·</span>
+            <span>{vendors.length} vendors</span>
+            <span>·</span>
+            <span>{decisions.length} decisions on the record</span>
+          </>
+        }
       />
       <div className="grid gap-2 p-2 lg:p-3">
+        <StatStrip>
+          <Stat label="Revenue" value={<Num value={revenue} />} sub="this close" />
+          <Stat label="Cost" value={<Num value={cost} />} sub="cogs and opex" />
+          <Stat label="Largest customer" value={pct(largestShare(customerShares(book), revenue).share)} sub={largestShare(customerShares(book), revenue).name} />
+          <Stat label="Largest vendor" value={pct(largestShare(vendorShares(book), cost).share)} sub={largestShare(vendorShares(book), cost).name} />
+          <Stat label="Retained" value={pct(retained.share)} sub={`${retained.customers} customers from last year`} />
+          <Stat label="Weighted pipeline" value={<Num value={weightedPipeline(book)} />} sub={`${book.deals.filter((deal) => deal.stage !== "lost").length} open deals`} />
+        </StatStrip>
         <div className="grid gap-2 xl:grid-cols-3">
           <Panel title="Largest customer">
             <div className="text-sm">{largestShare(customers, revenue).name}</div>
@@ -58,15 +76,22 @@ export function CustomerDesk() {
             <div className="font-mono text-xs text-muted-foreground">{pct(retained.share)} of this close · {retained.customers} customers</div>
           </Panel>
         </div>
-        <Panel title="Customer concentration" bodyClassName="p-0">
+        <Panel title="Customer concentration" sub="Invoiced value, not contracted value." bodyClassName="p-0">
           <TermTable
             rows={customers}
             empty="No invoices."
             getKey={(row) => row.name}
+            dense
             columns={[
               { key: "name", header: "Customer", render: (row) => row.name },
-              { key: "amt", header: "Invoiced", className: "text-right", render: (row) => <Num value={row.amount} /> },
-              { key: "share", header: "Share", className: "text-right", render: (row) => pct(revenue ? row.amount / revenue : 0) },
+              { key: "amt", header: "Invoiced", align: "right", render: (row) => <Num value={row.amount} /> },
+              { key: "share", header: "Share", align: "right", render: (row) => pct(revenue ? row.amount / revenue : 0) },
+              {
+                key: "bar",
+                header: "",
+                width: "8rem",
+                render: (row) => <Meter value={revenue ? (row.amount / revenue) * 100 : 0} tone={revenue && row.amount / revenue > 0.25 ? "warn" : "info"} />,
+              },
             ]}
           />
         </Panel>
@@ -78,7 +103,7 @@ export function CustomerDesk() {
             <KpiList rows={outputs} />
           </Panel>
         </div>
-        <Panel title="Close memo">
+        <Panel title="Close memo" sub="What changed, what we are doing about it, and what we are deliberately not doing.">
           <form
             className="grid gap-2"
             onSubmit={(event) => {
@@ -97,7 +122,7 @@ export function CustomerDesk() {
             </div>
           </form>
         </Panel>
-        <Panel title="Pipeline, probability weighted">
+        <Panel title="Pipeline, probability weighted" sub="Each deal at its own probability, or the stage default when none is set.">
           <div className="text-sm"><Num value={weightedPipeline(book)} /></div>
           <div className="mt-2 grid gap-1 text-xs">
             {book.deals.filter((deal) => deal.stage !== "lost").map((deal) => (
@@ -108,13 +133,15 @@ export function CustomerDesk() {
             ))}
           </div>
         </Panel>
-        <Panel title="Decisions">
+        <Panel title="Decisions" sub="Every decision page keeps its reversibility and its review date.">
           {decisions.length === 0 ? <Empty>No decisions yet.</Empty> : decisions.map((page) => (
             <div key={page.id} className="border-b border-border/70 py-2 text-xs">
               <Link className="hover:text-amber" href={`/companies/${page.companyId}?tab=wiki`}>{page.title}</Link>
-              <div className="text-muted-foreground">
-                {page.reversible === undefined ? "Reversibility not set" : page.reversible ? "Reversible" : "One way"}
-                {page.reviewDate ? ` · review ${page.reviewDate}` : ""}
+              <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                <Tag tone={page.reversible === false ? "down" : page.reversible ? "up" : "neutral"}>
+                  {page.reversible === undefined ? "reversibility not set" : page.reversible ? "reversible" : "one way"}
+                </Tag>
+                {page.reviewDate ? <span className="font-mono text-[9.5px]">review {page.reviewDate}</span> : null}
               </div>
             </div>
           ))}
@@ -134,7 +161,7 @@ function MemoField({ label, value, onChange }: { label: string; value: string; o
 }
 
 function KpiList({ rows }: { rows: { id: string; companyId: string; name: string; actual: number; target: number; unit: string; direction: "up" | "down" }[] }) {
-  const book = usePortfolio()
+  const book = useScopedBook()
   if (!rows.length) return <Empty>None tagged.</Empty>
   return (
     <div>

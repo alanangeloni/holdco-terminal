@@ -1,7 +1,6 @@
-"use client"
-
 import { HoldingsDesk } from "@/components/desks/holdings-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <HoldingsDesk />
+export default async function Page() {
+  return gate("/holdings", <HoldingsDesk />)
 }

@@ -1,7 +1,6 @@
-"use client"
-
 import { CommandDesk } from "@/components/desks/command-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <CommandDesk />
+export default async function Page() {
+  return gate("/", <CommandDesk />)
 }

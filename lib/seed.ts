@@ -86,12 +86,12 @@ interface Profile {
   seed: number
 }
 
-const HOLDCO_NAME = "Meridian Peak Holdings"
+const HOLDCO_NAME = "Northgate Holdings"
 
 const profiles: Profile[] = [
   {
     id: "c_northglass",
-    holdcoId: "h_meridian",
+    holdcoId: "h_northgate",
     name: "Northglass Systems",
     legalName: "Northglass Systems, Inc.",
     industry: "Vertical software",
@@ -132,7 +132,7 @@ const profiles: Profile[] = [
   },
   {
     id: "c_helio",
-    holdcoId: "h_meridian",
+    holdcoId: "h_northgate",
     name: "Helio Freight",
     legalName: "Helio Freight LLC",
     industry: "Logistics",
@@ -172,7 +172,7 @@ const profiles: Profile[] = [
   },
   {
     id: "c_vesper",
-    holdcoId: "h_meridian",
+    holdcoId: "h_northgate",
     name: "Vesper & Rye",
     legalName: "Vesper & Rye Coffee, Inc.",
     industry: "Retail coffee",
@@ -213,7 +213,7 @@ const profiles: Profile[] = [
   },
   {
     id: "c_lumen",
-    holdcoId: "h_meridian",
+    holdcoId: "h_northgate",
     name: "Lumen Field Co",
     legalName: "Lumen Field Co.",
     industry: "Facilities services",
@@ -933,7 +933,7 @@ export function seed(): Book {
   }
 
   const banks = [
-    bankFor("c_northglass", "First Meridian Bank", "4412", 0.78, 1),
+    bankFor("c_northglass", "First Northgate Bank", "4412", 0.78, 1),
     bankFor("c_northglass", "Treasury Reserve", "9021", 0.22, 2),
     bankFor("c_helio", "Lakeshore Bank", "1884", 0.7, 1),
     bankFor("c_helio", "Operating Sweep", "1885", 0.3, 2),
@@ -974,9 +974,9 @@ export function seed(): Book {
   return {
     holdcos: [
       {
-        id: "h_meridian",
-        name: "Meridian Peak",
-        legalName: "Meridian Peak Holdings, Inc.",
+        id: "h_northgate",
+        name: "Northgate Holdings",
+        legalName: "Northgate Holdings, Inc.",
         jurisdiction: "Delaware",
         entityType: "c-corp",
         founded: "2014",
@@ -999,7 +999,7 @@ export function seed(): Book {
       {
         id: "db_helio",
         companyId: "c_helio",
-        lender: "First Meridian Bank",
+        lender: "First Northgate Bank",
         principal: 1500000,
         rate: 0.0725,
         maturity: "2029-06-30",

@@ -1,7 +1,6 @@
-"use client"
-
 import { CustomerDesk } from "@/components/desks/customer-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <CustomerDesk />
+export default async function Page() {
+  return gate("/demand", <CustomerDesk />)
 }

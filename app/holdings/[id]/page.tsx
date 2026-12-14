@@ -1,9 +1,7 @@
-"use client"
-
-import { useParams } from "next/navigation"
 import { HoldcoDesk } from "@/components/desks/record-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  const params = useParams<{ id: string }>()
-  return <HoldcoDesk id={String(params.id)} />
+export default async function Page({ params }: PageProps<"/holdings/[id]">) {
+  const { id } = await params
+  return gate("/holdings", <HoldcoDesk id={id} />)
 }

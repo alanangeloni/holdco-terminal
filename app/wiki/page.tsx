@@ -1,7 +1,6 @@
-"use client"
-
 import { WikiDesk } from "@/components/desks/firm-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <WikiDesk />
+export default async function Page() {
+  return gate("/wiki", <WikiDesk />)
 }

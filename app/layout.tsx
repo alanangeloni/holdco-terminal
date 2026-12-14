@@ -3,6 +3,9 @@ import { Barlow_Condensed, IBM_Plex_Mono, IBM_Plex_Sans, Inter, Newsreader, Patr
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Shell } from "@/components/shell/shell"
 import { STYLE_BOOT } from "@/lib/style"
+import { ScopeProvider, type ScopeValue } from "@/lib/scope"
+import { currentPrincipal } from "@/lib/db/session"
+import { ensureSeed } from "@/lib/ops/seed"
 import "./globals.css"
 
 const sans = IBM_Plex_Sans({
@@ -47,17 +50,41 @@ const patrick = Patrick_Hand({
 
 export const metadata: Metadata = {
   title: "Holdco Terminal",
-  description: "Bloomberg-style operating picture for a holding company: books, cash, audience, people, and the corporate record.",
+  description: "Terminal-style operating picture for a holding company: books, cash, audience, people, and the corporate record.",
 }
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+async function scopeValue(): Promise<ScopeValue> {
+  try {
+    await ensureSeed()
+    const principal = await currentPrincipal()
+    if (!principal) {
+      return { actorId: null, name: "Demo viewer", role: "owner", kind: "human", companyIds: null, signedIn: false }
+    }
+    const holdcoWide = principal.role === "owner" || principal.role === "admin"
+    return {
+      actorId: principal.actorId,
+      name: principal.name,
+      role: principal.role,
+      kind: principal.kind,
+      companyIds: holdcoWide ? null : principal.companyIds,
+      signedIn: true,
+    }
+  } catch {
+    return { actorId: null, name: "Demo viewer", role: "owner", kind: "human", companyIds: null, signedIn: false }
+  }
+}
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const scope = await scopeValue()
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable} ${inter.variable} ${newsreader.variable} ${silkscreen.variable} ${barlow.variable} ${patrick.variable} dark h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full bg-background text-foreground">
         <script dangerouslySetInnerHTML={{ __html: STYLE_BOOT }} />
-        <TooltipProvider>
-          <Shell>{children}</Shell>
-        </TooltipProvider>
+        <ScopeProvider value={scope}>
+          <TooltipProvider>
+            <Shell scope={scope}>{children}</Shell>
+          </TooltipProvider>
+        </ScopeProvider>
       </body>
     </html>
   )

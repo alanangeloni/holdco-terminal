@@ -1,7 +1,6 @@
-"use client"
-
 import { StyleDesk } from "@/components/desks/style-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <StyleDesk />
+export default async function Page() {
+  return gate("/styles", <StyleDesk />)
 }

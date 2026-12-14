@@ -1,7 +1,6 @@
-"use client"
-
 import { WorkDesk } from "@/components/desks/firm-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <WorkDesk />
+export default async function Page() {
+  return gate("/work", <WorkDesk />)
 }

@@ -41,6 +41,16 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: "Command center",
+    items: [
+      { href: "/operations/who", code: "WHO", label: "Who is on what" },
+      { href: "/operations/tasks", code: "TSK", label: "Tasks" },
+      { href: "/operations/collab", code: "CHN", label: "Channels" },
+      { href: "/operations/team", code: "TEA", label: "Roster" },
+      { href: "/operations/activity", code: "ACT", label: "Activity" },
+    ],
+  },
+  {
     group: "Record",
     items: [
       { href: "/corporate", code: "COR", label: "Corporate" },
@@ -57,5 +67,26 @@ export const NAV: { group: string; items: NavItem[] }[] = [
 export function navActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/"
   if (href === "/holdings") return pathname.startsWith("/holdings") || pathname.startsWith("/companies")
+  if (href === "/operations/team") return pathname === "/operations/team" || pathname.startsWith("/operations/team/")
   return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+/** Desks a holdco-wide session sees. Company members lose the rolled-up views. */
+const HOLDCO_ONLY = new Set([
+  "/owner",
+  "/demand",
+  "/week",
+  "/capital",
+  "/ideas",
+  "/holdings",
+  "/treasury",
+  "/reports",
+])
+
+export function navFor(holdcoWide: boolean) {
+  if (holdcoWide) return NAV
+  return NAV.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !HOLDCO_ONLY.has(item.href)),
+  })).filter((group) => group.items.length > 0)
 }

@@ -1,7 +1,6 @@
-"use client"
-
 import { ScorecardDesk } from "@/components/desks/record-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <ScorecardDesk />
+export default async function Page() {
+  return gate("/scorecard", <ScorecardDesk />)
 }

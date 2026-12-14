@@ -1,7 +1,6 @@
-"use client"
-
 import { TreasuryDesk } from "@/components/desks/finance-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <TreasuryDesk />
+export default async function Page() {
+  return gate("/treasury", <TreasuryDesk />)
 }

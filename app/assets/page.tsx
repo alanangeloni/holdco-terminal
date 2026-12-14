@@ -1,7 +1,6 @@
-"use client"
-
 import { AssetsDesk } from "@/components/desks/firm-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <AssetsDesk />
+export default async function Page() {
+  return gate("/assets", <AssetsDesk />)
 }

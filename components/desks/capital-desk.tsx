@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Empty, MiniActions, PageHead, Panel, TermTable } from "@/components/terminal/kit"
+import { Empty, MiniActions, PageHead, Panel, Stat, StatStrip, TermTable } from "@/components/terminal/kit"
 import { CONFIDENCE_LABEL, RECOMMENDATION_LABEL, killAndParkLog, latestDecided, openAsks, stealsPriority } from "@/lib/capital"
 import { dayLabel, money } from "@/lib/format"
 import { usePortfolio } from "@/lib/store"
+import { useScopedBook } from "@/lib/scope"
 import type { CapitalAsk, Company, Idea, Recommendation } from "@/lib/types"
 
 function subjectName(ask: CapitalAsk, companies: Company[], ideas: Idea[]) {
@@ -42,7 +43,7 @@ function askAmount(ask: CapitalAsk) {
 }
 
 export function CapitalDesk() {
-  const book = usePortfolio()
+  const book = useScopedBook()
   const updateCapital = usePortfolio((state) => state.updateCapital)
   const deleteAsk = usePortfolio((state) => state.deleteAsk)
   const capital = book.capital
@@ -81,9 +82,26 @@ export function CapitalDesk() {
         title="Capital"
         job="See which ask gets the next dollar."
         lede="Open asks, the latest call, and the log of kills and parks. Dry powder is cash you can deploy. It is separate from operating cash, and it can be zero."
+        meta={
+          <>
+            <span>{openRows.length} open asks</span>
+            <span>·</span>
+            <span>{log.length} killed or parked</span>
+            <span>·</span>
+            <span>call dated {capital.callDate || "—"}</span>
+          </>
+        }
         actions={<Button size="sm" onClick={() => { setEditing(null); setAskOpen(true) }}>New ask</Button>}
       />
       <div className="grid gap-2 p-2 lg:p-3">
+        <StatStrip>
+          <Stat label="Dry powder" value={<span className="font-mono tabular-nums">{money(capital.deployableCash)}</span>} sub="available to deploy" />
+          <Stat label="Open asks" value={String(openRows.length)} sub={`${openRows.filter((row) => row.kind === "cash").length} for cash`} />
+          <Stat label="Recommended" value={String(openRows.filter((row) => row.recommendation === "do").length)} sub={`${openRows.filter((row) => row.recommendation === "dont").length} to decline`} />
+          <Stat label="Stealing focus" value={String(openRows.filter((row) => stealsPriority(row)).length)} sub="would displace #1" />
+          <Stat label="Killed or parked" value={String(log.length)} sub="kept on the record" />
+          <Stat label="#1 priority" value={priority?.name ?? "None"} sub="next dollar lands here" />
+        </StatStrip>
         <section className="grid gap-3 border border-border bg-card px-2.5 py-2 md:grid-cols-[180px_240px_1fr_auto] md:items-end">
           <label className="grid gap-1">
             <span className="text-[10px] tracking-wider text-amber uppercase">Dry powder</span>
@@ -104,7 +122,7 @@ export function CapitalDesk() {
           <p className="text-[11px] text-muted-foreground">Available to buy or fund things. Operating cash stays on the treasury desk.</p>
           <Button size="sm" variant="outline" onClick={saveCall}>Save call</Button>
         </section>
-        <Panel title="Latest call">
+        <Panel title="Latest call" sub="The call note is the sentence the whole desk is arguing about.">
           <div className="grid gap-2">
             <label className="grid max-w-xs gap-1">
               <span className="text-[10px] tracking-wider text-amber uppercase">Call date</span>
@@ -124,14 +142,15 @@ export function CapitalDesk() {
             )}
           </div>
         </Panel>
-        <Panel title={`Open asks · ${openRows.length}`} bodyClassName="p-0">
+        <Panel title={`Open asks · ${openRows.length}`} sub="Every open ask, with the recommendation, the why, and the cheaper alternative." bodyClassName="p-0">
           <TermTable
             rows={openRows}
             empty="No open asks."
             getKey={(row) => row.id}
+            dense
             columns={[
               { key: "for", header: "For", render: (row) => <Subject ask={row} companies={book.companies} ideas={book.ideas} /> },
-              { key: "ask", header: "Ask", render: (row) => <span className="font-mono">{askAmount(row)}</span> },
+              { key: "ask", header: "Ask", align: "right", render: (row) => <span className="font-mono tabular-nums">{askAmount(row)}</span> },
               {
                 key: "call",
                 header: "Call",
@@ -144,7 +163,7 @@ export function CapitalDesk() {
               },
               { key: "why", header: "Why", render: (row) => row.why },
               { key: "instead", header: "Instead", render: (row) => row.alternatives },
-              { key: "confidence", header: "Confidence", render: (row) => <span className="font-mono text-[10px] uppercase">{CONFIDENCE_LABEL[row.confidence]}</span> },
+              { key: "confidence", header: "Confidence", align: "right", render: (row) => <span className="font-mono text-[10px] uppercase">{CONFIDENCE_LABEL[row.confidence]}</span> },
               {
                 key: "focus",
                 header: "Focus",
@@ -158,7 +177,7 @@ export function CapitalDesk() {
               {
                 key: "act",
                 header: "",
-                className: "text-right",
+                align: "right",
                 render: (row) => (
                   <MiniActions
                     onEdit={() => { setEditing(row); setAskOpen(true) }}
@@ -169,11 +188,12 @@ export function CapitalDesk() {
             ]}
           />
         </Panel>
-        <Panel title="Kills and parks" bodyClassName="p-0">
+        <Panel title="Kills and parks" sub="Declined and parked asks stay here so the same argument does not come back twice." bodyClassName="p-0">
           <TermTable
             rows={log}
             empty="No kills or parks yet."
             getKey={(row) => row.id}
+            dense
             columns={[
               { key: "date", header: "Date", render: (row) => <span className="font-mono">{row.decidedAt ? dayLabel(row.decidedAt) : "—"}</span> },
               { key: "for", header: "For", render: (row) => <Subject ask={row} companies={book.companies} ideas={book.ideas} /> },
@@ -187,7 +207,7 @@ export function CapitalDesk() {
               {
                 key: "act",
                 header: "",
-                className: "text-right",
+                align: "right",
                 render: (row) => <MiniActions onEdit={() => { setEditing(row); setAskOpen(true) }} />,
               },
             ]}

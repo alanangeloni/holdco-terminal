@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation"
 import { useState, type ReactNode } from "react"
+import Link from "next/link"
 import { CompanyDialog, MarketplaceDialog } from "@/components/dialogs/editors"
 import { AssetsDesk, AudienceDesk, PeopleDesk, WikiDesk, WorkDesk } from "@/components/desks/firm-desks"
 import { PayablesDesk, ReceivablesDesk, RevenueDesk, StatementsDesk, TreasuryDesk } from "@/components/desks/finance-desks"
@@ -10,11 +11,13 @@ import { Lattice } from "@/components/desks/shared"
 import { Spark } from "@/components/charts/charts"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Empty, Num, PageHead, Panel } from "@/components/terminal/kit"
+import { Empty, Num, PageHead, Panel, Stat, StatStrip } from "@/components/terminal/kit"
 import { deriveAlerts } from "@/lib/alerts"
 import { HEALTH_LABEL, claimRate, featuredFill, listingDensity } from "@/lib/capital"
-import { pct, todayISO } from "@/lib/format"
-import { usePortfolio } from "@/lib/store"
+import { compactMoney, pct, todayISO } from "@/lib/format"
+import { derivePnl, statementAt } from "@/lib/metrics"
+
+import { alertHref, useIsHoldcoWide, useScopedBook } from "@/lib/scope"
 import type { MarketplaceProfile } from "@/lib/types"
 import { snapshotFor, sparkline } from "@/lib/view"
 
@@ -35,13 +38,14 @@ const TABS = [
 ] as const
 
 export function Cockpit({ id }: { id: string }) {
-  const book = usePortfolio()
+  const book = useScopedBook()
   const router = useRouter()
   const params = useSearchParams()
   const tab = TABS.some((item) => item[0] === params.get("tab")) ? (params.get("tab") as (typeof TABS)[number][0]) : "overview"
   const company = book.companies.find((item) => item.id === id)
   const [edit, setEdit] = useState(false)
   const [marketOpen, setMarketOpen] = useState(false)
+  const holdcoWide = useIsHoldcoWide()
   if (!company) {
     return <div className="p-6 text-sm text-muted-foreground">That company is not in the book.</div>
   }
@@ -49,6 +53,9 @@ export function Cockpit({ id }: { id: string }) {
   const alerts = deriveAlerts(book, todayISO()).filter((alert) => alert.companyId === company.id)
   const doing = book.work.filter((item) => item.companyId === company.id && item.status === "doing")
   const holdco = book.holdcos.find((item) => item.id === company.holdcoId)
+  const statement = statementAt(book.statements, company.id, book.asOf)
+  const pnl = statement ? derivePnl(statement) : null
+
   return (
     <div>
       <PageHead
@@ -56,74 +63,155 @@ export function Cockpit({ id }: { id: string }) {
         title={company.name}
         job={company.productLead || "See this company, its product, and what the owner earns."}
         lede={company.description}
-        actions={<Button size="sm" variant="outline" onClick={() => setEdit(true)}>Edit company</Button>}
+        meta={
+          <>
+            <span>{company.legalName}</span>
+            <span>·</span>
+            <span>{company.hq}</span>
+            <span>·</span>
+            <span>{company.website}</span>
+            <span>·</span>
+            <span>{company.entityType}</span>
+            <span>·</span>
+            <span>founded {company.founded}</span>
+          </>
+        }
+        actions={
+          <>
+            <Link
+              href={holdco ? `/holdings/${holdco.id}` : "/holdings"}
+              className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber"
+            >
+              {holdco ? "Holdco rollup" : "Holdings"}
+            </Link>
+            <Button size="sm" variant="outline" onClick={() => setEdit(true)}>
+              Edit company
+            </Button>
+          </>
+        }
       />
       <div className="grid gap-2 p-2 lg:p-3">
-        <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-muted-foreground">
-          <span>{company.legalName}</span>
-          <span>{company.hq}</span>
-          <span>{company.website}</span>
-          <span>{company.entityType}</span>
-        </div>
+        <StatStrip>
+          <Stat label="Revenue" value={<span className="font-mono tabular-nums">{compactMoney(snap.revenue)}</span>} sub={snap.momRevenue === null ? "no prior month" : `${pct(snap.momRevenue)} vs prior`} />
+          <Stat label="Gross margin" value={<span className="font-mono tabular-nums">{pct(snap.grossMargin)}</span>} sub={<span className="font-mono">{compactMoney(snap.grossProfit)} gross profit</span>} />
+          <Stat label="Net income" value={<span className="font-mono tabular-nums">{compactMoney(snap.netIncome)}</span>} sub={`${pct(snap.netMargin)} net margin`} />
+          <Stat label="Cash" value={<span className="font-mono tabular-nums">{compactMoney(snap.cash)}</span>} sub={snap.runway === null ? "no burn" : `${snap.runway.toFixed(1)} mo runway`} />
+          <Stat label="Alerts" value={<span className={alerts.length ? "font-mono text-down" : "font-mono"}>{alerts.length}</span>} sub={`${doing.length} in progress`} />
+          <Stat label="Headcount" value={String(snap.headcount)} sub={`${book.people.filter((person) => person.homeCompanyId === company.id).length} homed here`} />
+        </StatStrip>
         {company.moatNote ? <p className="text-xs text-muted-foreground">{company.moatNote}</p> : null}
         <Lattice snap={snap} />
-        <Tabs
-          value={tab}
-          onValueChange={(value) => router.replace(`/companies/${company.id}?tab=${value}`)}
-        >
-          <div className="overflow-x-auto">
-            <TabsList className="h-auto w-max">
+        <Tabs value={tab} onValueChange={(value) => router.replace(`/companies/${company.id}?tab=${value}`)}>
+          <div className="overflow-x-auto border-b border-border">
+            <TabsList className="h-auto w-max bg-transparent p-0">
               {TABS.map(([value, label]) => (
-                <TabsTrigger key={value} value={value} className="font-mono text-[10px] tracking-wider uppercase">
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  className="rounded-none border-b-2 border-transparent px-2.5 py-1.5 font-mono text-[10px] tracking-wider uppercase data-[state=active]:border-amber data-[state=active]:bg-transparent data-[state=active]:text-amber"
+                >
                   {label}
                 </TabsTrigger>
               ))}
             </TabsList>
           </div>
-          <TabsContent value="overview" className="grid gap-2 lg:grid-cols-2">
+          <TabsContent value="overview" className="mt-2 grid gap-2 lg:grid-cols-2">
             {company.businessModel === "marketplace" || company.marketplace ? (
               <MarketplacePanel profile={company.marketplace} onEdit={() => setMarketOpen(true)} />
             ) : null}
-            <Panel title="Revenue, twelve months">
-              <div className="flex items-center gap-3">
+            <Panel title="Revenue, twelve months" sub="The sparkline runs through the as-of month; it is not redrawn by the span toggle.">
+              <div className="flex items-center justify-between gap-3">
                 <Spark data={sparkline(book, company.id)} />
                 <span className="text-xs text-muted-foreground">Sparkline through the as-of month.</span>
               </div>
-            </Panel>
-            <Panel title="Alerts">
-              {alerts.length === 0 ? <Empty>No alerts on this company.</Empty> : alerts.slice(0, 5).map((alert) => (
-                <button key={alert.id} type="button" className="block w-full border-b border-border/70 py-1 text-left text-xs" onClick={() => router.push(alert.href)}>
-                  <span className={alert.severity === "high" ? "text-down" : "text-amber"}>{alert.title}</span>
-                  <div className="text-muted-foreground">{alert.detail}</div>
-                </button>
-              ))}
-            </Panel>
-            <Panel title="Who is on what">
-              {doing.length === 0 ? <Empty>Nothing in progress.</Empty> : doing.map((item) => (
-                <div key={item.id} className="border-b border-border/70 py-1 text-xs">
-                  {item.title}
-                  <div className="font-mono text-[10px] text-muted-foreground">{book.people.find((person) => person.id === item.assigneeId)?.name ?? "Unassigned"} · {book.people.find((person) => person.id === item.assigneeId)?.kind ?? ""}</div>
+              {pnl ? (
+                <div className="mt-2 grid grid-cols-3 gap-2 border-t border-border pt-2 text-xs">
+                  <div>
+                    <div className="text-[9.5px] tracking-wider text-muted-foreground uppercase">Revenue</div>
+                    <Num value={pnl.revenue} />
+                  </div>
+                  <div>
+                    <div className="text-[9.5px] tracking-wider text-muted-foreground uppercase">Operating</div>
+                    <Num value={pnl.operatingIncome} signed />
+                  </div>
+                  <div>
+                    <div className="text-[9.5px] tracking-wider text-muted-foreground uppercase">Net</div>
+                    <Num value={pnl.netIncome} signed />
+                  </div>
                 </div>
-              ))}
+              ) : null}
+            </Panel>
+            <Panel
+              title={`Alerts · ${alerts.length}`}
+              className={alerts.some((alert) => alert.severity === "high") ? "border-down/40" : ""}
+              action={
+                <Link href="/alerts" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+                  All alerts
+                </Link>
+              }
+            >
+              {alerts.length === 0 ? (
+                <Empty>No alerts on this company.</Empty>
+              ) : (
+                alerts.slice(0, 5).map((alert) => (
+                  <button
+                    key={alert.id}
+                    type="button"
+                    className="block w-full border-b border-border/70 py-1 text-left text-xs last:border-0 hover:bg-muted"
+                    onClick={() => router.push(alertHref(alert.href, alert.companyId, holdcoWide))}
+                  >
+                    <span className={alert.severity === "high" ? "text-down" : "text-amber"}>{alert.title}</span>
+                    <div className="text-muted-foreground">{alert.detail}</div>
+                  </button>
+                ))
+              )}
+            </Panel>
+            <Panel
+              title="Who is on what"
+              action={
+                <Link href="/operations/who" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+                  Board
+                </Link>
+              }
+            >
+              {doing.length === 0 ? (
+                <Empty>Nothing in progress.</Empty>
+              ) : (
+                doing.map((item) => (
+                  <div key={item.id} className="border-b border-border/70 py-1 text-xs last:border-0">
+                    {item.title}
+                    <div className="font-mono text-[10px] text-muted-foreground">
+                      {book.people.find((person) => person.id === item.assigneeId)?.name ?? "Unassigned"} · {book.people.find((person) => person.id === item.assigneeId)?.kind ?? ""}
+                    </div>
+                  </div>
+                ))
+              )}
             </Panel>
             <Panel title="Officers">
-              {company.officers.length === 0 ? <Empty>No officers listed.</Empty> : company.officers.map((officer) => (
-                <div key={officer.name} className="border-b border-border/70 py-1 text-xs">{officer.name} · {officer.title}</div>
-              ))}
+              {company.officers.length === 0 ? (
+                <Empty>No officers listed.</Empty>
+              ) : (
+                company.officers.map((officer) => (
+                  <div key={officer.name} className="flex justify-between gap-2 border-b border-border/70 py-1 text-xs last:border-0">
+                    <span>{officer.name}</span>
+                    <span className="text-muted-foreground">{officer.title}</span>
+                  </div>
+                ))
+              )}
             </Panel>
           </TabsContent>
-          <TabsContent value="statements"><StatementsDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="revenue"><RevenueDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="receivables"><ReceivablesDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="payables"><PayablesDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="treasury"><TreasuryDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="audience"><AudienceDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="people"><PeopleDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="assets"><AssetsDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="work"><WorkDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="wiki"><WikiDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="corporate"><CorporateDesk companyId={company.id} embedded /></TabsContent>
-          <TabsContent value="scorecard"><ScorecardDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="statements" className="mt-2"><StatementsDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="revenue" className="mt-2"><RevenueDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="receivables" className="mt-2"><ReceivablesDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="payables" className="mt-2"><PayablesDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="treasury" className="mt-2"><TreasuryDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="audience" className="mt-2"><AudienceDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="people" className="mt-2"><PeopleDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="assets" className="mt-2"><AssetsDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="work" className="mt-2"><WorkDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="wiki" className="mt-2"><WikiDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="corporate" className="mt-2"><CorporateDesk companyId={company.id} embedded /></TabsContent>
+          <TabsContent value="scorecard" className="mt-2"><ScorecardDesk companyId={company.id} embedded /></TabsContent>
         </Tabs>
       </div>
       {edit ? <CompanyDialog open onOpenChange={setEdit} initial={company} /> : null}
@@ -132,13 +220,7 @@ export function Cockpit({ id }: { id: string }) {
   )
 }
 
-function MarketplacePanel({
-  profile,
-  onEdit,
-}: {
-  profile: MarketplaceProfile | null
-  onEdit: () => void
-}) {
+function MarketplacePanel({ profile, onEdit }: { profile: MarketplaceProfile | null; onEdit: () => void }) {
   if (!profile) {
     return (
       <Panel className="lg:col-span-2" title="Marketplace" action={<Button size="xs" variant="outline" onClick={onEdit}>Add listing numbers</Button>}>
@@ -150,13 +232,22 @@ function MarketplacePanel({
   const claims = claimRate(profile)
   const featured = featuredFill(profile)
   return (
-    <Panel className="lg:col-span-2" title="Marketplace" action={<Button size="xs" variant="outline" onClick={onEdit}>Edit listings</Button>}>
+    <Panel
+      className="lg:col-span-2"
+      title="Marketplace"
+      sub="Inventory is counted separately from revenue: a live listing is not a sale."
+      action={
+        <Button size="xs" variant="outline" onClick={onEdit}>
+          Edit listings
+        </Button>
+      }
+    >
       <div className="grid grid-cols-2 gap-px border border-border bg-border sm:grid-cols-3 lg:grid-cols-5">
-        <Metric label="Live" value={String(profile.liveListings)} sub={`goal ${profile.listingGoal}`} />
-        <Metric label="Density" value={density === null ? "—" : pct(density)} sub={`${profile.liveListings} / ${profile.listingGoal}`} />
-        <Metric label="Paid" value={String(profile.paidListings)} sub={<Num value={profile.paidListingCash} />} />
-        <Metric label="Featured" value={`${profile.featuredFilled}/${profile.featuredSlots}`} sub={featured === null ? "—" : pct(featured)} />
-        <Metric
+        <MetricCell label="Live" value={String(profile.liveListings)} sub={`goal ${profile.listingGoal}`} />
+        <MetricCell label="Density" value={density === null ? "—" : pct(density)} sub={`${profile.liveListings} / ${profile.listingGoal}`} />
+        <MetricCell label="Paid" value={String(profile.paidListings)} sub={<Num value={profile.paidListingCash} />} />
+        <MetricCell label="Featured" value={`${profile.featuredFilled}/${profile.featuredSlots}`} sub={featured === null ? "—" : pct(featured)} />
+        <MetricCell
           label="Claims"
           value={claims === null ? "—" : pct(claims)}
           sub={profile.claimsEligible === null || profile.claimsOwned === null ? "No claims" : `${profile.claimsOwned} / ${profile.claimsEligible}`}
@@ -166,11 +257,11 @@ function MarketplacePanel({
   )
 }
 
-function Metric({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
+function MetricCell({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
   return (
     <div className="bg-card px-2.5 py-2">
-      <div className="text-[10px] tracking-[0.14em] text-amber uppercase">{label}</div>
-      <div className="mt-1 font-mono text-sm">{value}</div>
+      <div className="text-[9.5px] tracking-[0.14em] text-amber uppercase">{label}</div>
+      <div className="mt-0.5 font-mono text-sm tabular-nums">{value}</div>
       {sub ? <div className="font-mono text-[10px] text-muted-foreground">{sub}</div> : null}
     </div>
   )

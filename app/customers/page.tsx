@@ -1,7 +1,6 @@
-"use client"
-
 import { ReceivablesDesk } from "@/components/desks/finance-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <ReceivablesDesk />
+export default async function Page() {
+  return gate("/customers", <ReceivablesDesk />)
 }

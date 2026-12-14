@@ -47,7 +47,7 @@ describe("styles", () => {
     expect(wordmarkFor("cash")).toBe("Holdco")
     expect(wordmarkFor("swiss")).toBe("Holdco")
     expect(wordmarkFor("signal")).toBe("HOLDCO")
-    expect(wordmarkFor("bloomberg")).toBe("HOLDCO TERMINAL")
+    expect(wordmarkFor("terminal")).toBe("HOLDCO TERMINAL")
     expect(wordmarkFor("berkshire")).toBe("Holdco")
     expect(wordmarkFor("etch")).toBe("Holdco")
     expect(wordmarkFor("gameboy")).toBe("HOLDCO")
