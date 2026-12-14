@@ -13,6 +13,23 @@ export interface Swatch {
 
 export const STYLES = [
   {
+    id: "warroom",
+    label: "War Room",
+    code: "WPR",
+    night: true,
+    flat: false,
+    blurb: "Graphite panels, signal amber, hairline grids. The situation room.",
+    swatch: {
+      bg: "#05070a",
+      ink: "#e8edf2",
+      accent: "#ffb020",
+      paper: "#0b0f14",
+      bar: "#080b10",
+      barInk: "#ffb020",
+      muted: "#93a1b0",
+    },
+  },
+  {
     id: "terminal",
     label: "Terminal",
     code: "TRM",
@@ -304,10 +321,10 @@ const STYLE_IDS = new Set<string>(STYLES.map((style) => style.id))
 /**
  * Any value that is not a known style falls back to the default. That covers a
  * preference saved under an older id, so a returning visit still lands on the
- * terminal look rather than a blank one.
+ * War Room look rather than a blank one.
  */
 export function resolveStyleId(value: string | null): StyleId {
-  return isStyleId(value) ? value : "terminal"
+  return isStyleId(value) ? value : "warroom"
 }
 const NIGHT_IDS = Object.fromEntries(STYLES.filter((style) => style.night).map((style) => [style.id, 1]))
 const KNOWN_IDS = Object.fromEntries(STYLES.map((style) => [style.id, 1]))
@@ -323,6 +340,8 @@ export function isDarkStyle(style: StyleId, mode: ModeId) {
 
 export function wordmarkFor(style: StyleId) {
   switch (style) {
+    case "warroom":
+      return "HOLDCO WAR ROOM"
     case "cash":
     case "journal":
     case "swiss":
@@ -346,7 +365,7 @@ export function wordmarkFor(style: StyleId) {
 }
 
 export function readStored(): { style: StyleId; mode: ModeId } {
-  if (typeof window === "undefined") return { style: "terminal", mode: "dark" }
+  if (typeof window === "undefined") return { style: "warroom", mode: "dark" }
   try {
     const style = window.localStorage.getItem(STYLE_KEY)
     const mode = window.localStorage.getItem(MODE_KEY)
@@ -355,7 +374,7 @@ export function readStored(): { style: StyleId; mode: ModeId } {
       mode: mode === "light" ? "light" : "dark",
     }
   } catch {
-    return { style: "terminal", mode: "dark" }
+    return { style: "warroom", mode: "dark" }
   }
 }
 
@@ -392,7 +411,7 @@ export function styleSnapshot() {
   return `${stored.style}:${stored.mode}`
 }
 
-export const STYLE_SERVER_SNAPSHOT = "terminal:dark"
+export const STYLE_SERVER_SNAPSHOT = "warroom:dark"
 
 export function parseStyleSnapshot(snapshot: string): { style: StyleId; mode: ModeId } {
   const [style, mode] = snapshot.split(":")
@@ -402,4 +421,4 @@ export function parseStyleSnapshot(snapshot: string): { style: StyleId; mode: Mo
   }
 }
 
-export const STYLE_BOOT = `(function(){try{var style=localStorage.getItem(${JSON.stringify(STYLE_KEY)});var mode=localStorage.getItem(${JSON.stringify(MODE_KEY)});var known=${JSON.stringify(KNOWN_IDS)};var darkSet=${JSON.stringify(NIGHT_IDS)};if(!known[style])style="terminal";if(mode!=="light")mode="dark";var root=document.documentElement;root.dataset.style=style;if(style==="cash")root.dataset.mode=mode;else root.removeAttribute("data-mode");var dark=!!darkSet[style]||(style==="cash"&&mode==="dark");root.classList.toggle("dark",dark);}catch(e){}})();`
+export const STYLE_BOOT = `(function(){try{var style=localStorage.getItem(${JSON.stringify(STYLE_KEY)});var mode=localStorage.getItem(${JSON.stringify(MODE_KEY)});var known=${JSON.stringify(KNOWN_IDS)};var darkSet=${JSON.stringify(NIGHT_IDS)};if(!known[style])style="warroom";if(mode!=="light")mode="dark";var root=document.documentElement;root.dataset.style=style;if(style==="cash")root.dataset.mode=mode;else root.removeAttribute("data-mode");var dark=!!darkSet[style]||(style==="cash"&&mode==="dark");root.classList.toggle("dark",dark);}catch(e){}})();`
