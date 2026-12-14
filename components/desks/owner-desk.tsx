@@ -5,7 +5,7 @@ import Link from "next/link"
 import { TermHBar, usePalette } from "@/components/charts/charts"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Empty, Num, PageHead, Panel, TermTable } from "@/components/terminal/kit"
+import { Empty, Num, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { pct } from "@/lib/format"
 import {
   capitalEmployed,
@@ -28,9 +28,10 @@ import {
 } from "@/lib/additions"
 import { consolidatedStatement, derivePnl, descendants, statementAt } from "@/lib/metrics"
 import { usePortfolio } from "@/lib/store"
+import { useScopedBook } from "@/lib/scope"
 
 export function OwnerDesk() {
-  const book = usePortfolio()
+  const book = useScopedBook()
   const palette = usePalette()
   const updateHoldco = usePortfolio((state) => state.updateHoldco)
   const toggleCheck = usePortfolio((state) => state.toggleCheck)
@@ -65,6 +66,15 @@ export function OwnerDesk() {
         title="Owner's math"
         job="See what the owner earns on the capital employed."
         lede="Owner earnings sit beside net income. Eliminated loans, the cash tie, the maturity wall, and two stresses sit on this page. The other desks stay as they are."
+        meta={
+          <>
+            <span>{rows.length} companies</span>
+            <span>·</span>
+            <span>hurdle {pct(rate)}</span>
+            <span>·</span>
+            <span>{checks.length} close checks</span>
+          </>
+        }
         actions={
           holdco ? (
             <form
@@ -83,7 +93,15 @@ export function OwnerDesk() {
         }
       />
       <div className="grid gap-2 p-2 lg:p-3">
-        <Panel title="Look-through owner earnings">
+        <StatStrip>
+          <Stat label="Look-through" value={<Num value={lookThroughEarnings(book.statements, owned, book.asOf)} />} sub="owner earnings, ownership weighted" />
+          <Stat label="Hurdle" value={<span className="font-mono tabular-nums">{pct(rate)}</span>} sub="the bar for new capital" />
+          <Stat label="Loans eliminated" value={<Num value={eliminated?.balance ?? 0} />} sub="inside the holdco" />
+          <Stat label="Capital employed" value={<Num value={rows.reduce((sum, row) => sum + row.capital, 0)} />} sub="equity plus debt" />
+          <Stat label="Above hurdle" value={String(rows.filter((row) => row.roc !== null && row.roc >= rate).length)} sub={`of ${rows.length} companies`} />
+          <Stat label="Checks done" value={`${checks.filter((check) => check.done).length}/${checks.length}`} sub="this close" />
+        </StatStrip>
+        <Panel title="Look-through owner earnings" sub="Every owned company, weighted by effective ownership.">
           <div className="flex flex-wrap gap-6 text-sm">
             <div>
               <div className="text-[10px] tracking-wider text-amber uppercase">Owned companies</div>
@@ -99,23 +117,24 @@ export function OwnerDesk() {
             </div>
           </div>
         </Panel>
-        <Panel title="Earnings and return" bodyClassName="p-0">
+        <Panel title="Earnings and return" sub="Owner earnings beside net income, with the return against the hurdle." bodyClassName="p-0">
           <TermTable
             rows={rows}
             empty="No closed month."
             getKey={(row) => row.company.id}
             columns={[
               { key: "co", header: "Company", render: (row) => <Link className="hover:text-amber" href={`/companies/${row.company.id}`}>{row.company.name}</Link> },
-              { key: "ni", header: "Net income", className: "text-right", render: (row) => <Num value={row.net} signed /> },
-              { key: "oe", header: "Owner earnings", className: "text-right", render: (row) => <Num value={row.earnings} signed /> },
-              { key: "cap", header: "Capital", className: "text-right", render: (row) => <Num value={row.capital} /> },
-              { key: "roc", header: "Return", className: "text-right", render: (row) => <span className={row.roc !== null && row.roc < rate ? "text-down" : "text-up"}><Num value={row.roc} kind="pct" /></span> },
+              { key: "ni", header: "Net income", align: "right", render: (row) => <Num value={row.net} signed /> },
+              { key: "oe", header: "Owner earnings", align: "right", render: (row) => <Num value={row.earnings} signed /> },
+              { key: "cap", header: "Capital", align: "right", render: (row) => <Num value={row.capital} /> },
+              { key: "roc", header: "Return", align: "right", render: (row) => <span className={row.roc !== null && row.roc < rate ? "text-down" : "text-up"}><Num value={row.roc} kind="pct" /></span> },
+              { key: "hurdle", header: "Vs hurdle", align: "right", render: (row) => row.roc === null ? <span className="text-muted-foreground">—</span> : <Tag tone={row.roc >= rate ? "up" : "down"}>{row.roc >= rate ? "above" : "below"}</Tag> },
               { key: "moat", header: "Why customers stay", render: (row) => <span className="text-muted-foreground">{row.company.moatNote || "—"}</span> },
             ]}
           />
         </Panel>
         <div className="grid gap-2 xl:grid-cols-2">
-          <Panel title="Eliminated intercompany">
+          <Panel title="Eliminated intercompany" sub="Consolidation is uneliminated; this is the same close with the internal loans taken out.">
             {consolidated && eliminated ? (
               <div className="grid gap-2 text-xs">
                 <div className="flex justify-between"><span>Uneliminated cash</span><Num value={consolidated.cash} /></div>
@@ -130,16 +149,16 @@ export function OwnerDesk() {
               </div>
             ) : <Empty>No consolidated month.</Empty>}
           </Panel>
-          <Panel title="Concentration">
+          <Panel title="Concentration" sub="One name on each side of the P&L.">
             <div className="grid gap-2 text-xs">
               <div>Largest customer {topCustomer.name} is {pct(topCustomer.share)} of revenue.</div>
               <div>Largest vendor {topVendor.name} is {pct(topVendor.share)} of cost.</div>
             </div>
           </Panel>
-          <Panel title="Maturity wall">
+          <Panel title="Maturity wall" sub="Outstanding balance grouped by the year it matures.">
             {wall.length === 0 ? <Empty>No debt.</Empty> : <TermHBar data={wall} color={palette[4]} />}
           </Panel>
-          <Panel title="Two stresses">
+          <Panel title="Two stresses" sub="Both stresses start from the same closed month.">
             {stress ? (
               <div className="grid gap-1 text-xs">
                 <div className="flex justify-between"><span>Net income</span><Num value={stress.base.netIncome} signed /></div>
@@ -150,7 +169,7 @@ export function OwnerDesk() {
             ) : <Empty>No close to stress.</Empty>}
           </Panel>
         </div>
-        <Panel title="Cash tie" bodyClassName="p-0">
+        <Panel title="Cash tie" sub="Bank balance against the statement, and the same month rolled forward from cash flow." bodyClassName="p-0">
           <TermTable
             rows={book.companies.flatMap((company) => {
               const tie = cashTie(book, company.id)
@@ -160,14 +179,14 @@ export function OwnerDesk() {
             getKey={(row) => row.company.id}
             columns={[
               { key: "co", header: "Company", render: (row) => row.company.name },
-              { key: "bank", header: "Banks", className: "text-right", render: (row) => <Num value={row.tie.banks} /> },
-              { key: "stmt", header: "Statement", className: "text-right", render: (row) => <Num value={row.tie.statement} /> },
-              { key: "roll", header: "Rolled", className: "text-right", render: (row) => <Num value={row.tie.rolled} /> },
-              { key: "gap", header: "Bank gap", className: "text-right", render: (row) => <span className={row.tie.bankGap ? "text-down" : ""}><Num value={row.tie.bankGap} signed /></span> },
+              { key: "bank", header: "Banks", align: "right", render: (row) => <Num value={row.tie.banks} /> },
+              { key: "stmt", header: "Statement", align: "right", render: (row) => <Num value={row.tie.statement} /> },
+              { key: "roll", header: "Rolled", align: "right", render: (row) => <Num value={row.tie.rolled} /> },
+              { key: "gap", header: "Bank gap", align: "right", render: (row) => <span className={row.tie.bankGap ? "text-down" : ""}><Num value={row.tie.bankGap} signed /></span> },
             ]}
           />
         </Panel>
-        <Panel title="Covenants" bodyClassName="p-0">
+        <Panel title="Covenants" sub="A floor on the actual. Red means the facility is through it." bodyClassName="p-0">
           <TermTable
             rows={book.debt}
             empty="No facilities."
@@ -175,13 +194,13 @@ export function OwnerDesk() {
             columns={[
               { key: "co", header: "Company", render: (row) => book.companies.find((company) => company.id === row.companyId)?.name ?? "—" },
               { key: "name", header: "Covenant", render: (row) => row.covenantName ?? "—" },
-              { key: "floor", header: "Floor", className: "text-right", render: (row) => <Num value={row.covenantLimit} /> },
-              { key: "act", header: "Actual", className: "text-right", render: (row) => <span className={covenantBreach(row) ? "text-down" : ""}><Num value={row.covenantActual} /></span> },
+              { key: "floor", header: "Floor", align: "right", render: (row) => <Num value={row.covenantLimit} /> },
+              { key: "act", header: "Actual", align: "right", render: (row) => <span className={covenantBreach(row) ? "text-down" : ""}><Num value={row.covenantActual} /></span> },
               { key: "mat", header: "Maturity", render: (row) => row.maturity },
             ]}
           />
         </Panel>
-        <Panel title="Cost template" bodyClassName="p-0">
+        <Panel title="Cost template" sub="Unit cost times volume for the current close." bodyClassName="p-0">
           <TermTable
             rows={book.costLines.filter((line) => line.period === book.asOf)}
             empty="No unit costs for this close."
@@ -189,13 +208,13 @@ export function OwnerDesk() {
             columns={[
               { key: "co", header: "Company", render: (row) => book.companies.find((company) => company.id === row.companyId)?.name ?? "—" },
               { key: "name", header: "Line", render: (row) => row.name },
-              { key: "unit", header: "Unit cost", className: "text-right", render: (row) => <Num value={row.unitCost} /> },
-              { key: "vol", header: "Volume", className: "text-right", render: (row) => <Num value={row.volume} kind="num" /> },
-              { key: "ext", header: "Extended", className: "text-right", render: (row) => <Num value={unitCost(row)} /> },
+              { key: "unit", header: "Unit cost", align: "right", render: (row) => <Num value={row.unitCost} /> },
+              { key: "vol", header: "Volume", align: "right", render: (row) => <Num value={row.volume} kind="num" /> },
+              { key: "ext", header: "Extended", align: "right", render: (row) => <Num value={unitCost(row)} /> },
             ]}
           />
         </Panel>
-        <Panel title="Close checklist">
+        <Panel title="Close checklist" sub="Tick what is done, then sign the close at the bottom.">
           {checks.length === 0 ? <Empty>No checklist for this month.</Empty> : checks.map((check) => (
             <label key={check.id} className="flex items-center justify-between gap-3 border-b border-border/70 py-1 text-xs">
               <span>

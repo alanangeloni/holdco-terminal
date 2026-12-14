@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { TermArea, TermHBar, usePalette } from "@/components/charts/charts"
 import { Button } from "@/components/ui/button"
-import { Num, PageHead, Panel, TermTable } from "@/components/terminal/kit"
+import { Meter, Num, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { pct, todayISO } from "@/lib/format"
 import {
   audienceYield,
@@ -18,9 +18,10 @@ import {
 } from "@/lib/additions"
 import { statementAt } from "@/lib/metrics"
 import { usePortfolio } from "@/lib/store"
+import { useScopedBook } from "@/lib/scope"
 
 export function OperatorDesk() {
-  const book = usePortfolio()
+  const book = useScopedBook()
   const palette = usePalette()
   const draftMonth = usePortfolio((state) => state.draftMonth)
   const today = todayISO()
@@ -40,8 +41,30 @@ export function OperatorDesk() {
         title="My week"
         job="See what is due, what is blocked, and which bet each product is."
         lede="The queue, the bottleneck, and the product-line bets. Command still has the full picture above this."
+        meta={
+          <>
+            <span>{queue.length} due or blocked</span>
+            <span>·</span>
+            <span>{queue.filter((item) => item.status === "blocked").length} blocked</span>
+            <span>·</span>
+            <span>{book.productLines.length} product bets</span>
+          </>
+        }
+        actions={
+          <Link href="/operations/tasks" className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+            Task board
+          </Link>
+        }
       />
       <div className="grid gap-2 p-2 lg:p-3">
+        <StatStrip>
+          <Stat label="Due this week" value={String(queue.length)} sub="open items with a date" />
+          <Stat label="Blocked" value={String(queue.filter((item) => item.status === "blocked").length)} sub="needs unblocking" />
+          <Stat label="Waiting on" value={String(queue.filter((item) => item.dependsOnId).length)} sub="has a dependency" />
+          <Stat label="Overhead" value={<Num value={overhead.monthly} />} sub={overhead.ratio === null ? "no ratio" : `${pct(overhead.ratio)} of owner earnings`} />
+          <Stat label="Sessions" value={<Num value={yieldLine.sessions} kind="num" />} sub="into revenue this close" />
+          <Stat label="Open roles" value={String(book.roles.filter((role) => role.status !== "filled").length)} sub="across the book" />
+        </StatStrip>
         <div className="grid gap-2 lg:grid-cols-3">
           <Panel title="Holdco overhead">
             <Num value={overhead.monthly} />
@@ -65,11 +88,12 @@ export function OperatorDesk() {
             })}
           </Panel>
         </div>
-        <Panel title="Due or blocked" bodyClassName="p-0">
+        <Panel title="Due or blocked" sub="Sorted by priority, then by due date. The reason a row is stuck sits in the last column." bodyClassName="p-0">
           <TermTable
             rows={queue}
             empty="Nothing is due or blocked this week."
             getKey={(row) => row.id}
+            dense
             columns={[
               { key: "p", header: "P", render: (row) => row.priority ?? "—" },
               { key: "title", header: "Work", render: (row) => row.title },
@@ -81,15 +105,16 @@ export function OperatorDesk() {
             ]}
           />
         </Panel>
-        <Panel title="Bottleneck and a doubled month" bodyClassName="p-0">
+        <Panel title="Bottleneck and a doubled month" sub="Doubling is a stress test, not a forecast: it asks what breaks first." bodyClassName="p-0">
           <TermTable
             rows={book.companies}
             empty="No companies."
             getKey={(row) => row.id}
+            dense
             columns={[
               { key: "co", header: "Company", render: (row) => <Link className="hover:text-amber" href={`/companies/${row.id}`}>{row.name}</Link> },
-              { key: "bot", header: "Bottleneck", render: (row) => row.bottleneck ?? "—" },
-              { key: "cash", header: "Cash after doubling", className: "text-right", render: (row) => {
+              { key: "bot", header: "Bottleneck", render: (row) => <Tag tone={row.bottleneck === "cash" ? "warn" : row.bottleneck === "person" ? "info" : row.bottleneck === "vendor" ? "warn" : "neutral"}>{row.bottleneck ?? "—"}</Tag> },
+              { key: "cash", header: "Cash after doubling", align: "right", render: (row) => {
                 const statement = statementAt(book.statements, row.id, book.asOf)
                 if (!statement) return "—"
                 return <Num value={doublingCase(statement, row.bottleneck ?? "cash").cashAfter} signed />
@@ -103,10 +128,10 @@ export function OperatorDesk() {
           />
         </Panel>
         <div className="grid gap-2 xl:grid-cols-2">
-          <Panel title="Daily cash beside the monthly close">
+          <Panel title="Daily cash beside the monthly close" sub="The daily line is split from the closed month and adds back to it.">
             <TermArea data={daily} dataKey="cash" name="Cash" color={palette[3]} />
           </Panel>
-          <Panel title="Ranks">
+          <Panel title="Ranks" sub="Each rank reads from the same close figures; the bar is the measure, not a score.">
             <div className="grid gap-2 text-xs">
               <Rank label="Margin" rows={[...ranks].sort((a, b) => (b.margin ?? -1) - (a.margin ?? -1))} field="margin" />
               <Rank label="Growth" rows={[...ranks].sort((a, b) => (b.growth ?? -1) - (a.growth ?? -1))} field="growth" />
@@ -114,12 +139,12 @@ export function OperatorDesk() {
             </div>
           </Panel>
         </div>
-        <Panel title="Portfolio graph">
+        <Panel title="Portfolio graph" sub="Names that appear on more than one company's book.">
           <GraphLine label="Shared customers" rows={customers} />
           <GraphLine label="Shared vendors" rows={vendors} />
           <GraphLine label="Shared people" rows={people} />
         </Panel>
-        <Panel title="Product bets">
+        <Panel title="Product bets" sub="User, problem, the bet, and the line that would kill it.">
           <div className="grid gap-2 md:grid-cols-2">
             {book.productLines.map((line) => (
               <div key={line.id} className="border border-border p-2 text-xs">
@@ -129,8 +154,8 @@ export function OperatorDesk() {
                 <p className="text-muted-foreground">{line.problem}</p>
                 <p>{line.bet}</p>
                 <p className="text-muted-foreground">{line.killCriterion}</p>
-                <div className="mt-2 h-1.5 bg-border">
-                  <div className="h-full bg-amber" style={{ width: `${Math.min(100, (line.retention ?? 0) * 100)}%` }} />
+                <div className="mt-2">
+                  <Meter value={Math.min(100, (line.retention ?? 0) * 100)} tone={(line.retention ?? 0) >= 0.8 ? "up" : (line.retention ?? 0) >= 0.5 ? "warn" : "down"} />
                 </div>
                 <div className="mt-1 font-mono text-[10px] text-muted-foreground">Retention {pct(line.retention ?? 0)} · price <Num value={line.price} /></div>
               </div>
