@@ -317,7 +317,7 @@ interface OpsSnapshot {
  * gone quiet, and what closed today. It reads the same server routes the boards
  * do, so a company-scoped session gets its own slice and nothing wider.
  */
-function OpsEssentials() {
+export function OpsEssentials() {
   const [snapshot, setSnapshot] = useState<OpsSnapshot | null>(null)
 
   useEffect(() => {

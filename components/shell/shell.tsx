@@ -4,9 +4,12 @@ import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } f
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Menu, Search, UserRound } from "lucide-react"
+import { Menu, Search, TerminalSquare, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { OperatorConsole } from "@/components/warroom/console"
+import { SoundToggle } from "@/components/warroom/sound-toggle"
+import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
 import {
   CommandDialog,
   CommandEmpty,
@@ -84,9 +87,11 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   )
   const [menu, setMenu] = useState(false)
   const [palette, setPalette] = useState(false)
+  const [operator, setOperator] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [clock, setClock] = useState("")
   const router = useRouter()
+  const pathname = usePathname()
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
   const holdcoWide = scope.companyIds === null
@@ -111,9 +116,19 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      const key = event.key.toLowerCase()
+      if ((event.metaKey || event.ctrlKey) && key === "k") {
         event.preventDefault()
-        setPalette(true)
+        setOperator((open) => !open)
+        return
+      }
+      // A bare "/" is the old quick search; it now opens the same console.
+      if (key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target as HTMLElement | null
+        const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        if (typing) return
+        event.preventDefault()
+        setOperator(true)
       }
     }
     window.addEventListener("keydown", onKey)
@@ -127,22 +142,27 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   const snap = useMemo(() => snapshotFor(book, book.companies, "full"), [book])
   const alerts = useMemo(() => deriveAlerts(book, todayISO()), [book])
   const currency = book.holdcos[0]?.currency ?? "USD"
-  const tape = [
-        `REV ${compactMoney(snap.revenue, currency)}`,
-        `NI ${compactMoney(snap.netIncome, currency)}`,
-        `COSTS ${compactMoney(snap.totalCosts, currency)}`,
-        `CASH ${compactMoney(snap.cash, currency)}`,
-        `SESS ${compact(snap.sessions)}`,
-        `HC ${snap.headcount}`,
-    `AR DUE ${compactMoney(pastDueTotal(book), currency)}`,
-    `ALERTS ${alerts.length}`,
-    ...(holdcoWide ? [] : [`SCOPE ${book.companies.length} COMPAN${book.companies.length === 1 ? "Y" : "IES"}`]),
+  /**
+   * The tape. Each item is a real figure from the current close with its own
+   * label, so it reads as a feed rather than a string of loose numbers. Directional
+   * items are green for up and red for down, and nothing here is ever blue.
+   */
+  const tape: { label: string; text: string; tone?: "up" | "down" }[] = [
+    { label: "REV", text: compactMoney(snap.revenue, currency) },
+    { label: "NI", text: compactMoney(snap.netIncome, currency), tone: snap.netIncome < 0 ? "down" : "up" },
+    { label: "COSTS", text: compactMoney(snap.totalCosts, currency) },
+    { label: "CASH", text: compactMoney(snap.cash, currency) },
+    { label: "SESS", text: compact(snap.sessions) },
+    { label: "HC", text: String(snap.headcount) },
+    { label: "AR DUE", text: compactMoney(pastDueTotal(book), currency) },
+    { label: "ALERTS", text: String(alerts.length), tone: alerts.some((alert) => alert.severity === "high") ? "down" : "up" },
+    ...(holdcoWide ? [] : [{ label: "SCOPE", text: `${book.companies.length} COMPAN${book.companies.length === 1 ? "Y" : "IES"}` }]),
   ]
 
   if (!ready) {
     return (
       <div className="grid h-screen place-items-center bg-background font-mono text-xs tracking-[0.2em] text-amber">
-        HOLDCO TERMINAL · LOADING BOOK
+        HOLDCO WAR ROOM · LOADING BOOK
       </div>
     )
   }
@@ -155,6 +175,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
+      {operator ? <OperatorConsole onClose={() => setOperator(false)} /> : null}
       <header className="term-header no-print flex items-center gap-2 border-b border-border bg-card px-2 py-1.5">
         <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Open navigation">
           <Menu />
@@ -164,13 +185,26 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
           <div className="truncate text-[10px] text-muted-foreground">{brandLine}</div>
         </div>
         <div className="ml-2 hidden min-w-0 flex-1 overflow-hidden md:block">
-          <div className="tape-track font-mono text-[11px] text-steel">
-            {[...tape, ...tape].map((item, index) => (
-              <span key={`${item}-${index}`} className="px-4">
-                {item}
-              </span>
-            ))}
-          </div>
+          {pathname === "/" ? (
+            // The Command war room carries its own richer feed; one ribbon, not two.
+            <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
+              <StatusPip tone="up" live label="Close loaded" />
+              <span className="tracking-[0.18em] uppercase">Situation room</span>
+              <span className="text-border">/</span>
+              <span>{book.companies.length} units</span>
+              <span className="text-border">/</span>
+              <span>{alerts.length} alerts</span>
+            </div>
+          ) : (
+            <div className="tape-track font-mono text-[11px] text-steel">
+              {[...tape, ...tape].map((item, index) => (
+                <span key={`${item.label}-${index}`} className="flex items-center gap-1.5 px-4 whitespace-nowrap">
+                  <span className="text-[9px] tracking-[0.14em] text-muted-foreground">{item.label}</span>
+                  <span className={item.tone === "up" ? "text-up" : item.tone === "down" ? "text-down" : ""}>{item.text}</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">AS OF</span>
@@ -186,10 +220,23 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
               ))}
             </SelectContent>
           </Select>
+          <button
+            type="button"
+            onClick={() => setOperator(true)}
+            aria-label="Open the operator console"
+            aria-keyshortcuts="Control+K"
+            title="Operator console (Ctrl K)"
+            className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
+          >
+            <TerminalSquare className="size-3" />
+            <span className="hidden sm:inline">Console</span>
+            <KeyCap>⌘K</KeyCap>
+          </button>
           <Button variant="outline" size="sm" onClick={() => setPalette(true)}>
             <Search />
             <span className="hidden sm:inline">Search</span>
           </Button>
+          <SoundToggle />
           <Link
             href="/switch"
             className="hidden items-center gap-1.5 border border-border px-2 py-1 text-[10px] tracking-wider uppercase hover:border-amber hover:text-amber sm:flex"
@@ -209,9 +256,15 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
         <main className="min-w-0 flex-1 overflow-auto">{children}</main>
       </div>
       <footer className="term-footer no-print flex items-center justify-between gap-3 border-t border-border px-3 py-1 text-[10px] text-muted-foreground">
-        <button type="button" className="truncate text-left hover:text-foreground" onClick={() => setActivityOpen(true)}>
-          {book.activity[0]?.message ?? "No activity yet."}
+        <button type="button" className="flex min-w-0 items-center gap-2 truncate text-left hover:text-foreground" onClick={() => setActivityOpen(true)}>
+          <StatusPip tone={alerts.some((alert) => alert.severity === "high") ? "down" : "up"} live label="Activity feed" />
+          <span className="truncate">{book.activity[0]?.message ?? "No activity yet."}</span>
         </button>
+        <span className="hidden shrink-0 items-center gap-3 sm:flex">
+          <Classification>{holdcoWide ? "holdco-wide" : "company scope"}</Classification>
+          <span className="font-mono">{alerts.length} alerts</span>
+          <Classification>close {book.asOf}</Classification>
+        </span>
         <button
           type="button"
           className="shrink-0 font-mono tracking-wider uppercase hover:text-amber"

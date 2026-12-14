@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { STYLES, STYLE_BOOT, isDarkStyle, wordmarkFor } from "./style"
+import { STYLES, STYLE_BOOT, isDarkStyle, isStyleId, resolveStyleId, wordmarkFor } from "./style"
 
 describe("styles", () => {
   it("boots every style and only the night looks", () => {
@@ -41,6 +41,22 @@ describe("styles", () => {
     expect(isDarkStyle("flap", "light")).toBe(true)
     expect(isDarkStyle("chalk", "light")).toBe(true)
     expect(isDarkStyle("led", "light")).toBe(true)
+  })
+
+  it("keeps the war room as a first-class style and the default", () => {
+    const warroom = STYLES.find((style) => style.id === "warroom")
+    expect(warroom).toBeDefined()
+    expect(warroom?.night).toBe(true)
+    expect(isDarkStyle("warroom", "light")).toBe(true)
+    expect(wordmarkFor("warroom")).toBe("HOLDCO WAR ROOM")
+    // A saved preference from an older id still lands somewhere real rather than blank.
+    expect(resolveStyleId(null)).toBe("warroom")
+    expect(resolveStyleId("not-a-style")).toBe("warroom")
+    // Every previous look is still selectable, all sixteen of them.
+    const previous = ["terminal", "cash", "windows", "journal", "phosphor", "swiss", "blueprint", "signal", "gameboy", "etch", "berkshire", "thermal", "flap", "riso", "chalk", "led"]
+    for (const id of previous) expect(isStyleId(id)).toBe(true)
+    // Nothing was dropped from the picker: war room plus every previous look.
+    expect(STYLES).toHaveLength(previous.length + 1)
   })
 
   it("shortens the wordmark for the quiet looks", () => {

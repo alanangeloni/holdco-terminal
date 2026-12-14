@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
+import { requestBoot } from "@/lib/boot"
 import type {
   Actor,
   AgentTokenSummary,
@@ -126,11 +127,19 @@ export function useSessionSwitcher() {
     setError(null)
     try {
       await api("/api/ops/session", { method: "POST", body: JSON.stringify({ actorId }) })
-      router.refresh()
-      router.push("/")
+      /**
+       * Switching principal is a session change, not a page change: the server
+       * component tree, the scope context and every cached route payload all have
+       * to be resolved again under the new cookie. A document navigation is the
+       * one way to be certain every desk re-reads its wall rather than replaying a
+       * payload prefetched for the previous session. The boot sequence then plays
+       * over the fresh document with the clearance the server just resolved.
+       */
+      requestBoot()
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a session change must re-resolve every server component
+      window.location.assign("/")
     } catch (problem) {
       setError((problem as Error).message)
-    } finally {
       setBusy(null)
     }
   }
