@@ -52,10 +52,11 @@ describe("styles", () => {
     // A saved preference from an older id still lands somewhere real rather than blank.
     expect(resolveStyleId(null)).toBe("warroom")
     expect(resolveStyleId("not-a-style")).toBe("warroom")
-    // Every previous look is still selectable, all fifteen of them.
-    for (const id of ["terminal", "cash", "windows", "journal", "phosphor", "swiss", "blueprint", "signal", "gameboy", "etch", "berkshire", "thermal", "flap", "riso", "chalk", "led"]) {
-      expect(isStyleId(id)).toBe(true)
-    }
+    // Every previous look is still selectable, all sixteen of them.
+    const previous = ["terminal", "cash", "windows", "journal", "phosphor", "swiss", "blueprint", "signal", "gameboy", "etch", "berkshire", "thermal", "flap", "riso", "chalk", "led"]
+    for (const id of previous) expect(isStyleId(id)).toBe(true)
+    // Nothing was dropped from the picker: war room plus every previous look.
+    expect(STYLES).toHaveLength(previous.length + 1)
   })
 
   it("shortens the wordmark for the quiet looks", () => {
