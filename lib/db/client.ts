@@ -1,0 +1,200 @@
+import { mkdir } from "node:fs/promises"
+import { sql } from "drizzle-orm"
+import type { PgDatabase } from "drizzle-orm/pg-core"
+import * as schema from "./schema"
+
+export type Db = PgDatabase<never, typeof schema>
+
+type Loaded = { db: Db; kind: "postgres" | "embedded" }
+
+/** Held on `globalThis` so a dev-server hot reload reuses the open handle. */
+const REGISTRY = globalThis as unknown as { __holdcoDb?: Promise<Loaded> }
+
+const MIGRATIONS: string[] = [
+  `create table if not exists ops_actors (
+    id text primary key,
+    name text not null,
+    kind text not null,
+    job_title text not null default '',
+    platform text,
+    platform_note text not null default '',
+    access_role text not null default 'member',
+    status text not null default 'active',
+    reports_to_id text,
+    email text not null default '',
+    notes text not null default '',
+    last_checkin_at timestamptz,
+    archived_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`,
+  `create table if not exists ops_memberships (
+    id text primary key,
+    actor_id text not null,
+    company_id text not null,
+    access_role text not null default 'member',
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists ops_memberships_actor on ops_memberships (actor_id)`,
+  `create index if not exists ops_memberships_company on ops_memberships (company_id)`,
+  `create table if not exists ops_tasks (
+    id text primary key,
+    title text not null,
+    detail text not null default '',
+    company_id text,
+    status text not null default 'todo',
+    priority text not null default 'normal',
+    due_date text,
+    assignee_actor_id text,
+    created_by_actor_id text,
+    blocked_reason text not null default '',
+    source_post_id text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    completed_at timestamptz
+  )`,
+  `create index if not exists ops_tasks_company on ops_tasks (company_id)`,
+  `create index if not exists ops_tasks_assignee on ops_tasks (assignee_actor_id)`,
+  `create table if not exists ops_task_comments (
+    id text primary key,
+    task_id text not null,
+    author_actor_id text,
+    body text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists ops_task_comments_task on ops_task_comments (task_id)`,
+  `create table if not exists ops_channels (
+    id text primary key,
+    slug text not null,
+    name text not null,
+    kind text not null default 'channel',
+    company_id text,
+    description text not null default '',
+    created_by_actor_id text,
+    created_at timestamptz not null default now(),
+    archived_at timestamptz
+  )`,
+  `create index if not exists ops_channels_company on ops_channels (company_id)`,
+  `create table if not exists ops_posts (
+    id text primary key,
+    channel_id text not null,
+    author_actor_id text,
+    kind text not null default 'post',
+    body text not null,
+    parent_post_id text,
+    task_id text,
+    mentions text[] not null default '{}',
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists ops_posts_channel on ops_posts (channel_id)`,
+  `create index if not exists ops_posts_created on ops_posts (created_at)`,
+  `create table if not exists ops_activity (
+    id text primary key,
+    actor_id text,
+    kind text not null,
+    company_id text,
+    task_id text,
+    channel_id text,
+    post_id text,
+    message text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists ops_activity_created on ops_activity (created_at)`,
+  `create index if not exists ops_activity_company on ops_activity (company_id)`,
+  `create table if not exists ops_agent_tokens (
+    id text primary key,
+    actor_id text not null,
+    label text not null default '',
+    prefix text not null,
+    token_hash text not null,
+    created_at timestamptz not null default now(),
+    last_used_at timestamptz,
+    revoked_at timestamptz,
+    revoked boolean not null default false
+  )`,
+  `create index if not exists ops_agent_tokens_actor on ops_agent_tokens (actor_id)`,
+  `create index if not exists ops_agent_tokens_hash on ops_agent_tokens (token_hash)`,
+  `create table if not exists ops_sessions (
+    id text primary key,
+    actor_id text not null,
+    created_at timestamptz not null default now(),
+    expires_at timestamptz not null
+  )`,
+  `create table if not exists ops_meta (
+    key text primary key,
+    value text not null
+  )`,
+]
+
+/**
+ * One connection per server process. A real Postgres wins when DATABASE_URL is
+ * set; otherwise the app falls back to an embedded Postgres (PGlite) in a local
+ * directory so `npm run dev` and the tests need no setup at all.
+ */
+export async function getDb(): Promise<Db> {
+  const loaded = await load()
+  return loaded.db
+}
+
+export async function dbKind() {
+  return (await load()).kind
+}
+
+async function load(): Promise<Loaded> {
+  if (!REGISTRY.__holdcoDb) {
+    REGISTRY.__holdcoDb = boot().catch((error) => {
+      REGISTRY.__holdcoDb = undefined
+      throw error
+    })
+  }
+  return REGISTRY.__holdcoDb
+}
+
+async function boot(): Promise<Loaded> {
+  const url = process.env.DATABASE_URL?.trim()
+  let db: Db
+  let kind: Loaded["kind"]
+  if (url) {
+    const { Pool } = await import("pg")
+    const { drizzle } = await import("drizzle-orm/node-postgres")
+    const pool = new Pool({ connectionString: url, max: 6 })
+    db = drizzle(pool, { schema }) as unknown as Db
+    kind = "postgres"
+  } else {
+    const { PGlite } = await import("@electric-sql/pglite")
+    const { drizzle } = await import("drizzle-orm/pglite")
+    // A directory keeps one copy of the data across dev-server module graphs and
+    // restarts. `idb://` would only work in a browser, so the default is disk.
+    const dataDir = process.env.HOLDCO_DB_DIR?.trim() || ".data/ops"
+    if (dataDir !== ":memory:") await mkdir(dataDir, { recursive: true })
+    const client = new PGlite(dataDir === ":memory:" ? undefined : dataDir)
+    await client.waitReady
+    db = drizzle(client, { schema }) as unknown as Db
+    kind = "embedded"
+  }
+  await migrate(db)
+  return { db, kind }
+}
+
+export async function migrate(db: Db) {
+  for (const statement of MIGRATIONS) await db.execute(sql.raw(statement))
+}
+
+/** Tests need a clean slate without a second server process. */
+export async function resetDb() {
+  const db = await getDb()
+  for (const table of [
+    "ops_posts",
+    "ops_channels",
+    "ops_task_comments",
+    "ops_tasks",
+    "ops_activity",
+    "ops_agent_tokens",
+    "ops_sessions",
+    "ops_memberships",
+    "ops_actors",
+    "ops_meta",
+  ]) {
+    await db.execute(sql.raw(`delete from ${table}`))
+  }
+}

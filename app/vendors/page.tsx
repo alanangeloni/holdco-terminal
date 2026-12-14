@@ -1,7 +1,6 @@
-"use client"
-
 import { PayablesDesk } from "@/components/desks/finance-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <PayablesDesk />
+export default async function Page() {
+  return gate("/vendors", <PayablesDesk />)
 }

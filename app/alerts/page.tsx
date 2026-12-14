@@ -1,7 +1,6 @@
-"use client"
-
 import { AlertsDesk } from "@/components/desks/record-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <AlertsDesk />
+export default async function Page() {
+  return gate("/alerts", <AlertsDesk />)
 }

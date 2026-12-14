@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } f
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Menu, Search } from "lucide-react"
+import { Menu, Search, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import {
@@ -22,10 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { NAV, navActive } from "@/lib/nav"
+import { navActive, navFor } from "@/lib/nav"
 import { deriveAlerts } from "@/lib/alerts"
 import { compact, compactMoney, monthLabel, todayISO } from "@/lib/format"
 import { usePortfolio } from "@/lib/store"
+import { filterBook, type ScopeValue } from "@/lib/scope"
 import { pastDueTotal, snapshotFor } from "@/lib/view"
 import {
   applyStyle,
@@ -42,12 +43,13 @@ function useHoldcoStyle() {
   return parseStyleSnapshot(snapshot)
 }
 
-function RailLinks({ onNavigate }: { onNavigate?: () => void }) {
+function RailLinks({ onNavigate, holdcoWide, companyIds }: { onNavigate?: () => void; holdcoWide: boolean; companyIds: string[] | null }) {
   const pathname = usePathname()
-  const alerts = usePortfolio((state) => deriveAlerts(state, todayISO()).length)
+  const alerts = usePortfolio((state) => deriveAlerts(filterBook(state, companyIds), todayISO()).length)
+  const groups = useMemo(() => navFor(holdcoWide), [holdcoWide])
   return (
     <nav className="flex flex-col gap-3 px-2 py-3">
-      {NAV.map((group) => (
+      {groups.map((group) => (
         <div key={group.group}>
           <div className="px-2 pb-1 text-[10px] tracking-[0.16em] text-muted-foreground uppercase">{group.group}</div>
           {group.items.map((item) => {
@@ -74,7 +76,7 @@ function RailLinks({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, scope }: { children: React.ReactNode; scope: ScopeValue }) {
   const ready = useSyncExternalStore(
     (notify) => usePortfolio.persist.onFinishHydration(() => notify()),
     () => usePortfolio.persist.hasHydrated(),
@@ -85,7 +87,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [activityOpen, setActivityOpen] = useState(false)
   const [clock, setClock] = useState("")
   const router = useRouter()
-  const book = usePortfolio()
+  const full = usePortfolio()
+  const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
+  const holdcoWide = scope.companyIds === null
   const reset = usePortfolio((state) => state.reset)
   const setAsOf = usePortfolio((state) => state.setAsOf)
   const replyActivity = usePortfolio((state) => state.replyActivity)
@@ -124,14 +128,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const alerts = useMemo(() => deriveAlerts(book, todayISO()), [book])
   const currency = book.holdcos[0]?.currency ?? "USD"
   const tape = [
-    `REV ${compactMoney(snap.revenue, currency)}`,
-    `NI ${compactMoney(snap.netIncome, currency)}`,
-    `COSTS ${compactMoney(snap.totalCosts, currency)}`,
-    `CASH ${compactMoney(snap.cash, currency)}`,
-    `SESS ${compact(snap.sessions)}`,
-    `HC ${snap.headcount}`,
+        `REV ${compactMoney(snap.revenue, currency)}`,
+        `NI ${compactMoney(snap.netIncome, currency)}`,
+        `COSTS ${compactMoney(snap.totalCosts, currency)}`,
+        `CASH ${compactMoney(snap.cash, currency)}`,
+        `SESS ${compact(snap.sessions)}`,
+        `HC ${snap.headcount}`,
     `AR DUE ${compactMoney(pastDueTotal(book), currency)}`,
     `ALERTS ${alerts.length}`,
+    ...(holdcoWide ? [] : [`SCOPE ${book.companies.length} COMPAN${book.companies.length === 1 ? "Y" : "IES"}`]),
   ]
 
   if (!ready) {
@@ -142,6 +147,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     )
   }
 
+  const brandLine = holdcoWide
+    ? book.holdcos[0]?.name ?? "Portfolio"
+    : book.companies.length === 1
+      ? book.companies[0].name
+      : `${book.companies.length} companies`
+
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       <header className="term-header no-print flex items-center gap-2 border-b border-border bg-card px-2 py-1.5">
@@ -150,7 +161,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </Button>
         <div className="min-w-0">
           <div className="wordmark font-mono text-[11px] tracking-[0.18em] text-amber">{wordmarkFor(style)}</div>
-          <div className="truncate text-[10px] text-muted-foreground">{book.holdcos[0]?.legalName ?? "Portfolio"}</div>
+          <div className="truncate text-[10px] text-muted-foreground">{brandLine}</div>
         </div>
         <div className="ml-2 hidden min-w-0 flex-1 overflow-hidden md:block">
           <div className="tape-track font-mono text-[11px] text-steel">
@@ -179,12 +190,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Search />
             <span className="hidden sm:inline">Search</span>
           </Button>
+          <Link
+            href="/switch"
+            className="hidden items-center gap-1.5 border border-border px-2 py-1 text-[10px] tracking-wider uppercase hover:border-amber hover:text-amber sm:flex"
+            title="Demo user switcher"
+          >
+            <UserRound className="size-3" />
+            <span className="max-w-28 truncate">{scope.name}</span>
+            <span className="font-mono text-[9px] text-amber">{holdcoWide ? scope.role.toUpperCase() : "COMPANY"}</span>
+          </Link>
           <span className="hidden font-mono text-[11px] text-amber md:inline">{clock}</span>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="no-print hidden w-52 shrink-0 overflow-y-auto border-r border-border bg-sidebar lg:block">
-          <RailLinks />
+          <RailLinks holdcoWide={holdcoWide} companyIds={scope.companyIds} />
         </aside>
         <main className="min-w-0 flex-1 overflow-auto">{children}</main>
       </div>
@@ -209,7 +229,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <SheetTitle className="font-mono text-xs tracking-[0.16em] text-amber">HOLDCO TERMINAL</SheetTitle>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <RailLinks onNavigate={() => setMenu(false)} />
+            <RailLinks onNavigate={() => setMenu(false)} holdcoWide={holdcoWide} companyIds={scope.companyIds} />
           </div>
         </SheetContent>
       </Sheet>
@@ -253,7 +273,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Desks">
-            {NAV.flatMap((group) => group.items).map((item) => (
+            {navFor(holdcoWide).flatMap((group) => group.items).map((item) => (
               <CommandItem key={item.href} onSelect={() => { setPalette(false); router.push(item.href) }}>
                 <span className="font-mono text-[10px] text-amber">{item.code}</span>
                 {item.label}
@@ -269,7 +289,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </CommandGroup>
           <CommandGroup heading="People and agents">
             {book.people.map((person) => (
-              <CommandItem key={person.id} onSelect={() => { setPalette(false); router.push(`/people`) }}>
+              <CommandItem key={person.id} onSelect={() => { setPalette(false); router.push(holdcoWide ? "/people" : "/operations/team") }}>
                 {person.name}
                 <span className="text-muted-foreground">{person.kind}</span>
               </CommandItem>

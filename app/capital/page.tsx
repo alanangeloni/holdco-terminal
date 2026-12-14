@@ -1,7 +1,6 @@
-"use client"
-
 import { CapitalDesk } from "@/components/desks/capital-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <CapitalDesk />
+export default async function Page() {
+  return gate("/capital", <CapitalDesk />)
 }

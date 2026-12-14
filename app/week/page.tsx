@@ -1,7 +1,6 @@
-"use client"
-
 import { OperatorDesk } from "@/components/desks/operator-desk"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <OperatorDesk />
+export default async function Page() {
+  return gate("/week", <OperatorDesk />)
 }

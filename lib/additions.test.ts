@@ -75,7 +75,7 @@ describe("owner earnings", () => {
 
   it("follows ownership for look-through earnings", () => {
     const book = seed()
-    const owned = book.companies.filter((company) => company.holdcoId === "h_meridian")
+    const owned = book.companies.filter((company) => company.holdcoId === "h_northgate")
     const total = lookThroughEarnings(book.statements, owned, book.asOf)
     expect(total).not.toBe(0)
     expect(book.statements.some((row) => (row.depreciation ?? 0) > 0)).toBe(true)

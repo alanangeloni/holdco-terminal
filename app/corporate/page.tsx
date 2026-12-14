@@ -1,7 +1,6 @@
-"use client"
-
 import { CorporateDesk } from "@/components/desks/record-desks"
+import { gate } from "@/lib/ops/gate"
 
-export default function Page() {
-  return <CorporateDesk />
+export default async function Page() {
+  return gate("/corporate", <CorporateDesk />)
 }

@@ -1,0 +1,156 @@
+import type { AccessRole, ActorKind } from "./types"
+
+export class OpsError extends Error {
+  status: number
+  code: string
+  constructor(status: number, message: string, code = "error") {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export function forbidden(message = "You do not have access to that.") {
+  return new OpsError(403, message, "forbidden")
+}
+
+export function unauthorized(message = "Sign in or send an agent token.") {
+  return new OpsError(401, message, "unauthorized")
+}
+
+export function notFound(message = "Not found.") {
+  return new OpsError(404, message, "not_found")
+}
+
+export function badRequest(message: string) {
+  return new OpsError(400, message, "bad_request")
+}
+
+export interface Principal {
+  actorId: string
+  name: string
+  kind: ActorKind
+  role: AccessRole
+  /** Companies this principal is a member of. Ignored for owners and admins. */
+  companyIds: string[]
+  via: "session" | "token"
+}
+
+/** Owners and admins see the whole holding company. Members are walled to their companies. */
+export function isHoldcoWide(principal: Principal) {
+  return principal.role === "owner" || principal.role === "admin"
+}
+
+export function canSeeCompany(principal: Principal, companyId: string | null | undefined) {
+  if (!companyId) return isHoldcoWide(principal)
+  if (isHoldcoWide(principal)) return true
+  return principal.companyIds.includes(companyId)
+}
+
+export function assertCompany(principal: Principal, companyId: string | null | undefined) {
+  if (!canSeeCompany(principal, companyId)) throw forbidden("That company is outside your access.")
+}
+
+export function assertHoldcoWide(principal: Principal, what = "the holding company view") {
+  if (!isHoldcoWide(principal)) throw forbidden(`${what} is limited to holdco owners and admins.`)
+}
+
+/**
+ * The company ids a principal may read, or `null` for "all of them".
+ * Every repository query narrows on this so a wall cannot be bypassed by
+ * passing an id straight from a request body.
+ */
+export function companyScope(principal: Principal): string[] | null {
+  if (isHoldcoWide(principal)) return null
+  return [...principal.companyIds]
+}
+
+export function inScope(scope: string[] | null, companyId: string | null | undefined) {
+  if (scope === null) return true
+  if (!companyId) return false
+  return scope.includes(companyId)
+}
+
+/** Rows with a company go through the wall; holdco-level rows only reach holdco-wide principals. */
+export function filterScoped<T extends { companyId: string | null }>(principal: Principal, rows: T[]) {
+  const scope = companyScope(principal)
+  if (scope === null) return rows
+  return rows.filter((row) => inScope(scope, row.companyId))
+}
+
+export function canSeeChannel(
+  principal: Principal,
+  channel: { companyId: string | null },
+) {
+  if (channel.companyId === null) return isHoldcoWide(principal)
+  return canSeeCompany(principal, channel.companyId)
+}
+
+export type PageScope = "holdco" | "company" | "open"
+
+/**
+ * Which built-in screens a principal may open. `company` pages stay reachable for
+ * members because the book they render is already pruned to their companies;
+ * `holdco` pages are rolled-up or cross-company views and are walled off.
+ */
+export const PAGE_SCOPE: Record<string, PageScope> = {
+  // Command is reachable by everyone; the book behind it is pruned to the
+  // session's companies, so a member sees their own rollup and nothing wider.
+  "/": "company",
+  "/owner": "holdco",
+  "/demand": "holdco",
+  "/week": "holdco",
+  "/capital": "holdco",
+  "/ideas": "holdco",
+  "/holdings": "holdco",
+  // Alerts are grouped by company and derived from the scoped book, so a member
+  // sees their own company's alerts and nothing else.
+  "/alerts": "company",
+  "/financials": "company",
+  "/customers": "company",
+  "/vendors": "company",
+  "/treasury": "holdco",
+  "/audience": "company",
+  // The people desk reads the same scoped book: a member sees the people on
+  // their own companies, never the roster of another company.
+  "/people": "company",
+  "/assets": "company",
+  "/work": "company",
+  "/wiki": "company",
+  "/corporate": "company",
+  "/scorecard": "company",
+  "/reports": "holdco",
+  "/styles": "open",
+  "/operations/team": "company",
+  "/operations/who": "company",
+  "/operations/tasks": "company",
+  "/operations/activity": "company",
+  "/operations/collab": "company",
+  "/operations/settings": "holdco",
+}
+
+export function pageScopeFor(pathname: string): PageScope {
+  if (pathname.startsWith("/companies/")) return "company"
+  if (pathname.startsWith("/holdings/")) return "holdco"
+  if (pathname.startsWith("/operations/team/")) return "company"
+  const exact = PAGE_SCOPE[pathname]
+  if (exact) return exact
+  const prefix = Object.keys(PAGE_SCOPE)
+    .filter((key) => key !== "/" && pathname.startsWith(`${key}/`))
+    .sort((a, b) => b.length - a.length)[0]
+  return prefix ? PAGE_SCOPE[prefix] : "company"
+}
+
+export function canOpenPage(principal: Principal, pathname: string) {
+  const scope = pageScopeFor(pathname)
+  if (scope === "open") return true
+  if (scope === "holdco") return isHoldcoWide(principal)
+  return true
+}
+
+/** A member with no companies sees nothing rather than everything. */
+export function assertConfigured(principal: Principal) {
+  if (!isHoldcoWide(principal) && principal.companyIds.length === 0) {
+    throw forbidden("No company has been assigned to this account yet.")
+  }
+}

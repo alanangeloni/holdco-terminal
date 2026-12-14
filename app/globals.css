@@ -54,7 +54,7 @@
 }
 
 :root,
-[data-style="bloomberg"] {
+[data-style="terminal"] {
   --background: #07080a;
   --foreground: #e6e8eb;
   --card: #101318;
@@ -76,7 +76,7 @@
   --chart-1: #f5a524;
   --chart-2: #3dd68c;
   --chart-3: #8aa0b4;
-  --chart-4: #6ea8fe;
+  --chart-4: #c98b6b;
   --chart-5: #ff5d5d;
   --chart-6: #d6d3d1;
   --chart-7: #5c6b7a;
@@ -211,7 +211,7 @@
   --chart-1: #000080;
   --chart-2: #008000;
   --chart-3: #808080;
-  --chart-4: #0000aa;
+  --chart-4: #8a5a3a;
   --chart-5: #c00000;
   --chart-6: #d4d0c8;
   --chart-7: #404040;
