@@ -8,6 +8,7 @@ import { Menu, Search, TerminalSquare, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SearchPalette } from "@/components/shell/search-all"
+import { UndoToast } from "@/components/shell/undo-toast"
 import { OperatorConsole } from "@/components/warroom/console"
 import { SoundToggle } from "@/components/warroom/sound-toggle"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
@@ -109,12 +110,19 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
+      // Cmd/Ctrl-K is the search palette everywhere, so it is the search palette here.
       if ((event.metaKey || event.ctrlKey) && key === "k") {
+        event.preventDefault()
+        setPalette((open) => !open)
+        return
+      }
+      // Cmd/Ctrl-J is the operator console: desks, tasks and the allocation actions.
+      if ((event.metaKey || event.ctrlKey) && key === "j") {
         event.preventDefault()
         setOperator((open) => !open)
         return
       }
-      // A bare "/" is the old quick search; it now opens the same console.
+      // A bare "/" still opens the console, as it always did.
       if (key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const target = event.target as HTMLElement | null
         const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
@@ -216,18 +224,26 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
             type="button"
             onClick={() => setOperator(true)}
             aria-label="Open the operator console"
-            aria-keyshortcuts="Control+K"
-            title="Operator console (Ctrl K)"
+            aria-keyshortcuts="Control+J"
+            title="Operator console (Ctrl J)"
             className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
           >
             <TerminalSquare className="size-3" />
             <span className="hidden sm:inline">Console</span>
+            <KeyCap>⌘J</KeyCap>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPalette(true)}
+            aria-label="Search everything"
+            aria-keyshortcuts="Control+K"
+            title="Search everything (Ctrl K)"
+            className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
+          >
+            <Search className="size-3" />
+            <span className="hidden sm:inline">Search</span>
             <KeyCap>⌘K</KeyCap>
           </button>
-          <Button variant="outline" size="sm" onClick={() => setPalette(true)}>
-            <Search />
-            <span className="hidden sm:inline">Search</span>
-          </Button>
           <SoundToggle />
           <Link
             href="/switch"
@@ -314,6 +330,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
       </Sheet>
 
       {palette ? <SearchPalette onClose={() => setPalette(false)} /> : null}
+      <UndoToast />
     </div>
   )
 }

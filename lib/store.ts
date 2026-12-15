@@ -76,6 +76,35 @@ export function peekUndo() {
 
 export function clearUndoSlot() {
   undoSlot.current = null
+  notifyUndo()
+}
+
+/* The toast subscribes here rather than polling the slot. */
+const undoListeners = new Set<() => void>()
+
+export function subscribeUndo(listener: () => void) {
+  undoListeners.add(listener)
+  return () => {
+    undoListeners.delete(listener)
+  }
+}
+
+function notifyUndo() {
+  for (const listener of undoListeners) listener()
+}
+
+/**
+ * The toast's snapshot: the slot's timestamp and label, or empty when there is
+ * nothing to put back. Time is part of the key so a second destructive action that
+ * happens to carry the same label still re-renders the toast.
+ */
+const UNDO_VISIBLE_MS = 12_000
+
+export function undoSnapshot() {
+  const slot = undoSlot.current
+  if (!slot) return ""
+  if (Date.now() - slot.at > UNDO_VISIBLE_MS) return ""
+  return `${slot.at}:${slot.label}`
 }
 
 /** Everything persisted, as a before-image. */
@@ -909,6 +938,7 @@ export const usePortfolio = create<Portfolio>()(
           ...slot.restore,
           activity: note(state.activity, `Undid: ${slot.label}.`),
         }))
+        notifyUndo()
         return slot.label
       },
       clearUndo: () => clearUndoSlot(),
@@ -1115,7 +1145,10 @@ function installAudit() {
       const wrote = DATA_KEYS.some((key, index) => after[key] !== beforeRefs[index])
       if (!wrote) return result
       usePortfolio.setState((next) => ({ auditLog: logAudit(next.auditLog, auditEntry("Operator", plan.kind, name, plan.summary, plan.rowId)) }))
-      if (beforeSnapshot) undoSlot.current = { label: plan.summary, at: Date.now(), restore: beforeSnapshot }
+      if (beforeSnapshot) {
+        undoSlot.current = { label: plan.summary, at: Date.now(), restore: beforeSnapshot }
+        notifyUndo()
+      }
       return result
     }
     audited.__audited = true
