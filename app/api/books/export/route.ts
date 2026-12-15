@@ -152,7 +152,7 @@ export async function GET(request: Request) {
       for (const row of budget.rows) {
         rows.push([row.code, row.name, (row.budget / 100).toFixed(2), (row.actual / 100).toFixed(2), (row.variance / 100).toFixed(2)])
       }
-    } else if (report === "companies") {
+    } else if (report === "companies" || report === "consolidated") {
       assertConsolidated(principal)
       const summaries = await companySummaries(principal, { from, to, asOf: to })
       rows = [["Code", "Company", "Revenue", "Cost", "Expense", "Net", "Cash", "A/R", "A/P", "Assets", "Liabilities", "Equity"]]

@@ -83,10 +83,12 @@ export function Variance({ value, goodWhenPositive = true }: { value: number; go
   return <span className={cn("font-mono tabular-nums", value === 0 ? "text-muted-foreground" : good ? "text-up" : "text-down")}>{money(value / 100)}</span>
 }
 
-/** The bar a report row carries: magnitude only, in the terminal's accent. */
-export function Bar({ value, max, tone = "accent" }: { value: number; max: number; tone?: Tone }) {
+/** The bar a report row carries: magnitude only, in the palette's up, down, or accent tone. */
+export function Bar({ value, max, tone = "accent" }: { value: number; max: number; tone?: "accent" | "up" | "down" }) {
   const width = max > 0 ? Math.min(100, (Math.abs(value) / max) * 100) : 0
-  const fill = tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : tone === "info" ? "var(--steel)" : "var(--amber)"
+  // Green for up, red for down, otherwise the accent. Never blue: nothing
+  // directional in this terminal is allowed to read as blue.
+  const fill = tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : "var(--amber)"
   return (
     <span className="relative block h-1 w-full bg-border">
       <span className="absolute inset-y-0 left-0" style={{ width: `${width}%`, background: fill }} />
