@@ -32,15 +32,25 @@ export function BooksChrome({
   children: ReactNode
 }) {
   const base = context.company ? `/books/c/${context.companyId}` : "/books/c/consolidated"
-  const tabs = [
-    { href: base, label: "Overview" },
-    { href: `${base}/ledger`, label: "Ledger" },
-    { href: `${base}/sales`, label: "Sales" },
-    { href: `${base}/expenses`, label: "Expenses" },
-    { href: `${base}/banking`, label: "Banking" },
-    { href: `${base}/reports`, label: "Reports" },
-    { href: `${base}/admin`, label: "Setup" },
-  ]
+  /**
+   * The ledger, sales, expenses, and setup desks are per-company: a document belongs
+   * to exactly one set of books. The consolidated route shows the overview and the
+   * reports, which are the two things a rollup can honestly answer.
+   */
+  const tabs = context.company
+    ? [
+        { href: base, label: "Overview" },
+        { href: `${base}/ledger`, label: "Ledger" },
+        { href: `${base}/sales`, label: "Sales" },
+        { href: `${base}/expenses`, label: "Expenses" },
+        { href: `${base}/banking`, label: "Banking" },
+        { href: `${base}/reports`, label: "Reports" },
+        { href: `${base}/admin`, label: "Setup" },
+      ]
+    : [
+        { href: base, label: "Overview" },
+        { href: `${base}/reports`, label: "Reports" },
+      ]
   return (
     <div className="flex flex-col">
       <PageHead

@@ -56,7 +56,7 @@ export default async function ReportsPage({
 }) {
   const { companyId } = await params
   const { report, compare, account } = await searchParams
-  const context = await loadBooksContext({ companyId })
+  const context = await loadBooksContext(companyId === "consolidated" ? { consolidated: true } : { companyId })
   if (!context.allowed) return <BooksWall reason={context.reason} />
   const consolidated = !context.companyId
   if (consolidated && !context.holdcoWide) return <BooksWall reason="walled" />
@@ -69,6 +69,12 @@ export default async function ReportsPage({
   const prior = shiftPeriod(period, -1)
   const priorTo = periodEnd(prior)
   const active: ReportKey = (REPORTS.find((row) => row.key === report)?.key ?? "pnl") as ReportKey
+  /**
+   * The by-company report is a cross-company rollup. A member typing the address
+   * directly is refused rather than quietly narrowed, for the same reason the
+   * consolidated route is: a rollup that means one company would mislead.
+   */
+  if (active === "consolidated" && !context.holdcoWide) return <BooksWall reason="walled" />
   const comparison = compare !== "off"
 
   const [pnl, sheet, flow, trial, agingAr, agingAp, byCustomer, byItem, byVendor, byCategory, budget, gl, accounts, companies] = await Promise.all([

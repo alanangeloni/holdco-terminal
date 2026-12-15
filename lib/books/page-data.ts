@@ -39,7 +39,14 @@ export interface BooksPageContext {
 
 export const BOOKS_HOME = "/books"
 
-export async function loadBooksContext(options: { companyId?: string | null; period?: string | null } = {}): Promise<BooksPageContext> {
+/**
+ * Resolve the page context.
+ *
+ * `consolidated: true` is an explicit request for the cross-company rollup, which is
+ * holdco-only. With neither a company nor that flag, a member lands on their first
+ * company and a holdco-wide session lands on the rollup.
+ */
+export async function loadBooksContext(options: { companyId?: string | null; consolidated?: boolean; period?: string | null } = {}): Promise<BooksPageContext> {
   await migrateBooks()
   await ensureBooksSeed()
   const principal = await currentPrincipal()
@@ -68,14 +75,25 @@ export async function loadBooksContext(options: { companyId?: string | null; per
   const companies = visible === null ? all : all.filter((company) => visible.includes(company.id))
   if (!companies.length) return { ...empty, principal, signedIn: true, reason: "walled" }
 
-  // A scoped session with one company is pinned to it; a holdco-wide session picks.
   const requested = options.companyId ?? null
-  const company =
-    requested && companies.some((row) => row.id === requested)
-      ? companies.find((row) => row.id === requested)!
-      : holdcoWide
-        ? null
-        : companies[0]
+  /**
+   * A URL that names a company the session cannot open is refused, never quietly
+   * redirected to one it can. Silently substituting a visible company would show a
+   * member a plausible page under someone else's address, which reads as if the wall
+   * had let them in.
+   */
+  if (requested && !companies.some((row) => row.id === requested)) {
+    return { ...empty, principal, signedIn: true, holdcoWide, companies, reason: "walled" }
+  }
+  /**
+   * The consolidated view is a cross-company rollup, so a member asking for it is
+   * refused for the same reason: a consolidated number that means one company would
+   * be a lie.
+   */
+  if (options.consolidated && !holdcoWide) {
+    return { ...empty, principal, signedIn: true, holdcoWide, companies, reason: "walled" }
+  }
+  const company = options.consolidated ? null : requested ? companies.find((row) => row.id === requested)! : holdcoWide ? null : companies[0]
   const consolidated = !company
   const companyIds = company ? [company.id] : companies.map((row) => row.id)
 
