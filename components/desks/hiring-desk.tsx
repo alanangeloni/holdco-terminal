@@ -1,0 +1,190 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Empty, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
+import { monthLabel } from "@/lib/format"
+import { useScopedBook } from "@/lib/scope"
+import { usePortfolio } from "@/lib/store"
+import type { CandidateStage } from "@/lib/types"
+
+const STAGES: CandidateStage[] = ["sourced", "screen", "interview", "offer", "hired", "passed"]
+
+const STAGE_TONE: Record<CandidateStage, "neutral" | "info" | "warn" | "up" | "down"> = {
+  sourced: "neutral",
+  screen: "info",
+  interview: "warn",
+  offer: "warn",
+  hired: "up",
+  passed: "down",
+}
+
+/**
+ * Hiring.
+ *
+ * The book's open roles are the demand side; candidates are the pipeline against
+ * each one. A role shows how much work is waiting on it, so the hire is weighed
+ * against the queue it is meant to clear rather than against a headcount target.
+ */
+export function HiringDesk() {
+  const book = useScopedBook()
+  const updateCandidate = usePortfolio((state) => state.updateCandidate)
+  const addCandidate = usePortfolio((state) => state.addCandidate)
+  const [stage, setStage] = useState<CandidateStage | "all">("all")
+  const [name, setName] = useState("")
+  const [roleId, setRoleId] = useState(book.roles[0]?.id ?? "")
+
+  const candidates = useMemo(
+    () => [...book.candidates].filter((row) => stage === "all" || row.stage === stage).sort((a, b) => b.updated.localeCompare(a.updated)),
+    [book.candidates, stage],
+  )
+  const openRoles = book.roles.filter((role) => role.status !== "filled")
+  const inFlight = book.candidates.filter((row) => row.stage !== "passed" && row.stage !== "hired")
+
+  const submit = () => {
+    if (!name.trim() || !roleId) return
+    addCandidate({ roleId, name: name.trim(), stage: "sourced", source: "Manual", updated: new Date().toISOString().slice(0, 10), note: "" })
+    setName("")
+  }
+
+  return (
+    <div>
+      <PageHead
+        kicker={`Close ${monthLabel(book.asOf)}`}
+        title="Hiring"
+        job="Open roles, the candidates against them, and the queue each hire would clear."
+        lede="A role only matters against the work waiting on it, so every role is shown with the count of open items on its company."
+        meta={
+          <>
+            <span>{openRoles.length} open roles</span>
+            <span>·</span>
+            <span>{inFlight.length} in flight</span>
+            <span>·</span>
+            <span>{book.candidates.filter((row) => row.stage === "offer").length} at offer</span>
+          </>
+        }
+      />
+      <div className="grid gap-2 p-2 lg:p-3">
+        <StatStrip>
+          <Stat label="Open roles" value={String(openRoles.length)} sub="not yet filled" />
+          <Stat label="Candidates" value={String(book.candidates.length)} sub="on the pipeline" />
+          <Stat label="In flight" value={String(inFlight.length)} sub="sourced to offer" />
+          <Stat label="At offer" value={<span className={book.candidates.some((row) => row.stage === "offer") ? "font-mono text-amber" : "font-mono"}>{book.candidates.filter((row) => row.stage === "offer").length}</span>} sub="decision pending" />
+          <Stat label="Hired" value={String(book.candidates.filter((row) => row.stage === "hired").length)} sub="closed" />
+          <Stat label="Work waiting" value={String(book.work.filter((item) => item.status !== "done").length)} sub="across the book" />
+        </StatStrip>
+
+        <Panel title="Add a candidate" sub="They start as sourced.">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Candidate name"
+              className="h-8 min-w-48 flex-1 border border-border bg-background px-2 font-mono text-xs"
+              aria-label="Candidate name"
+            />
+            <select value={roleId} onChange={(event) => setRoleId(event.target.value)} className="h-8 border border-border bg-background px-2 font-mono text-xs" aria-label="Role">
+              {book.roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.title} · {book.companies.find((company) => company.id === role.companyId)?.name}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" onClick={submit}>
+              Add
+            </Button>
+          </div>
+        </Panel>
+
+        <Panel title="Open roles next to the queue" sub="The open items on the role's company is what the hire would clear." bodyClassName="p-0">
+          {openRoles.length === 0 ? <Empty>No open roles.</Empty> : null}
+          <ul>
+            {openRoles.map((role) => {
+              const waiting = book.work.filter((item) => item.companyId === role.companyId && item.status !== "done").length
+              const pipeline = book.candidates.filter((row) => row.roleId === role.id && row.stage !== "passed")
+              return (
+                <li key={role.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-2 py-1.5 text-xs last:border-b-0">
+                  <span className="min-w-0">
+                    <span className="block truncate">{role.title}</span>
+                    <span className="block truncate font-mono text-[9.5px] text-muted-foreground">
+                      {book.companies.find((company) => company.id === role.companyId)?.name} · {waiting} open items
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <Tag tone={role.status === "offer" ? "warn" : role.status === "interviewing" ? "info" : "neutral"}>{role.status}</Tag>
+                    <span className="font-mono text-[9.5px] text-muted-foreground">{pipeline.length} candidate{pipeline.length === 1 ? "" : "s"}</span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </Panel>
+
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setStage("all")}
+            aria-pressed={stage === "all"}
+            className={`border border-border px-2 py-1 font-mono text-[10px] tracking-wider uppercase ${stage === "all" ? "bg-amber text-primary-foreground" : "text-muted-foreground"}`}
+          >
+            All
+          </button>
+          {STAGES.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStage(value)}
+              aria-pressed={stage === value}
+              className={`border border-border px-2 py-1 font-mono text-[10px] tracking-wider uppercase ${stage === value ? "bg-amber text-primary-foreground" : "text-muted-foreground"}`}
+            >
+              {value}
+              <span className="ml-1 opacity-70">{book.candidates.filter((row) => row.stage === value).length}</span>
+            </button>
+          ))}
+        </div>
+
+        <Panel title={`Candidates · ${candidates.length}`} sub="Newest first. Move a candidate with the stage buttons." bodyClassName="p-0">
+          {candidates.length === 0 ? (
+            <Empty>No candidates in this stage.</Empty>
+          ) : (
+            <ul>
+              {candidates.map((candidate) => {
+                const role = book.roles.find((row) => row.id === candidate.roleId)
+                return (
+                  <li key={candidate.id} className="border-b border-border/60 px-2 py-1.5 last:border-b-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Tag tone={STAGE_TONE[candidate.stage]}>{candidate.stage}</Tag>
+                          <span className="truncate text-xs">{candidate.name}</span>
+                        </div>
+                        <div className="mt-0.5 truncate font-mono text-[9.5px] text-muted-foreground">
+                          {role ? `${role.title} · ${book.companies.find((company) => company.id === role.companyId)?.name}` : "No role"} · {candidate.source} · updated {candidate.updated}
+                        </div>
+                        {candidate.note ? <p className="mt-0.5 text-[10.5px] text-muted-foreground">{candidate.note}</p> : null}
+                      </div>
+                      <label className="shrink-0">
+                        <span className="sr-only">Stage for {candidate.name}</span>
+                        <select
+                          value={candidate.stage}
+                          onChange={(event) => updateCandidate(candidate.id, { stage: event.target.value as CandidateStage, updated: new Date().toISOString().slice(0, 10) })}
+                          className="h-6 border border-border bg-background px-1 font-mono text-[10px]"
+                        >
+                          {STAGES.map((value) => (
+                            <option key={value} value={value}>
+                              {value}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </div>
+  )
+}
