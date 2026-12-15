@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "cn"
 import { useIsHoldcoWide, useScopedBook } from "@/lib/scope"
-import { buildSearchIndex, searchAll, type SearchHit } from "@/lib/unified-search"
+import { askHitFor, buildSearchIndex, searchAll, type SearchHit } from "@/lib/unified-search"
 
 /**
  * Global search.
@@ -16,6 +16,10 @@ import { buildSearchIndex, searchAll, type SearchHit } from "@/lib/unified-searc
  * Keyboard first: arrows and Tab move, Enter opens, Cmd/Ctrl-Enter opens in a new
  * tab, Escape closes. Mounted only while open, so every visit starts from an empty
  * query and the top of the list without an effect resetting state.
+ *
+ * Whatever is typed is also offered to the analyst as "Ask BI: <query>", ranked
+ * first, so a question can be asked rather than only filed. It is a destination
+ * like any other and needs no special handling in the keyboard code.
  */
 export function SearchPalette({ onClose }: { onClose: () => void }) {
   const book = useScopedBook()
@@ -26,7 +30,8 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement | null>(null)
 
   const index = useMemo(() => buildSearchIndex(book, holdcoWide), [book, holdcoWide])
-  const groups = useMemo(() => searchAll(index, query), [index, query])
+  const ask = useMemo(() => askHitFor(query), [query])
+  const groups = useMemo(() => searchAll(index, query, 60, ask ? [ask] : []), [index, query, ask])
   const flat = useMemo(() => groups.flatMap((group) => group.hits), [groups])
 
   useEffect(() => {
@@ -78,7 +83,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
               setActive(0)
             }}
             onKeyDown={onKey}
-            placeholder="Company, person, invoice, deal, decision, desk…"
+            placeholder="Company, person, invoice, deal, decision, desk… or ask a question"
             aria-label="Search the whole terminal"
             className="h-6 w-full bg-transparent font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground"
           />

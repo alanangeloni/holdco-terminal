@@ -98,14 +98,26 @@ await shot(page, "bi-ask-button-opened", { screenshot: { fullPage: false } })
 await page.keyboard.press("Escape")
 await page.waitForTimeout(500)
 
-/* 5. The Ctrl+K operator console with the BI entry. */
+/*
+ * 5a. Ctrl+K is the global search palette, and it offers whatever was typed to the
+ * analyst as "Ask BI: <query>", ranked first.
+ */
 await page.goto(`${BASE}/`, { waitUntil: "networkidle" })
-await page.waitForTimeout(1600)
+await page.waitForTimeout(2000)
 await page.keyboard.press("Control+k")
+await page.waitForTimeout(700)
+await page.keyboard.type("how did margin move")
+await page.waitForTimeout(900)
+await shot(page, "bi-search-ask", { screenshot: { fullPage: false } })
+await page.keyboard.press("Escape")
+await page.waitForTimeout(400)
+
+/* 5b. Ctrl+J is the operator console, with the analyst command in it. */
+await page.keyboard.press("Control+j")
 await page.waitForTimeout(700)
 await page.keyboard.type("analyst")
 await page.waitForTimeout(800)
-await shot(page, "bi-ctrlk-entry", { screenshot: { fullPage: false } })
+await shot(page, "bi-console-entry", { screenshot: { fullPage: false } })
 await page.keyboard.press("Escape")
 
 /* 6. A member's scoped refusal. */
