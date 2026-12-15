@@ -115,7 +115,7 @@ export const NAV: NavGroup[] = [
       { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
       { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
-      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data", reserved: "bi" },
+      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data" },
     ],
   },
   {

@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { SearchPalette } from "@/components/shell/search-all"
 import { UndoToast } from "@/components/shell/undo-toast"
 import { OperatorConsole } from "@/components/warroom/console"
+import { BiDeskHost } from "@/components/bi/host"
 import { SoundToggle } from "@/components/warroom/sound-toggle"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
 import {
@@ -176,6 +177,8 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       {operator ? <OperatorConsole onClose={() => setOperator(false)} /> : null}
+      {/* One mount for the session: the hotkey, the console command, and the page buttons all reach it. */}
+      <BiDeskHost />
       <header className="term-header no-print flex items-center gap-2 border-b border-border bg-card px-2 py-1.5">
         <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Open navigation">
           <Menu />
