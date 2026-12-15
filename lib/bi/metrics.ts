@@ -37,6 +37,11 @@ export interface MetricDefinition {
   definition: string
   /** How the figure accumulates over the window: a flow sums, a stock averages. */
   accumulation: "flow" | "stock" | "ratio"
+  /**
+   * Which way is good. Used only for a plain-English verdict on a trend, never to
+   * recolour a figure: green and red stay reserved for the value's own sign.
+   */
+  goodDirection?: "up" | "down"
   read: (context: BiContext, company: Company, period: string) => number | null
   /** `true` when the metric is a snapshot rather than a series. */
   pointInTime?: boolean
@@ -238,10 +243,11 @@ registerMetric({
   label: "Revenue",
   group: "pnl",
   unit: "currency",
-  aliases: ["top line", "sales", "turnover", "income", "revs", "topline"],
+  aliases: ["top line", "sales", "turnover", "revs", "topline"],
   page: "statements",
   definition: "Revenue recognised in the closed month.",
   accumulation: "flow",
+  goodDirection: "up",
   read: (context, company, period) => pnlOf(context, company, period)?.revenue ?? null,
 })
 
@@ -254,6 +260,7 @@ registerMetric({
   page: "statements",
   definition: "Cost of revenue plus every operating line, interest and tax.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.totalCosts ?? null,
 })
 
@@ -266,6 +273,7 @@ registerMetric({
   page: "statements",
   definition: "Payroll, marketing, G&A and other operating cost, before interest and tax.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.opex ?? null,
 })
 
@@ -278,6 +286,7 @@ registerMetric({
   page: "statements",
   definition: "The direct cost of delivering the month's revenue.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.cogs ?? null,
 })
 
@@ -290,6 +299,7 @@ registerMetric({
   page: "statements",
   definition: "Salary and payroll cost booked in the month.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.payroll ?? null,
 })
 
@@ -302,6 +312,7 @@ registerMetric({
   page: "statements",
   definition: "Marketing and acquisition cost booked in the month.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.marketing ?? null,
 })
 
@@ -314,6 +325,7 @@ registerMetric({
   page: "statements",
   definition: "General and administrative cost booked in the month.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.ga ?? null,
 })
 
@@ -326,6 +338,7 @@ registerMetric({
   page: "statements",
   definition: "Every operating cost that is not payroll, marketing or G&A.",
   accumulation: "flow",
+  goodDirection: "down",
   read: (context, company, period) => pnlOf(context, company, period)?.otherOpex ?? null,
 })
 
@@ -338,6 +351,7 @@ registerMetric({
   page: "statements",
   definition: "Revenue less cost of revenue.",
   accumulation: "flow",
+  goodDirection: "up",
   read: (context, company, period) => pnlOf(context, company, period)?.grossProfit ?? null,
 })
 
@@ -350,6 +364,7 @@ registerMetric({
   page: "statements",
   definition: "Gross profit divided by revenue.",
   accumulation: "ratio",
+  goodDirection: "up",
   read: (context, company, period) => pnlOf(context, company, period)?.grossMargin ?? null,
 })
 
@@ -362,6 +377,7 @@ registerMetric({
   page: "statements",
   definition: "Gross profit less operating expense.",
   accumulation: "flow",
+  goodDirection: "up",
   read: (context, company, period) => pnlOf(context, company, period)?.operatingIncome ?? null,
 })
 
@@ -374,6 +390,7 @@ registerMetric({
   page: "statements",
   definition: "Operating income less interest and tax.",
   accumulation: "flow",
+  goodDirection: "up",
   read: (context, company, period) => pnlOf(context, company, period)?.netIncome ?? null,
 })
 
@@ -386,6 +403,7 @@ registerMetric({
   page: "statements",
   definition: "Net income divided by revenue.",
   accumulation: "ratio",
+  goodDirection: "up",
   read: (context, company, period) => pnlOf(context, company, period)?.netMargin ?? null,
 })
 
@@ -398,6 +416,7 @@ registerMetric({
   page: "treasury",
   definition: "Closing cash on the balance sheet at the month end.",
   accumulation: "stock",
+  goodDirection: "up",
   read: (context, company, period) => statement(context, company, period)?.cash ?? null,
 })
 
@@ -410,6 +429,7 @@ registerMetric({
   page: "treasury",
   definition: "Closing cash divided by the trailing three-month burn. Null when the company is not burning.",
   accumulation: "ratio",
+  goodDirection: "up",
   pointInTime: true,
   read: (context, company, period) => runway(context.statements, company.id, period),
 })
@@ -447,6 +467,7 @@ registerMetric({
   page: "statements",
   definition: "Site sessions in the month.",
   accumulation: "flow",
+  goodDirection: "up",
   read: (context, company, period) => statement(context, company, period)?.sessions ?? null,
 })
 
@@ -459,6 +480,7 @@ registerMetric({
   page: "statements",
   definition: "Goal completions in the month.",
   accumulation: "flow",
+  goodDirection: "up",
   read: (context, company, period) => statement(context, company, period)?.conversions ?? null,
 })
 
@@ -471,6 +493,7 @@ registerMetric({
   page: "statements",
   definition: "Conversions divided by sessions.",
   accumulation: "ratio",
+  goodDirection: "up",
   read: (context, company, period) => {
     const row = statement(context, company, period)
     return row ? ratio(row.conversions, row.sessions) : null
@@ -486,6 +509,7 @@ registerMetric({
   page: "overview",
   definition: "Open deals weighted by their stage probability. A point-in-time figure, read at the close.",
   accumulation: "ratio",
+  goodDirection: "up",
   pointInTime: true,
   read: (context, company) => weightedPipeline(scopedBook(context), company.id),
 })
@@ -499,6 +523,7 @@ registerMetric({
   page: "overview",
   definition: "Active people and agents with a positive allocation to the company. A point-in-time figure.",
   accumulation: "ratio",
+  goodDirection: "up",
   pointInTime: true,
   read: (context, company) => headcount(scopedBook(context), company.id),
 })

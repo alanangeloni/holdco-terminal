@@ -254,7 +254,7 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
           lede="Closed months are the source of truth. 1M is daily and quarter is weekly; both add back to the month. Budget sits beside actuals."
           actions={
             <>
-              <BiAskButton question={company ? `Compare ${company.name} revenue and margin against the other companies` : "Compare expenses YTD across the companies"} />
+              <BiAskButton question={company ? `Margin trend for ${company.name} last 12 months` : "Compare expenses YTD across the companies"} />
               <SpanToggle value={span} onChange={setSpan} />
             </>
           }

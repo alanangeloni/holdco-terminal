@@ -255,6 +255,7 @@ function seriesResult(context: BiContext, input: SeriesInput): ToolResult {
 function describeSeries(metric: MetricDefinition, chart: ChartSpec, context: BiContext, gaps: string[]) {
   const window = periodRangeLabel(chart.periods)
   const ratioLike = metric.unit === "percent" || metric.unit === "months"
+  const moves: number[] = []
   const lines = chart.series.map((row) => {
     const pairs = row.values
       .map((value, index) => ({ value, period: chart.periods[index] }))
@@ -266,13 +267,35 @@ function describeSeries(metric: MetricDefinition, chart: ChartSpec, context: BiC
     if (pairs.length < 2) return `${base}.`
     if (ratioLike) {
       const delta = last.value - first.value
-      return `${base}, a ${delta >= 0 ? "rise" : "fall"} of ${Math.abs(delta * (metric.unit === "percent" ? 100 : 1)).toFixed(1)}${metric.unit === "percent" ? " points" : " months"}.`
+      const size = `${Math.abs(delta * (metric.unit === "percent" ? 100 : 1)).toFixed(1)}${metric.unit === "percent" ? " points" : " months"}`
+      moves.push(delta)
+      return `${base}, a ${delta >= 0 ? "rise" : "fall"} of ${size}.`
     }
     const change = first.value === 0 ? null : (last.value - first.value) / Math.abs(first.value)
-    return change === null ? `${base}.` : `${base}, ${change >= 0 ? "up" : "down"} ${pct(Math.abs(change))}.`
+    if (change === null) return `${base}.`
+    moves.push(change)
+    return `${base}, ${change >= 0 ? "up" : "down"} ${pct(Math.abs(change))}.`
   })
   if (gaps.length) lines.push(`No ${metric.label.toLowerCase()} is on the book for ${gaps.join(", ")} in that window.`)
-  return lines.join(" ")
+  // One verdict for the group reads better than repeating it after every series.
+  const summary = directionSummary(metric, moves)
+  return [...lines, summary].filter(Boolean).join(" ")
+}
+
+/**
+ * A plain-English reading of the moves together, using the metric's own good
+ * direction. It is prose only: no figure is ever recoloured by it, so green and
+ * red keep meaning "up" and "down" rather than "good" and "bad".
+ */
+function directionSummary(metric: MetricDefinition, moves: number[]) {
+  if (!metric.goodDirection || moves.length === 0) return ""
+  const counted = moves.filter((move) => move !== 0)
+  if (counted.length === 0) return ""
+  const good = counted.filter((move) => (metric.goodDirection === "up" ? move > 0 : move < 0)).length
+  const total = counted.length
+  if (good === total) return total === 1 ? "That is the right direction." : `All ${total} moved the right way for this metric.`
+  if (good === 0) return total === 1 ? "That is the wrong direction." : `All ${total} moved the wrong way for this metric.`
+  return `${good} of ${total} moved the right way.`
 }
 
 const seriesTool: ToolDefinition<SeriesInput> = {
@@ -376,7 +399,7 @@ function compareResult(context: BiContext, input: CompareInput): ToolResult {
     ranked.length === 1 && head
       ? `${head.company.name} ${metric.label.toLowerCase()} was ${head.total === null ? "not on the book" : formatMetric(metric, head.total, context.currency)} for ${range}.`
       : [
-          `For ${range}, ${head?.company.name ?? "—"} leads on ${metric.label.toLowerCase()} at ${head?.total === null ? "no figure" : formatMetric(metric, head?.total ?? null, context.currency)}`,
+          `For ${range}, ${head?.company.name ?? "—"} is highest on ${metric.label.toLowerCase()} at ${head?.total === null ? "no figure" : formatMetric(metric, head?.total ?? null, context.currency)}`,
           ranked.length > 1 && tail ? `${tail.company.name} is lowest at ${tail.total === null ? "no figure" : formatMetric(metric, tail.total, context.currency)}` : "",
         ]
           .filter(Boolean)
@@ -415,38 +438,16 @@ const trendTool: ToolDefinition<SeriesInput> = {
   name: "metric_trend",
   charts: true,
   description:
-    "Summarise a metric's direction over a window: first month, last month, and the change for each company. Use for 'is margin improving', 'how did revenue trend'.",
+    "Summarise a metric's direction over a window: first month, last month, the change for each company, and whether it moved the right way. Use for 'is margin improving', 'how did revenue trend'.",
   parameters: {
     type: "object",
     properties: { metric: METRIC_PARAM, companies: COMPANIES_PARAM, period: PERIOD_PARAM },
     required: ["metric"],
   },
-  run: (context, input) => {
-    const result = seriesResult(context, { ...input, kind: "line" })
-    if (!result.ok || !result.chart) return result
-    const metric = findMetric(input.metric)
-    if (!metric) return result
-    return { ...result, summary: `${result.summary} ${trendSentence(result.chart, metric)}`.trim() }
-  },
-}
-
-function trendSentence(chart: ChartSpec, metric: MetricDefinition) {
-  if (chart.periods.length < 2) return ""
-  const parts: string[] = []
-  for (const row of chart.series) {
-    const values = row.values.filter((value): value is number => value !== null)
-    if (values.length < 2) continue
-    if (metric.unit === "percent" || metric.unit === "months") {
-      const delta = values[values.length - 1] - values[0]
-      parts.push(`${row.name} ${delta >= 0 ? "up" : "down"} ${Math.abs(delta * (metric.unit === "percent" ? 100 : 1)).toFixed(1)}${metric.unit === "percent" ? " points" : " months"}`)
-      continue
-    }
-    const change = values[0] === 0 ? null : (values[values.length - 1] - values[0]) / Math.abs(values[0])
-    if (change === null) continue
-    parts.push(`${row.name} ${change >= 0 ? "up" : "down"} ${pct(Math.abs(change))}`)
-  }
-  if (parts.length === 0) return `No ${metric.label.toLowerCase()} change can be read across that window.`
-  return `Across the window, ${parts.join("; ")}.`
+  // The series engine already states the first and last month, the size of the
+  // move, and its verdict. A trend answer is that sentence drawn as a line, not a
+  // second summary saying it again.
+  run: (context, input) => seriesResult(context, { ...input, kind: "line" }),
 }
 
 /* ------------------------------------------------------------------ */
@@ -844,7 +845,7 @@ const runwayTool: ToolDefinition<{ companies?: string[] }> = {
     return {
       ok: true,
       summary: tight.length
-        ? `${tight.length} of ${rows.length} companies are inside twelve months of runway: ${tight.map((row) => `${row.company.name} ${(row.runway as number).toFixed(1)} mo`).join(", ")}.`
+        ? `${tight.length === 1 ? "One" : tight.length} of the ${rows.length} compan${rows.length === 1 ? "y" : "ies"} ${tight.length === 1 ? "is" : "are"} inside twelve months of runway: ${tight.map((row) => `${row.company.name} ${(row.runway as number).toFixed(1)} mo`).join(", ")}.`
         : rows.length
           ? `Every company in scope has more than a year of runway at the ${monthLabel(context.asOf)} close.`
           : "No companies are in scope.",
@@ -885,11 +886,20 @@ const headcountTool: ToolDefinition<{ companies?: string[] }> = {
       ],
       rows: rows.map((row) => ({ company: row.company.name, value: row.value })),
     }
-    const total = rows.reduce((sum, row) => sum + row.value, 0)
+    // A person allocated across two companies counts once in each column, so the
+    // distinct total is counted separately rather than by adding the rows up.
+    const allowed = new Set(resolved.companies.map((company) => company.id))
+    const distinct = new Set<string>()
+    for (const allocation of scoped.allocations) {
+      if (allocation.percent <= 0 || !allowed.has(allocation.companyId)) continue
+      const person = scoped.people.find((row) => row.id === allocation.personId)
+      if (person?.status === "active") distinct.add(person.id)
+    }
+    const total = distinct.size
     return {
       ok: true,
-      summary: `${total} people and agents are allocated across ${rows.length} companies: ${rows.map((row) => `${row.company.name} ${row.value}`).join(", ")}.`,
-      data: { rows: rows.map((row) => ({ companyId: row.company.id, value: row.value })) },
+      summary: `${total} ${total === 1 ? "person or agent is" : "people and agents are"} allocated across ${rows.length} compan${rows.length === 1 ? "y" : "ies"}, counted once even where someone covers more than one: ${rows.map((row) => `${row.company.name} ${row.value}`).join(", ")}.`,
+      data: { total, rows: rows.map((row) => ({ companyId: row.company.id, value: row.value })) },
       table,
       citations,
       missing: resolved.missingCompanies,
