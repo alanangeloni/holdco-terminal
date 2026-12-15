@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
+import { SharedTable } from "@/components/ui/shared-table"
 import { grainLabel } from "@/lib/grain"
 import type { Span } from "@/lib/types"
 import { compactMoney, money, pct, signedPct } from "@/lib/format"
@@ -214,9 +215,21 @@ export interface Column<T> {
   align?: "left" | "right"
   width?: string
   className?: string
+  /** A sort key, so a click on the header orders the list. */
+  sort?: (row: T) => number | string
+  /** A plain value for the CSV, when the sort key is a display string. */
+  value?: (row: T) => unknown
   render: (row: T, index: number) => ReactNode
 }
 
+/**
+ * The desk table.
+ *
+ * A thin adapter over `SharedTable`, which is the one table implementation in the
+ * app. Keeping the name and the prop names means every desk that already used it
+ * gained sorting, a filter box, CSV export, keyboard paging, row virtualisation
+ * and a phone-safe scroll box without an edit at the call site.
+ */
 export function TermTable<T>({
   rows,
   columns,
@@ -226,6 +239,8 @@ export function TermTable<T>({
   maxHeight,
   onRow,
   footer,
+  exportName,
+  search,
 }: {
   rows: T[]
   columns: Column<T>[]
@@ -235,60 +250,22 @@ export function TermTable<T>({
   maxHeight?: number
   onRow?: (row: T) => void
   footer?: ReactNode
+  exportName?: string
+  search?: { placeholder: string; keys: (row: T) => string }
 }) {
-  if (!rows.length) return <Empty>{empty}</Empty>
   return (
-    <div className="overflow-x-auto" style={maxHeight ? { maxHeight, overflowY: "auto" } : undefined}>
-      <table className="w-full border-collapse text-xs">
-        <thead className="sticky top-0 z-10 bg-card">
-          <tr className="text-[9.5px] tracking-[0.1em] text-amber uppercase">
-            {columns.map((column) => (
-              <th
-                key={column.key}
-                style={column.width ? { width: column.width } : undefined}
-                className={cn(
-                  "border-b border-border bg-card px-2 font-medium whitespace-nowrap",
-                  dense ? "py-1" : "py-1.5",
-                  column.align === "right" ? "text-right" : "text-left",
-                  column.className,
-                )}
-              >
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr
-              key={getKey(row)}
-              onClick={onRow ? () => onRow(row) : undefined}
-              className={cn(
-                "border-b border-border/60",
-                index % 2 === 1 ? "bg-foreground/[0.015]" : "",
-                onRow ? "cursor-pointer" : "",
-                "hover:bg-muted focus-within:bg-muted",
-              )}
-            >
-              {columns.map((column) => (
-                <td
-                  key={column.key}
-                  className={cn(
-                    "align-top",
-                    dense ? "px-2 py-1" : "px-2 py-1.5",
-                    column.align === "right" ? "text-right font-mono tabular-nums whitespace-nowrap" : "text-left",
-                    column.className,
-                  )}
-                >
-                  {column.render(row, index)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-        {footer ? <tfoot className="bg-muted/40 font-medium">{footer}</tfoot> : null}
-      </table>
-    </div>
+    <SharedTable
+      rows={rows}
+      columns={columns}
+      getKey={getKey}
+      empty={empty}
+      dense={dense}
+      maxHeight={maxHeight}
+      onRow={onRow}
+      footer={footer}
+      exportName={exportName}
+      search={search}
+    />
   )
 }
 

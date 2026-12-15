@@ -290,6 +290,12 @@ export interface PersonOrAgent {
   homeCompanyId: string
   runtime: string
   monthlyRuns: number
+  /**
+   * The roster actor this book record belongs to, when the name matched exactly
+   * and unambiguously. `null` means unresolved: the identity lives on the roster
+   * and this record carries only the economics. See `lib/people-link.ts`.
+   */
+  actorId?: string | null
 }
 
 export interface Allocation {

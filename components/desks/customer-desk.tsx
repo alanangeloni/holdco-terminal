@@ -62,21 +62,25 @@ export function CustomerDesk() {
           <Stat label="Retained" value={pct(retained.share)} sub={`${retained.customers} customers from last year`} />
           <Stat label="Weighted pipeline" value={<Num value={weightedPipeline(book)} />} sub={`${book.deals.filter((deal) => deal.stage !== "lost").length} open deals`} />
         </StatStrip>
-        <div className="grid gap-2 xl:grid-cols-3">
-          <Panel title="Largest customer">
-            <div className="text-sm">{largestShare(customers, revenue).name}</div>
-            <div className="font-mono text-xs text-muted-foreground">{pct(largestShare(customerShares(book), revenue).share)} of revenue</div>
-          </Panel>
-          <Panel title="Largest vendor">
-            <div className="text-sm">{largestShare(vendors, cost).name}</div>
-            <div className="font-mono text-xs text-muted-foreground">{pct(largestShare(vendorShares(book), cost).share)} of cost</div>
-          </Panel>
-          <Panel title="Retained from last year's customers">
-            <Num value={retained.invoiced} />
-            <div className="font-mono text-xs text-muted-foreground">{pct(retained.share)} of this close · {retained.customers} customers</div>
-          </Panel>
-        </div>
-        <Panel title="Customer concentration" sub="Invoiced value, not contracted value." bodyClassName="p-0">
+        {/* The largest customer and vendor are in the strip above, and the full
+            customer list is the table below. The two single-figure panels that used
+            to sit here were a third copy of the same two numbers. */}
+        <Panel title="Retained from last year's customers" sub="A customer counts as retained when they were on the book a year before this close.">
+          <Num value={retained.invoiced} />
+          <div className="font-mono text-xs text-muted-foreground">
+            {pct(retained.share)} of this close · {retained.customers} customers
+          </div>
+        </Panel>
+        <Panel
+          title="Customer concentration"
+          sub="Invoiced value, not contracted value. This is the one full list; the vendors desk carries the payable side."
+          bodyClassName="p-0"
+          action={
+            <Link href="/customers" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+              Customers
+            </Link>
+          }
+        >
           <TermTable
             rows={customers}
             empty="No invoices."
@@ -158,18 +162,47 @@ export function CustomerDesk() {
               ))}
           </div>
         </Panel>
-        <Panel title="Decisions" sub="Every decision page keeps its reversibility and its review date.">
-          {decisions.length === 0 ? <Empty>No decisions yet.</Empty> : decisions.map((page) => (
-            <div key={page.id} className="border-b border-border/70 py-2 text-xs">
-              <Link className="hover:text-amber" href={`/companies/${page.companyId}?tab=wiki`}>{page.title}</Link>
-              <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                <Tag tone={page.reversible === false ? "down" : page.reversible ? "up" : "neutral"}>
-                  {page.reversible === undefined ? "reversibility not set" : page.reversible ? "reversible" : "one way"}
-                </Tag>
-                {page.reviewDate ? <span className="font-mono text-[9.5px]">review {page.reviewDate}</span> : null}
+        <Panel
+          title="Decisions"
+          sub="A decision page keeps its reversibility and its review date. The Wiki owns the long form; this is the index."
+          action={
+            <Link href="/wiki" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+              Wiki
+            </Link>
+          }
+        >
+          {decisions.length === 0 ? (
+            <Empty>No decisions yet.</Empty>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-baseline gap-2 text-xs">
+                <span className="font-mono text-[15px] tabular-nums">{decisions.length}</span>
+                <span className="text-muted-foreground">decisions on the record</span>
               </div>
-            </div>
-          ))}
+              <ul className="mt-1 grid gap-1">
+                {decisions.slice(0, 3).map((page) => (
+                  <li key={page.id} className="flex items-baseline justify-between gap-2 text-xs">
+                    <Link className="min-w-0 truncate hover:text-amber" href={`/companies/${page.companyId}?tab=wiki`}>
+                      {page.title}
+                    </Link>
+                    <Tag tone={page.reversible === false ? "down" : page.reversible ? "up" : "neutral"}>
+                      {page.reversible === undefined ? "open" : page.reversible ? "reversible" : "one way"}
+                    </Tag>
+                  </li>
+                ))}
+              </ul>
+              {decisions.length > 3 ? (
+                <p className="mt-1 font-mono text-[9.5px] text-muted-foreground">and {decisions.length - 3} more</p>
+              ) : null}
+              <p className="mt-1.5 border-t border-border pt-1.5 font-mono text-[9.5px] text-muted-foreground">
+                A decision taken in a meeting is recorded on{" "}
+                <Link href="/meetings" className="underline hover:text-amber">
+                  Meetings &amp; decisions
+                </Link>
+                , with its owner and follow-through date.
+              </p>
+            </>
+          )}
         </Panel>
       </div>
     </div>
