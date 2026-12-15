@@ -5,7 +5,7 @@ import { answerFallback } from "./fallback"
 import { buildContext, findCompany, visibleCompanyIds } from "./context"
 import { formatMetric, findMetric, getMetric, listMetrics } from "./metrics"
 import { resolvePoint, resolveWindow } from "./periods"
-import { isBlue } from "./palette"
+import { isDirectional, isPaletteColor } from "./palette"
 import { listTools, resolveCompanies, runTool } from "./tools"
 
 /**
@@ -398,13 +398,21 @@ describe("a point-in-time metric is read at the close, not summed", () => {
   })
 })
 
-describe("no chart carries a blue", () => {
-  it("keeps every categorical colour on the non-blue palette", () => {
+describe("no chart carries a blue, and none carries a delta colour", () => {
+  it("keeps every categorical colour usable", () => {
     const context = buildContext(owner)
-    for (const metric of ["revenue", "expenses", "cash", "grossMargin"]) {
+    for (const metric of ["revenue", "expenses", "cash", "grossMargin", "headcount"]) {
       const result = runTool("compare_companies", context, { metric, period: "ytd" })
-      for (const color of result.chart?.pointColors ?? []) expect(isBlue(color)).toBe(false)
-      for (const series of result.chart?.series ?? []) expect(isBlue(series.color)).toBe(false)
+      for (const color of result.chart?.pointColors ?? []) expect(isPaletteColor(color)).toBe(true)
+      for (const series of result.chart?.series ?? []) expect(isPaletteColor(series.color)).toBe(true)
+    }
+  })
+
+  it("never draws a company in the green or red that mean up and down", () => {
+    // Alan reads red as down and green as up, so a company must never wear either.
+    const result = runTool("metric_series", buildContext(owner), { metric: "revenue", period: "last 6 months" })
+    for (const series of result.chart?.series ?? []) {
+      expect(isDirectional(series.color), `${series.name} wears a delta colour`).toBe(false)
     }
   })
 })

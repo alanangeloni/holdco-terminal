@@ -10,6 +10,7 @@ import { SEED_ACTOR_IDS, seedOps } from "@/lib/ops/seed"
 import { SESSION_COOKIE, startSession } from "@/lib/db/session"
 import type { Principal } from "@/lib/ops/access"
 import { COMPANY_WALL, COMPANY_WALL_MESSAGE } from "@/lib/bi/access"
+import { isPaletteColor } from "@/lib/bi/palette"
 import { listConversations } from "@/lib/bi/store"
 import type { BiEvent, ChartSpec } from "@/lib/bi/types"
 
@@ -268,12 +269,10 @@ describe("the browser desk needs a session", () => {
 
     const chart = events.find((event) => event.type === "chart") as Extract<BiEvent, { type: "chart" }> | undefined
     expect(chart?.chart.series).toHaveLength(3)
-    // No series colour may read as blue.
+    // Every series colour is categorical: neither blue, nor the red and green that
+    // mean down and up elsewhere in the terminal.
     for (const series of chart?.chart.series ?? []) {
-      const value = Number.parseInt(series.color.slice(1), 16)
-      const r = (value >> 16) & 255
-      const b = value & 255
-      expect(b).toBeLessThanOrEqual(Math.max(r + 40, 150))
+      expect(isPaletteColor(series.color), `${series.color} is not categorical`).toBe(true)
     }
   })
 })

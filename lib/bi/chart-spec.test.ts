@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { chartCsv, chartTable, formatChartValue, validateChartSpec, ChartSpecError, slug } from "./chart-spec"
-import { isBlue, BI_PALETTE } from "./palette"
+import { isBlue, isDirectional, isPaletteColor, BI_PALETTE } from "./palette"
 import type { ChartSpec } from "./types"
 
 const base = () => ({
@@ -86,6 +86,17 @@ describe("chart spec validation", () => {
     expect(chart.series[0].color).toBe(BI_PALETTE[0])
   })
 
+  it("replaces a red or green series colour, which would read as a direction", () => {
+    for (const supplied of ["#ff5d5d", "#3dd68c"]) {
+      const chart = validateChartSpec({
+        ...base(),
+        series: [{ key: "a", name: "Directional on purpose", color: supplied, values: [1, 2, 3] }],
+      })
+      expect(chart.series[0].color).toBe(BI_PALETTE[0])
+      expect(isDirectional(chart.series[0].color)).toBe(false)
+    }
+  })
+
   it("keeps an on-palette colour the caller supplied", () => {
     const chart = validateChartSpec({
       ...base(),
@@ -105,9 +116,36 @@ describe("palette", () => {
     for (const color of BI_PALETTE) expect(isBlue(color)).toBe(false)
   })
 
-  it("is a flat set of seven readable slots", () => {
+  it("is a flat set of eight readable slots", () => {
     expect(new Set(BI_PALETTE).size).toBe(BI_PALETTE.length)
-    expect(BI_PALETTE).toHaveLength(7)
+    expect(BI_PALETTE).toHaveLength(8)
+  })
+
+  it("carries no pure red or pure green, which would read as down or up", () => {
+    for (const color of BI_PALETTE) {
+      expect(isDirectional(color), `${color} reads as a delta`).toBe(false)
+      expect(isPaletteColor(color), `${color} is not a usable categorical colour`).toBe(true)
+    }
+  })
+
+  it("holds its boundaries: violet-255 and teal-172 are palette, red-0 and green-151 are not", () => {
+    // The bands are adjacent, so pin the edges rather than only the members.
+    expect(isBlue("#a78bfa")).toBe(false) // violet 255°, just past the blue band
+    expect(isDirectional("#a78bfa")).toBe(false)
+    expect(isBlue("#2dd4bf")).toBe(false) // teal 172°, clear of both bands
+    expect(isDirectional("#2dd4bf")).toBe(false)
+    expect(isDirectional("#ff5d5d")).toBe(true) // red 0°
+    expect(isDirectional("#3dd68c")).toBe(true) // green 151°
+    expect(isBlue("#2563eb")).toBe(true) // blue 221°
+    expect(isBlue("#0ea5e9")).toBe(true) // blue 199°
+  })
+
+  it("spots the terminal's own up and down pair as directional", () => {
+    expect(isDirectional("#3dd68c")).toBe(true) // the up green
+    expect(isDirectional("#ff5d5d")).toBe(true) // the down red
+    expect(isDirectional("#a3e635")).toBe(false) // lime, a palette slot
+    expect(isDirectional("#2dd4bf")).toBe(false) // teal, a palette slot
+    expect(isDirectional("#8b95a3")).toBe(false) // slate, no hue
   })
 
   it("spots a blue and ignores a non-blue", () => {

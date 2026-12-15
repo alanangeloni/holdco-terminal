@@ -1,4 +1,4 @@
-import { colorFor, isBlue } from "./palette"
+import { colorFor, isPaletteColor } from "./palette"
 import type { ChartKind, ChartSeries, ChartSpec, ChartUnit, Citation } from "./types"
 import { CHART_KINDS, CHART_UNITS } from "./types"
 
@@ -51,8 +51,9 @@ function asFinite(value: unknown): number | null {
  * - a bar or a stacked chart may carry months or category labels (a ranked
  *   comparison uses company names), unique and non-empty
  * - stacked charts need at least two series (a stack of one is a bar)
- * - a supplied colour is kept unless it reads as blue, in which case it is
- *   replaced from the palette
+ * - a supplied colour is kept only when it is a usable categorical colour: not
+ *   blue, and not the red or green that mean up and down elsewhere in the
+ *   terminal. An unusable one is replaced from the palette.
  */
 export function validateChartSpec(input: unknown): ChartSpec {
   if (!input || typeof input !== "object") throw new ChartSpecError("A chart spec must be an object.")
@@ -95,7 +96,7 @@ export function validateChartSpec(input: unknown): ChartSpec {
       throw new ChartSpecError(`Series ${name} has ${values.length} values for ${periods.length} periods.`)
     }
     const supplied = typeof row.color === "string" && /^#[0-9a-f]{6}$/i.test(row.color) ? row.color : null
-    const color = supplied && !isBlue(supplied) ? supplied : colorFor(index)
+    const color = supplied && isPaletteColor(supplied) ? supplied : colorFor(index)
     return {
       key: typeof row.key === "string" && row.key.trim() ? row.key.trim() : slug(name),
       name,
@@ -111,11 +112,11 @@ export function validateChartSpec(input: unknown): ChartSpec {
   const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : `chart_${slug(title)}`
   const note = typeof raw.note === "string" && raw.note.trim() ? raw.note.trim() : undefined
 
-  // Per-point colours are optional, one per axis point, and never blue.
+  // Per-point colours are optional, one per axis point, and always categorical.
   const pointColors = Array.isArray(raw.pointColors)
     ? raw.pointColors.map((color, index) => {
         const supplied = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : null
-        return supplied && !isBlue(supplied) ? supplied : colorFor(index)
+        return supplied && isPaletteColor(supplied) ? supplied : colorFor(index)
       })
     : undefined
   if (pointColors && pointColors.length !== periods.length) {
