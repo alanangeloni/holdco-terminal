@@ -45,7 +45,9 @@ export const NAV: NavGroup[] = [
     blurb: "The read on the close, and the queue in front of you.",
     items: [
       { href: "/", code: "CMD", label: "War room", hint: "The situation room over the close" },
+      { href: "/brief", code: "BRF", label: "Daily brief", hint: "What changed, what needs you, what is due" },
       { href: "/alerts", code: "ALR", label: "Alerts", hint: "Everything that crossed a line" },
+      { href: "/notifications", code: "NTF", label: "Notifications", hint: "Unread signals across the book" },
       { href: "/week", code: "WK", label: "My week", hint: "What lands before Friday" },
     ],
   },
@@ -79,8 +81,10 @@ export const NAV: NavGroup[] = [
     blurb: "The work, the assets behind it, and the traffic.",
     items: [
       { href: "/work", code: "WRK", label: "Work", hint: "The board of everything in flight" },
+      { href: "/routines", code: "RTN", label: "Routines", hint: "The recurring work the book depends on" },
       { href: "/assets", code: "AST", label: "Assets", hint: "What the companies own besides cash" },
       { href: "/audience", code: "WEB", label: "Audience", hint: "Traffic, channel mix, and social" },
+      { href: "/audit", code: "LOG", label: "Audit log", hint: "Every write the book recorded" },
     ],
   },
   {
@@ -103,6 +107,7 @@ export const NAV: NavGroup[] = [
     blurb: "The record that survives the month.",
     items: [
       { href: "/corporate", code: "COR", label: "Corporate", hint: "Officers, cap table, filings, risks" },
+      { href: "/meetings", code: "MTG", label: "Meetings & decisions", hint: "What was decided, and when it gets reviewed" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
       { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
       { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data", reserved: "bi" },

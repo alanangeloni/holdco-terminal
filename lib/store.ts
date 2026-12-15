@@ -220,7 +220,7 @@ interface Actions {
   draftMonth: (companyId: string) => void
 
   /* Additive desks. None of these rewrites a seeded figure. */
-  addMeeting: (input: Omit<Meeting, "id">) => string
+  addMeeting: (input: Omit<Meeting, "id" | "decisions">) => string
   updateMeeting: (id: string, patch: Partial<Omit<Meeting, "id">>) => void
   deleteMeeting: (id: string) => void
   addDecision: (meetingId: string, input: Omit<MeetingDecision, "id">) => string
@@ -753,7 +753,7 @@ export const usePortfolio = create<Portfolio>()(
 
       addMeeting: (input) => {
         const id = uid("mtg")
-        set((state) => ({ meetings: [...state.meetings, { ...input, id }] }))
+        set((state) => ({ meetings: [...state.meetings, { ...input, id, decisions: [] }] }))
         return id
       },
       updateMeeting: (id, patch) =>
@@ -952,10 +952,117 @@ function auditKind(name: string): AuditKind {
   return "update"
 }
 
-/** A human sentence for the log, from the action name and its arguments. */
-function describe(name: string, args: unknown[]) {
-  let label = ""
+/**
+ * What a write should be called in the audit log.
+ *
+ * The first version of this produced "Removed delete statement." — the verb
+ * doubled up, and the row unnamed — because it turned the action name into the
+ * sentence subject. Two changes fix that:
+ *
+ *   1. the noun comes from what the action writes, never from the action name;
+ *   2. the row's own name is resolved from the store *before* the write, so a
+ *      delete can still say which row it removed.
+ *
+ * The sentences are pinned by `lib/audit.test.ts`, because a log nobody can read
+ * is worse than no log.
+ */
+const NOUN: Record<string, string> = {
+  Holdco: "a holding company",
+  Company: "a company",
+  Statement: "a statement month",
+  ProductLine: "a product line",
+  Customer: "a customer",
+  Invoice: "an invoice",
+  Vendor: "a vendor",
+  Bill: "a bill",
+  Deal: "a deal",
+  Bank: "a bank account",
+  Debt: "a debt facility",
+  Loan: "an intercompany loan",
+  Asset: "an asset",
+  Person: "a person or agent",
+  Allocation: "an allocation",
+  Role: "a role",
+  Work: "a work item",
+  Page: "a page",
+  Kpi: "a KPI",
+  KpiDef: "a KPI definition",
+  Objective: "an objective",
+  Event: "a corporate date",
+  Risk: "a risk",
+  Cap: "a cap-table row",
+  Post: "a post",
+  Capital: "the capital call",
+  Ask: "a capital ask",
+  Idea: "an idea",
+  Memo: "the close memo",
+  Check: "a close check",
+  Meeting: "a meeting",
+  Decision: "a decision",
+  Document: "a document",
+  Budget: "a budget line",
+  Scenario: "a scenario",
+  Candidate: "a candidate",
+  Routine: "a routine",
+  View: "a saved view",
+  Close: "the close",
+  Month: "a month",
+  Activity: "an activity note",
+  NotificationsRead: "notifications",
+  Rows: "rows",
+}
+
+/** The verb, where the generic add/update/delete set does not fit the action. */
+const SPECIAL_VERB: Record<string, string> = {
+  moveWork: "Moved",
+  completeRoutine: "Ran",
+  signClose: "Signed",
+  toggleCheck: "Toggled",
+  upsertStatement: "Saved",
+  draftMonth: "Drafted",
+  setBudget: "Set",
+  markNotificationsRead: "Read",
+  saveMemo: "Saved",
+  saveView: "Saved",
+  replyActivity: "Replied to",
+}
+
+function actionNoun(name: string) {
+  const stem = name.replace(/^(add|update|delete|upsert|move|complete|sign|toggle|save|reply|draft|set|import)/, "")
+  return NOUN[stem] ?? NOUN[name] ?? "a record"
+}
+
+/** The row's own name, looked up by id before the write happens. */
+function rowLabel(state: Book, rowId: string | null) {
+  if (!rowId) return ""
+  const bag = state as unknown as Record<string, unknown>
+  for (const key of DATA_KEYS) {
+    const value = bag[key]
+    if (!Array.isArray(value)) continue
+    const hit = value.find((row) => row && typeof row === "object" && (row as { id?: string }).id === rowId)
+    if (!hit) continue
+    const record = hit as Record<string, unknown>
+    for (const field of ["name", "title", "number", "label"]) {
+      if (typeof record[field] === "string" && record[field]) return record[field] as string
+    }
+  }
+  return ""
+}
+
+export interface AuditPlan {
+  kind: AuditKind
+  rowId: string | null
+  summary: string
+}
+
+/**
+ * Build the audit line for a write. Pure, so it is testable without a store, and
+ * called *before* the action runs so a delete can name the row it is removing.
+ */
+export function planAudit(name: string, args: unknown[], state: Book): AuditPlan {
+  const kind = auditKind(name)
   let rowId: string | null = null
+  let label = ""
   for (const arg of args) {
     if (typeof arg === "string") {
       if (!rowId) rowId = arg
@@ -972,8 +1079,14 @@ function describe(name: string, args: unknown[]) {
       if (!rowId && typeof record.id === "string") rowId = record.id
     }
   }
-  const subject = label ? `“${label}”` : name.replace(/([A-Z])/g, " $1").toLowerCase().trim()
-  return { rowId, summary: `${VERB[auditKind(name)]} ${subject}.` }
+  if (!label) label = rowLabel(state, rowId)
+
+  if (name === "importRows") {
+    const count = Array.isArray(args[1]) ? args[1].length : 0
+    return { kind, rowId, summary: `Imported ${count} ${args[0] === "work" ? "work items" : String(args[0])} from CSV.` }
+  }
+  const verb = SPECIAL_VERB[name] ?? VERB[kind]
+  return { kind, rowId, summary: label ? `${verb} “${label}”.` : `${verb} ${actionNoun(name)}.` }
 }
 
 /**
@@ -993,15 +1106,16 @@ function installAudit() {
     if (action.__audited) continue
     const audited = (...args: unknown[]) => {
       const before = usePortfolio.getState()
+      // Plan the log line *before* the write, so a delete can still name its row.
+      const plan = planAudit(name, args, before)
       const beforeSnapshot = DESTRUCTIVE.test(name) ? snapshotData(before) : null
       const beforeRefs = DATA_KEYS.map((key) => before[key])
       const result = action(...args)
       const after = usePortfolio.getState()
       const wrote = DATA_KEYS.some((key, index) => after[key] !== beforeRefs[index])
       if (!wrote) return result
-      const { rowId, summary } = describe(name, args)
-      usePortfolio.setState((next) => ({ auditLog: logAudit(next.auditLog, auditEntry("Operator", auditKind(name), name, summary, rowId)) }))
-      if (beforeSnapshot) undoSlot.current = { label: summary, at: Date.now(), restore: beforeSnapshot }
+      usePortfolio.setState((next) => ({ auditLog: logAudit(next.auditLog, auditEntry("Operator", plan.kind, name, plan.summary, plan.rowId)) }))
+      if (beforeSnapshot) undoSlot.current = { label: plan.summary, at: Date.now(), restore: beforeSnapshot }
       return result
     }
     audited.__audited = true

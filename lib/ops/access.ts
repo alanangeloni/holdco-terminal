@@ -127,6 +127,14 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/operations/activity": "company",
   "/operations/collab": "company",
   "/operations/settings": "holdco",
+  // The new desks all read the scoped book, so a member sees only their own
+  // companies on them and the wall is carried by `filterBook` rather than by the
+  // page gate.
+  "/brief": "company",
+  "/notifications": "company",
+  "/meetings": "company",
+  "/routines": "company",
+  "/audit": "company",
   // Reserved desks. Books is a holdco rollup and stays walled off from members;
   // Ask the book answers over the caller's own companies, so it stays reachable.
   "/books": "holdco",
