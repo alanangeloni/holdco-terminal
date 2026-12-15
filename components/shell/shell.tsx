@@ -3,21 +3,14 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { Menu, Search, TerminalSquare, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { SearchPalette } from "@/components/shell/search-all"
 import { OperatorConsole } from "@/components/warroom/console"
 import { SoundToggle } from "@/components/warroom/sound-toggle"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
 import {
   Select,
   SelectContent,
@@ -90,7 +83,6 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   const [operator, setOperator] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [clock, setClock] = useState("")
-  const router = useRouter()
   const pathname = usePathname()
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
@@ -321,63 +313,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
         </SheetContent>
       </Sheet>
 
-      <CommandDialog open={palette} onOpenChange={setPalette} title="Jump" description="Search the portfolio">
-        <CommandInput placeholder="Company, person, customer, invoice, page…" />
-        <CommandList>
-          <CommandEmpty>Nothing matches.</CommandEmpty>
-          <CommandGroup heading="Desks">
-            {navFor(holdcoWide).flatMap((group) => group.items).map((item) => (
-              <CommandItem key={item.href} onSelect={() => { setPalette(false); router.push(item.href) }}>
-                <span className="font-mono text-[10px] text-amber">{item.code}</span>
-                {item.label}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Companies">
-            {book.companies.map((company) => (
-              <CommandItem key={company.id} onSelect={() => { setPalette(false); router.push(`/companies/${company.id}`) }}>
-                {company.name}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="People and agents">
-            {book.people.map((person) => (
-              <CommandItem key={person.id} onSelect={() => { setPalette(false); router.push(holdcoWide ? "/people" : "/operations/team") }}>
-                {person.name}
-                <span className="text-muted-foreground">{person.kind}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Customers">
-            {book.customers.map((customer) => (
-              <CommandItem key={customer.id} onSelect={() => { setPalette(false); router.push(`/companies/${customer.companyId}?tab=receivables`) }}>
-                {customer.name}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Invoices">
-            {book.invoices.map((invoice) => (
-              <CommandItem key={invoice.id} onSelect={() => { setPalette(false); router.push(`/companies/${invoice.companyId}?tab=receivables`) }}>
-                {invoice.number}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Vendors">
-            {book.vendors.map((vendor) => (
-              <CommandItem key={vendor.id} onSelect={() => { setPalette(false); router.push(`/companies/${vendor.companyId}?tab=payables`) }}>
-                {vendor.name}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Wiki">
-            {book.pages.map((page) => (
-              <CommandItem key={page.id} onSelect={() => { setPalette(false); router.push(`/companies/${page.companyId}?tab=wiki`) }}>
-                {page.title}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-      </CommandDialog>
+      {palette ? <SearchPalette onClose={() => setPalette(false)} /> : null}
     </div>
   )
 }
