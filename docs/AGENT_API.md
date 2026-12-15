@@ -280,7 +280,7 @@ curl -s -X POST "$BASE/api/agent/bi" \
   "conversationId": "bic_1f0c…",
   "mode": "fallback",
   "model": null,
-  "answer": "Northglass Systems revenue ran $559.4K in Apr 2026 to $625.9K in Sep 2026, up 11.9%.",
+  "answer": "Northglass Systems revenue ran $559.4K in Apr 2026 to $625.9K in Sep 2026, up 11.9%. That is the right direction.",
   "charts": [ { "id": "chart_revenue-2026-04-2026-09", "kind": "line", "series": [ ] } ],
   "tables": [ { "title": "Revenue · Northglass Systems", "rows": [ ] } ],
   "citations": [
