@@ -78,11 +78,19 @@ function Grid({ vertical = false }: { vertical?: boolean }) {
   )
 }
 
-/** Which tick labels fit, given the width the chart actually has. */
+/**
+ * Which tick labels fit, given the width the chart actually has.
+ *
+ * Expanded, every label is kept: the point of the overlay is that there is room.
+ * Inline, the budget is the measured width divided by a minimum label width, so a
+ * narrow panel drops labels rather than overlapping them.
+ */
 function useTicks(points: number, width: number) {
   const expanded = useChartExpanded()
-  const budget = expanded ? Math.max(points, 1) : width
-  return useMemo(() => new Set(labelIndices(points, budget, expanded ? 30 : 52)), [budget, expanded, points])
+  return useMemo(() => {
+    if (expanded) return new Set(Array.from({ length: points }, (_, index) => index))
+    return new Set(labelIndices(points, width, 52))
+  }, [expanded, points, width])
 }
 
 function X({

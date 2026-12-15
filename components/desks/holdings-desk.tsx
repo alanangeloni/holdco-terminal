@@ -288,60 +288,79 @@ export function HoldingsDesk() {
           </Panel>
         </div>
         <Panel title="All companies" sub="Every company in the book, filtered by the health tier above." bodyClassName="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="text-[9.5px] tracking-[0.1em] text-amber uppercase">
-                  {["Company", "Health", "Holdco", "Model", "Own", ""].map((header) => (
-                    <th key={header || "act"} className={`border-b border-border bg-card px-2 py-1.5 font-medium whitespace-nowrap ${header === "Own" ? "text-right" : "text-left"}`}>
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {listed.map((company, index) => (
-                  <tr key={company.id} className={`border-b border-border/70 hover:bg-muted ${index % 2 === 1 ? "bg-foreground/[0.015]" : ""}`}>
-                    <td className="px-2 py-1.5 whitespace-nowrap">
-                      <Link className="hover:text-amber" href={`/companies/${company.id}`}>
-                        {company.name}
-                      </Link>
-                    </td>
-                    <td className="px-2 py-1.5 font-mono text-[10px]">{HEALTH_LABEL[company.health]}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground">{book.holdcos.find((holdco) => holdco.id === company.holdcoId)?.name ?? "Standalone"}</td>
-                    <td className="px-2 py-1.5 font-mono text-[10px]">{company.businessModel}</td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums">{company.ownershipPct}%</td>
-                    <td className="px-2 py-1.5 text-right">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => {
-                          setPreset(company)
-                          setCompanyOpen(true)
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="text-down"
-                        onClick={() =>
-                          setConfirm({
-                            title: `Remove ${company.name}?`,
-                            body: "Statements, invoices, people homed here, and the rest of its records go with it.",
-                            run: () => removeCompany(company.id),
-                          })
-                        }
-                      >
-                        Del
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TermTable
+            rows={listed}
+            getKey={(row) => row.id}
+            empty="No company in this filter."
+            dense
+            exportName="holdings-all-companies"
+            columns={[
+              {
+                key: "name",
+                header: "Company",
+                sort: (row) => row.name,
+                render: (row) => (
+                  <Link className="hover:text-amber" href={`/companies/${row.id}`}>
+                    {row.name}
+                  </Link>
+                ),
+              },
+              {
+                key: "health",
+                header: "Health",
+                sort: (row) => row.health,
+                render: (row) => <span className="font-mono text-[10px]">{HEALTH_LABEL[row.health]}</span>,
+              },
+              {
+                key: "holdco",
+                header: "Holdco",
+                sort: (row) => book.holdcos.find((holdco) => holdco.id === row.holdcoId)?.name ?? "",
+                render: (row) => <span className="text-muted-foreground">{book.holdcos.find((holdco) => holdco.id === row.holdcoId)?.name ?? "Standalone"}</span>,
+              },
+              {
+                key: "model",
+                header: "Model",
+                sort: (row) => row.businessModel,
+                render: (row) => <span className="font-mono text-[10px]">{row.businessModel}</span>,
+              },
+              { key: "own", header: "Own", align: "right", sort: (row) => row.ownershipPct, render: (row) => `${row.ownershipPct}%` },
+              {
+                key: "act",
+                header: "",
+                align: "right",
+                csv: false,
+                collapse: false,
+                render: (row) => (
+                  <span className="flex items-center justify-end gap-1">
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        setPreset(row)
+                        setCompanyOpen(true)
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-down"
+                      onClick={() =>
+                        setConfirm({
+                          title: `Remove ${row.name}?`,
+                          body: "Statements, invoices, people homed here, and the rest of its records go with it.",
+                          run: () => removeCompany(row.id),
+                        })
+                      }
+                    >
+                      Del
+                    </Button>
+                  </span>
+                ),
+              },
+            ]}
+          />
         </Panel>
       </div>
       <HoldcoDialog open={holdcoOpen} onOpenChange={setHoldcoOpen} initial={editHoldco} />

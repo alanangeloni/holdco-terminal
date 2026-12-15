@@ -29,6 +29,7 @@ const ROUTES = [
   "/customers",
   "/vendors",
   "/books",
+  "/books/c/c_northglass",
   "/work",
   "/routines",
   "/assets",

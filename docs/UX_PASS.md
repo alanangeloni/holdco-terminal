@@ -41,7 +41,7 @@ the browser only applies a write the route approved. `lib/ops/edit.test.ts` and
 
 | Screen | Wrong | Changed | Add / edit |
 | --- | --- | --- | --- |
-| `/holdings` | A hand-rolled ownership table beside the tree, with no sorting. | Untouched: it is a tree and an ownership list, and the shared table now folds its columns on a narrow screen if it is converted. The company profile is edited on the company page. | yes — through the company page |
+| `/holdings` | "All companies" was one of the hand-rolled tables: no sorting, no export, and six columns on a phone. | Now on the shared table, so it sorts, exports, and folds its detail columns under the company name on a narrow screen. | yes — company profile, add and edit |
 | `/holdings/[id]` | Two unbounded line charts, no reading, no exports. | Consolidated chart is framed with its value and delta; net income by company is now small multiples on one shared scale, which is comparable where the old per-company panels were not. | read |
 | `/ideas` | Already had create and edit, through a dialog rather than the one pattern. | Left as it is: it is a single-column shelf, not a table, and the dialog already validates the kill reason. | yes |
 | `/demand` | Duplicated the KPI table in full; the audit folded it into a reference. | Untouched in this pass. | read |

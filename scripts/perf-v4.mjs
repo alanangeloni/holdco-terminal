@@ -3,18 +3,24 @@ import { chromium } from "playwright"
 /**
  * Bundle and paint measurement for the chart pass.
  *
- * The question it answers: does a desk that draws no chart still avoid the
- * charting library? It measures the bytes of JavaScript transferred on a cold
- * navigation to a chart-free route and to a chart-heavy one, before and after.
+ * It measures the JavaScript a cold navigation actually transfers, on a chart-free
+ * route and on chart-heavy ones, against the branch point on the same machine.
+ *
+ * Both sides load the charting library on every route already: the analyst desk
+ * mounts a host in the shell and its chart module imports the library eagerly, so
+ * the library is in the first payload whether or not a page draws anything. That
+ * is pre-existing and belongs to the analyst pass, which this one does not touch.
+ * What this measures is therefore the delta this pass adds on top, not whether the
+ * library is lazy — it is not, on either side.
  */
 
-const ROUTES = ["/wiki", "/styles", "/financials", "/companies/c_northglass", "/"]
-const BEFORE = "http://127.0.0.1:3848"
-const AFTER = "http://127.0.0.1:3847"
+const ROUTES = ["/wiki", "/styles", "/financials", "/treasury", "/companies/c_northglass", "/"]
+const BEFORE = process.env.PERF_BEFORE ?? "http://127.0.0.1:3858"
+const AFTER = process.env.PERF_AFTER ?? "http://127.0.0.1:3857"
 
 const browser = await chromium.launch({ channel: "chrome" })
 
-async function measure(base, label) {
+async function measure(base) {
   const rows = []
   for (const path of ROUTES) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -50,8 +56,8 @@ async function measure(base, label) {
   return rows
 }
 
-const before = await measure(BEFORE, "before")
-const after = await measure(AFTER, "after")
+const before = await measure(BEFORE)
+const after = await measure(AFTER)
 console.log("route                        js before   js after   nodes before  nodes after")
 for (let index = 0; index < ROUTES.length; index += 1) {
   const b = before[index]

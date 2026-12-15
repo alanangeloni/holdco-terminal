@@ -40,6 +40,8 @@ const PAIRS = [
   ["/scorecard", "scorecard"],
   ["/scenarios", "scenarios"],
   ["/kpis", "kpi-definitions"],
+  ["/work", "work"],
+  ["/assets", "assets"],
 ]
 
 for (const [path, name] of PAIRS) {

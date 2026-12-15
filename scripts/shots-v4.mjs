@@ -140,5 +140,36 @@ await memberPage.waitForTimeout(800)
 await shot(memberPage, "12-member-blocked-from-another-company")
 console.log("12 member blocked")
 
+/* ---- and the same refusal at the write, not only at the page ---------- */
+const refusal = await memberPage.evaluate(async () => {
+  const response = await fetch("/api/ops/edit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ collection: "work", kind: "create", companyId: "c_helio", values: { title: "Cross the wall" } }),
+  })
+  return { status: response.status, body: await response.json() }
+})
+console.log("write refused:", JSON.stringify(refusal))
+
+/* ---- the same member's own company: every action, profile locked ----- */
+await memberPage.goto(`${BASE}/companies/c_northglass`, { waitUntil: "networkidle" })
+await memberPage.waitForTimeout(1600)
+const gated = await memberPage.evaluate(() => {
+  const buttons = [...document.querySelectorAll("button")]
+  const profile = buttons.find((b) => b.textContent.trim() === "Edit profile")
+  const task = buttons.find((b) => b.textContent.trim() === "Add task")
+  return {
+    profileDisabled: profile ? profile.disabled : null,
+    profileTitle: profile?.getAttribute("title") ?? null,
+    taskDisabled: task ? task.disabled : null,
+  }
+})
+console.log("member controls:", JSON.stringify(gated))
+await memberPage.screenshot({
+  path: `${OUT}/13-member-actions-gated-on-their-own-company.png`,
+  clip: { x: 200, y: 60, width: 1200, height: 340 },
+})
+console.log("13 member gated controls")
+
 await browser.close()
 console.log("done")
