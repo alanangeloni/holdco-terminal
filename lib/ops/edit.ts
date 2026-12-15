@@ -37,6 +37,8 @@ export interface FieldRule {
   max?: number
   /** A human sentence used as the inline validation message. */
   label: string
+  /** The value a brand-new record starts with, so a form never opens out of range. */
+  default?: string | number
 }
 
 export interface CollectionRule {
@@ -59,6 +61,7 @@ export interface CollectionRule {
 
 const text = (key: string, label: string, required = false): FieldRule => ({ key, type: "text", label, required })
 const num = (key: string, label: string, extra: Partial<FieldRule> = {}): FieldRule => ({ key, type: "number", label, ...extra })
+
 const date = (key: string, label: string, required = false): FieldRule => ({ key, type: "date", label, required })
 const period = (key: string, label: string, required = false): FieldRule => ({ key, type: "period", label, required })
 /**
@@ -253,9 +256,9 @@ export const EDITABLE: Record<string, CollectionRule> = {
     fields: [
       text("name", "Name", true),
       text("note", "Note"),
-      num("revenueDelta", "Revenue change", { min: -1, max: 1 }),
-      num("costDelta", "Cost change", { min: -1, max: 1 }),
-      num("horizon", "Horizon", { type: "integer", min: 1, max: 36 }),
+      num("revenueDelta", "Revenue change", { min: -1, max: 1, default: 0 }),
+      num("costDelta", "Cost change", { min: -1, max: 1, default: 0 }),
+      num("horizon", "Horizon", { type: "integer", min: 1, max: 36, default: 12 }),
     ],
   },
   customers: {

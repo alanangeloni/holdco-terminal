@@ -95,9 +95,14 @@ export function useEditForm(rule: CollectionRule, initial: Record<string, unknow
   // once in the initialiser rather than synchronised in an effect.
   const [values, setValues] = useState<Record<string, string>>(() => {
     const next: Record<string, string> = {}
+    // A new record starts from the field's own default, so a form never opens on a
+    // value its own range rejects (a 0-month horizon, at a 1-month minimum).
+    const creating = !initial.id
     for (const field of fields) {
       const raw = initial[field.key]
-      next[field.key] = Array.isArray(raw) ? raw.join("\n") : raw === null || raw === undefined ? "" : String(raw)
+      if (Array.isArray(raw)) next[field.key] = raw.join("\n")
+      else if (raw === null || raw === undefined) next[field.key] = creating && field.default !== undefined ? String(field.default) : ""
+      else next[field.key] = String(raw)
     }
     return next
   })
