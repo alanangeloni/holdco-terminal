@@ -22,6 +22,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: "Books",
     items: [
       { href: "/financials", code: "P&L", label: "Statements" },
+      { href: "/books", code: "BKS", label: "Books" },
       { href: "/customers", code: "CUS", label: "Customers" },
       { href: "/vendors", code: "VEN", label: "Vendors" },
       { href: "/treasury", code: "CSH", label: "Treasury" },

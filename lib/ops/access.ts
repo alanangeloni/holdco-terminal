@@ -120,6 +120,10 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/corporate": "company",
   "/scorecard": "company",
   "/reports": "holdco",
+  // Books is reachable by everyone: the ledger behind it is pruned to the session's
+  // companies, and every consolidated or cross-company view inside it checks for a
+  // holdco-wide principal on the server before it reads a row.
+  "/books": "company",
   "/styles": "open",
   "/operations/team": "company",
   "/operations/who": "company",
