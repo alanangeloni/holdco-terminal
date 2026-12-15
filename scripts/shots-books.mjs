@@ -96,9 +96,17 @@ await shot(page, "08-balance-sheet")
 await visit("/books/c/c_northglass/reports?report=ar", 1200)
 await shot(page, "09-ar-aging")
 
-// 10 — a consolidated report.
-await visit("/books/c/consolidated/reports?report=consolidated", 1200)
+// 10 — a consolidated report: the three columns, with the eliminations in the middle.
+await visit("/books/c/consolidated/reports?report=pnl", 1400)
 await shot(page, "10-consolidated-report")
+
+// 10b — the consolidated balance sheet, same three columns.
+await visit("/books/c/consolidated/reports?report=balance", 1400)
+await shot(page, "10b-consolidated-balance-eliminations")
+
+// 10c — the by-company rollup, where the total differs from the sum of the rows.
+await visit("/books/c/consolidated/reports?report=consolidated", 1400)
+await shot(page, "10c-consolidated-by-company")
 
 // 11 — the ledger, with the trial balance and the journal list.
 await visit("/books/c/c_northglass/ledger", 1300)
@@ -121,6 +129,14 @@ const memberFile = `${OUT}/books-13-member-scoped-view.png`
 await scoped.screenshot({ path: memberFile, fullPage: true })
 await copyFile(memberFile, `${BOT}/books-13-member-scoped-view.png`)
 written.push("books-13-member-scoped-view.png")
+
+// 13b — a read-only member on a desk: no write forms, and a notice saying why.
+await scoped.goto(`${BASE}/books/c/c_northglass/expenses`, { waitUntil: "networkidle" })
+await scoped.waitForTimeout(1000)
+const roFile = `${OUT}/books-13b-member-read-only-desk.png`
+await scoped.screenshot({ path: roFile, fullPage: true })
+await copyFile(roFile, `${BOT}/books-13b-member-read-only-desk.png`)
+written.push("books-13b-member-read-only-desk.png")
 
 await scoped.goto(`${BASE}/books/c/c_helio`, { waitUntil: "networkidle" })
 await scoped.waitForTimeout(900)

@@ -4,6 +4,8 @@ import { Cash, Kpis, Status, Qty } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
+import { CanWrite } from "@/components/books/can-write"
+import { roleCan } from "@/lib/books/access"
 import { createBillAction, createVendorAction, payBillAction, recordExpenseAction, voidBillRow } from "@/lib/books/actions"
 import { listBills, listExpenses, listPurchaseOrders, listVendors, openBills, vendors1099 } from "@/lib/books/expenses"
 import { accountsByCode } from "@/lib/books/repo"
@@ -24,6 +26,9 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
   const context = await loadBooksContext({ companyId })
   if (!context.allowed) return <BooksWall reason={context.reason} />
   if (!context.companyId) return <BooksWall reason="walled" />
+  // Write forms are only offered to a session whose role can use them; the server
+  // refuses the action regardless.
+  const role = context.role
 
   const period = context.period
   const from = `${period || todayISO().slice(0, 7)}-01`
@@ -71,6 +76,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
         ]}
       />
 
+      <CanWrite role={role} what="Entering a bill">
       <div className="flex flex-wrap items-start gap-2">
         <Disclose label="New bill">
           <Panel title="New bill" sub="One line per bill is enough for most vendors; split a larger bill by entering it twice.">
@@ -152,6 +158,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
           </Panel>
         </Disclose>
       </div>
+      </CanWrite>
 
       <Panel title="Bills" sub="A voided bill keeps its lines and leaves the payable" flush>
         <ServerTable
@@ -173,7 +180,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
               header: "",
               align: "right",
               render: (row) =>
-                row.status !== "void" && row.amountPaid === 0 ? (
+                roleCan(role, "books.void") && row.status !== "void" && row.amountPaid === 0 ? (
                   <form action={voidBillRow}>
                     <input type="hidden" name="companyId" value={companyId} />
                     <input type="hidden" name="billId" value={row.id} />

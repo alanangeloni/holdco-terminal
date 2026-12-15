@@ -272,7 +272,7 @@ function splitFor(companyId: string, current: MonthlyStatement, prior: MonthlySt
  * the statements; the trade is stated here rather than hidden, and the balance-sheet
  * eliminations are exercised for real on the affiliate loans.
  */
-const INTERCOMPANY_CHARGE = { seller: "c_northglass", buyer: "c_vesper", want: 5_000 }
+const INTERCOMPANY_CHARGE = { seller: "c_northglass", buyer: "c_vesper", want: 5_000 * 100 }
 
 /**
  * The charge amount, from both companies' own statements.
@@ -282,7 +282,10 @@ const INTERCOMPANY_CHARGE = { seller: "c_northglass", buyer: "c_vesper", want: 5
  * to preserve.
  */
 export function intercompanyChargeAmount(seller: MonthlyStatement, buyer: MonthlyStatement): number {
-  const buyerRoom = Math.round(buyer.ga * 0.05)
+  // The cap is generous enough that the intended charge fits: the demo's point is a
+  // visible intercompany leg, not the largest one a statement could bear. It still
+  // guards the invariant — neither line may be pushed negative.
+  const buyerRoom = Math.round(buyer.ga * 0.25)
   const sellerRoom = Math.round(seller.revenue * 0.05)
   return Math.max(0, Math.min(INTERCOMPANY_CHARGE.want, sellerRoom, buyerRoom))
 }

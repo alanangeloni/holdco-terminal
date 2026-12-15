@@ -4,6 +4,7 @@ import { Cash, ComingSoon, Kpis, Status } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
+import { CanWrite } from "@/components/books/can-write"
 import {
   createAccountAction,
   fxRateAction,
@@ -34,6 +35,8 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
   const context = await loadBooksContext({ companyId })
   if (!context.allowed) return <BooksWall reason={context.reason} />
   if (!context.companyId) return <BooksWall reason="walled" />
+  // Whether this session may change the books; the server refuses regardless.
+  const role = context.role
   const scopeId = context.companyId
   const period = context.period || todayISO().slice(0, 7)
   const today = todayISO()
@@ -109,6 +112,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
         </div>
       </Panel>
 
+      <CanWrite role={role} what="Changing the chart or the registers">
       <div className="flex flex-wrap items-start gap-2">
         <Disclose label="Add an account">
           <Panel title="New account" sub="Codes are unique per company">
@@ -220,6 +224,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
           </Panel>
         </Disclose>
       </div>
+      </CanWrite>
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Roles" sub="A Books role sits on top of the company wall. Closing a period needs an approver." flush>

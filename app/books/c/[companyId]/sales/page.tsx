@@ -5,6 +5,7 @@ import { Cash, Kpis, Qty, Status, Bar } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect, LineRows } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
+import { roleCan } from "@/lib/books/access"
 import { createCustomerAction, createInvoiceAction, recordPaymentAction, voidInvoiceRow } from "@/lib/books/actions"
 import { listCustomers, listInvoices, listPayments, listEstimates, openInvoices } from "@/lib/books/sales"
 import { listItems, listTaxRates, accountsByCode, listDimensions } from "@/lib/books/repo"
@@ -46,6 +47,13 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
   const totalOpen = openBalance.reduce((sum, row) => sum + row.total - row.amountPaid - row.creditTotal, 0)
   const totalBilled = invoices.filter((row) => row.status !== "void").reduce((sum, row) => sum + row.total, 0)
   const maxCustomer = Math.max(...byCustomer.map((row) => row.amount), 1)
+  /**
+   * Whether this session may change the books. A viewer reads; only a bookkeeper or
+   * above is offered a form. The server refuses the action regardless, so this is the
+   * convenience of not showing a button that would only be rejected.
+   */
+  const canWrite = roleCan(context.role, "books.write")
+  const canVoid = roleCan(context.role, "books.void")
   const revenueAccounts = accounts.filter((account) => account.type === "revenue" || account.type === "other_income")
   const cashAccounts = accounts.filter((account) => ["cash", "undeposited"].includes(account.subtype))
   const today = todayISO()
@@ -73,6 +81,7 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
         ]}
       />
 
+      {canWrite ? (
       <div className="flex flex-wrap items-start gap-2">
         <Disclose label="New invoice">
           <Panel title="New invoice" sub="One form, real lines. A draft touches no balance until it posts.">
@@ -135,6 +144,15 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
           </Panel>
         </Disclose>
       </div>
+      ) : (
+        <Panel title="These books are read-only for you" sub="Ask a holdco owner or admin for a bookkeeper grant to enter documents.">
+          <p className="text-xs text-muted-foreground">
+            You can read every figure on this desk. Changing the books needs the bookkeeper role; closing a period or voiding a posted
+            entry needs the accountant role. Both are granted deliberately, and the server refuses the write whether or not this form is
+            rendered.
+          </p>
+        </Panel>
+      )}
 
       <Panel title="Invoices" sub="Newest first. Open one to print it, or void it with a reason that stays on the record." flush>
         <ServerTable
@@ -164,7 +182,7 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
               header: "",
               align: "right",
               render: (row) =>
-                row.status !== "void" && row.amountPaid === 0 ? (
+                canVoid && row.status !== "void" && row.amountPaid === 0 ? (
                   <form action={voidInvoiceRow}>
                     <input type="hidden" name="companyId" value={companyId} />
                     <input type="hidden" name="invoiceId" value={row.id} />

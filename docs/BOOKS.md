@@ -81,16 +81,38 @@ The functions return integers in minor units. Divide by 100 to show them, or pas
 
 ## Roles
 
-| Role | Can read | Can keep the books | Can post a journal | Can close a period, void, or grant a role |
+| Role | Can read | Can keep the books (post documents and journals) | Can close a period or void | Can grant a role |
 | --- | --- | --- | --- | --- |
 | viewer | yes | | | |
 | bookkeeper | yes | yes | | |
 | accountant | yes | yes | yes | |
 | approver | yes | yes | yes | yes |
 
-A holdco owner or admin is an approver everywhere. A company member with no explicit grant is a bookkeeper on their own companies — enough to keep the books, not enough to close them.
+A holdco owner or admin is an approver everywhere. **A company member with no explicit grant is a viewer**: they read their own companies' books and change nothing. Posting needs a bookkeeper grant and closing needs an accountant grant, both given deliberately by an owner or admin. Reading is the safe default because it is the one a member can do no harm with.
 
-Every page gate, every form action, and every query resolves the principal and checks the wall on the server. Hiding a button is a convenience; the refusal is in `lib/books/access.ts`.
+Every page gate, every form action, and every query resolves the principal and checks the wall on the server. The desks also read the same table through `roleCan` so a read-only session is not offered a form at all — but that is the convenience; the refusal is in `lib/books/access.ts`, and `accounting-defaults.test.ts` pins the two together so they cannot drift.
+
+## Consolidation and elimination
+
+A consolidated report is **not** the sum of the company rows. One company's intercompany receivable is another's payable, so leaving both in counts the group's assets twice. The same is true of an intercompany charge: one company's revenue is another's cost, and counting both inflates group revenue without a penny arriving from outside.
+
+So the consolidated P&L and balance sheet carry three columns — **Companies**, **Eliminations**, **Consolidated** — where the third is the first plus the second:
+
+- Balance-sheet eliminations are driven by the account subtype. A balance on an `intercompany_receivable` or `intercompany_payable` account *is* an intercompany balance whatever journal put it there, so the paired amount comes out of both sides at once. Any unpaired remainder is reported on the face rather than dropped, because removing one side alone would leave the consolidated sheet out of balance.
+- Income eliminations need the subtype **and** the journal's `is_intercompany` flag with a counterparty inside the set, so a charge to a company outside the group stays in as the real sale it is.
+
+`buildEliminations` returns the amounts per account as well as per line, which is what lets a statement show the elimination **against the row it belongs to** rather than as a separate list.
+
+## Closing a year
+
+`closeFiscalYear` posts the real closing entry: it zeroes every revenue and expense account for the fiscal year and moves the difference to retained earnings. It is idempotent per year, and it is allowed into the already-closed final period because a year end normally closes after its last month.
+
+Two details make it behave the way an accountant expects:
+
+- **The income statement excludes `source: "closing"`.** A closed year still reports that year's revenue and cost rather than collapsing to zero, while every balance and the trial balance include the entry and therefore tie.
+- **It is a reclassification inside equity.** Assets, liabilities and *total* equity are identical before and after; what changes is which part of equity holds the profit.
+
+The demo leaves its year open on purpose: closing September's fiscal year in September would be wrong accounting, and a closing entry dated 31 December would sit in the future of the demo's as-of date. Profit therefore stays in the P&L, and the equity the ledger did not earn sits on retained earnings with that label on it.
 
 ## The demo
 
@@ -101,9 +123,12 @@ Every page gate, every form action, and every query resolves the principal and c
 3. Post the closing month the same way.
 4. Bill exactly the statement's revenue as invoices and its cost as bills.
 5. Collect and pay exactly what lands A/R and A/P on the statement's own figures.
-6. Post one labeled true-up whose equity line absorbs the residual.
+6. Split the intercompany loans and one management fee out of the lines they sit in, as a same-type reclassification that moves no total.
+7. Post one labeled true-up whose retained-earnings line absorbs the residual.
 
-Equity is the residual on purpose: the month's profit sits in the P&L accounts until a year-end close, so the balance-sheet deltas alone never sum to zero. `seed.test.ts` asserts the outcome rather than the argument — for all six companies, assets, liabilities, equity, cash, A/R and A/P equal the seeded statement to the cent, every trial balance nets to zero, the cash flow ties, and both aging reports land on the balance sheet.
+**Why retained earnings carries the residual.** The seeded statement's `equity` is itself a plug — `plugEquity` in `lib/metrics.ts` computes it as assets less liabilities — and it represents everything earned before this demo's window opened. The ledger starts two months back and never saw those years' profit, so it has nothing to close into retained earnings. The line is labeled *opening retained earnings from before this window*, and it is exactly the part of equity this ledger did not earn. Profit the ledger *did* earn stays in the P&L, which is correct for a September close, and `closeFiscalYear` is there when a real year end comes.
+
+The intercompany split is exact by construction: each source line shrinks by the same amount its target grows, so no statement total moves and the reconciliation survives while the consolidated view has something real to eliminate. `seed.test.ts` asserts the outcome rather than the argument — for all six companies, assets, liabilities, equity, cash, A/R and A/P equal the seeded statement to the cent, every trial balance nets to zero, the cash flow ties, and both aging reports land on the balance sheet.
 
 **No existing seed data, stored data, or calculation is changed.** The seed reads the browser book to know what the statements say; it never writes to it.
 
@@ -115,6 +140,15 @@ Equity is the residual on purpose: the month's profit sits in the P&L accounts u
 ## What is stubbed
 
 Live bank feeds, payment processing, payroll, tax filing, and emailing invoices. Each one says so on the Setup screen and carries no figures at all.
+
+## Follow-up: registering with the BI analyst
+
+The BI desk exposes `registerMetric` in `lib/bi/metrics.ts` and `registerTool` in `lib/bi/tools.ts` precisely so a module like Books can plug in without editing anything under `lib/bi`. It is **not** done here, and the reason is a contract mismatch rather than effort:
+
+- Both registries are **synchronous end to end**: a metric's `read` returns `number | null`, a tool's `run` returns `ToolResult`, and `runTool` invokes it without awaiting. Every Books read is `async`, because it queries the ledger.
+- Ten of the BI wall tests (`lib/bi/walls.test.ts`, `lib/bi/registry.test.ts`) assert a refusal by expecting `runTool` to **throw synchronously** inside `expectRefused(() => runTool(...))`. Making tools async would turn each of those into an unhandled rejection unless every one of the ~40 call sites were updated to await.
+
+That is a change to another pass's merged contract, not the "small and wall-safe" addition the brief asked for, so it is left as a follow-up. When it is done, the shape is straightforward: an async `runTool`, the wall assertions switched to `rejects`, and then two Books registrations — `books_trialBalance` / `books_profitAndLoss` as tools, and a `ledgerNetIncome` metric reading `profitAndLoss`. Both would take the `BiContext` principal straight into `lib/books/query.ts`, so the wall that already refuses a member a consolidated view would apply to the analyst for free — which is the property worth preserving when it is wired.
 
 ## Tests
 

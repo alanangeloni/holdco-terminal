@@ -16,7 +16,7 @@ import {
 } from "@/lib/db/books-schema"
 import { assertBooksCompany, assertConsolidated, booksCompanyScope, booksError } from "@/lib/books/access"
 import { migrateBooks } from "@/lib/books/migrate"
-import { periodEnd, periodOf, periodStart, shiftPeriod, zero } from "@/lib/books/money"
+import { periodEnd, periodOf, periodStart, roundHalfUp, shiftPeriod, zero } from "@/lib/books/money"
 import type { Principal } from "@/lib/ops/access"
 import { CASH_FLOW_BY_SUBTYPE, NORMAL_BALANCE, PNL_TYPES, type AccountSubtype, type AccountType } from "@/lib/books/types"
 
@@ -1122,6 +1122,13 @@ export interface EliminationLine {
 }
 
 export interface EliminationPass {
+  /**
+   * One entry per intercompany account, keyed by account id, with the amount to take
+   * out of that line so a statement can show the elimination **against the line it
+   * belongs to** rather than as a separate list. The amount is always the negative of
+   * what the line currently presents, so the consolidated column on that row is zero.
+   */
+  byAccount: { accountId: string; companyId: string; amount: number; statement: EliminationLine["statement"] }[]
   lines: EliminationLine[]
   /**
    * An intercompany receivable with no matching payable (or the reverse). It is *not*
@@ -1142,6 +1149,7 @@ export interface EliminationPass {
 }
 
 const NO_ELIMINATIONS: EliminationPass = {
+  byAccount: [],
   lines: [],
   unmatched: null,
   totals: { assets: 0, liabilities: 0, equity: 0, revenue: 0, cogs: 0, expense: 0, netIncome: 0 },
@@ -1170,6 +1178,53 @@ const NO_ELIMINATIONS: EliminationPass = {
  * an opening adjustment dropped on that account. A charge to a company outside the set
  * is a real sale and stays in, which is why the flag alone is not enough.
  */
+/** The per-account balances on one intercompany subtype, as positive magnitudes. */
+function* cumulativeByAccount(
+  accounts: Map<string, AccountMeta>,
+  lines: LineRow[],
+  subtype: "intercompany_receivable" | "intercompany_payable",
+): Generator<{ accountId: string; companyId: string; amount: number }> {
+  const totals = new Map<string, { accountId: string; companyId: string; amount: number }>()
+  for (const line of lines) {
+    const meta = accounts.get(line.accountId)
+    if (!meta || meta.subtype !== subtype) continue
+    const signed = line.debit - line.credit
+    // A receivable presents positive (debit) and a payable positive (credit), so both
+    // are normalised to a positive magnitude here and signed by the caller.
+    const magnitude = subtype === "intercompany_receivable" ? signed : -signed
+    const key = `${line.companyId}:${line.accountId}`
+    const existing = totals.get(key) ?? { accountId: line.accountId, companyId: line.companyId, amount: 0 }
+    existing.amount += magnitude
+    totals.set(key, existing)
+  }
+  for (const row of totals.values()) if (row.amount > 0) yield row
+}
+
+/**
+ * Spread a paired amount across the accounts carrying one side, in proportion.
+ *
+ * When the two sides match exactly this reduces to "take every balance out". When they
+ * do not, the paired part is spread proportionally and the remainder stays on the face,
+ * which is what keeps the consolidated statement adding up.
+ */
+function allocateAcross(rows: { accountId: string; companyId: string; amount: number }[], target: number) {
+  const total = rows.reduce((sum, row) => sum + row.amount, 0)
+  if (total <= 0) return []
+  let left = target
+  return rows.map((row, index) => {
+    const take = index === rows.length - 1 ? Math.min(row.amount, left) : Math.min(row.amount, roundHalfUp((target * row.amount) / total))
+    left -= take
+    return { accountId: row.accountId, companyId: row.companyId, amount: take }
+  })
+}
+
+function addTo(map: Map<string, { accountId: string; companyId: string; amount: number }>, accountId: string, companyId: string, amount: number) {
+  const key = `${companyId}:${accountId}`
+  const existing = map.get(key) ?? { accountId, companyId, amount: 0 }
+  existing.amount += amount
+  map.set(key, existing)
+}
+
 export async function buildEliminations(companyIds: string[], from: string, to: string, asOf: string): Promise<EliminationPass> {
   if (companyIds.length < 2) return NO_ELIMINATIONS
   const db = await getDb()
@@ -1192,7 +1247,23 @@ export async function buildEliminations(companyIds: string[], from: string, to: 
   const paired = Math.min(Math.max(0, receivable), Math.max(0, payable))
 
   const lines: EliminationLine[] = []
+  const byAccount: EliminationPass["byAccount"] = []
   if (paired > 0) {
+    /**
+     * Spread the paired amount across the accounts that carry it, so each statement line
+     * shows its own elimination. When the two sides match exactly — the normal case —
+     * this takes every intercompany balance to zero; when they do not, the remainder
+     * stays on the face and is reported below.
+     */
+    const receivableAccounts = [...cumulativeByAccount(accounts, cumulative, "intercompany_receivable")]
+    const payableAccounts = [...cumulativeByAccount(accounts, cumulative, "intercompany_payable")]
+    for (const row of allocateAcross(receivableAccounts, paired)) {
+      byAccount.push({ ...row, amount: -row.amount, statement: "balance_sheet" })
+    }
+    for (const row of allocateAcross(payableAccounts, paired)) {
+      // A payable presents as a positive liability, so its elimination is negative too.
+      byAccount.push({ ...row, amount: -row.amount, statement: "balance_sheet" })
+    }
     lines.push({ label: "Intercompany receivable", amount: -paired, statement: "balance_sheet" })
     lines.push({ label: "Intercompany payable", amount: -paired, statement: "balance_sheet" })
   }
@@ -1229,14 +1300,23 @@ export async function buildEliminations(companyIds: string[], from: string, to: 
   }
 
   const incomeTotals = { revenue: 0, cogs: 0, expense: 0 }
+  const incomeByAccount = new Map<string, { accountId: string; companyId: string; amount: number }>()
   for (const line of period) {
     if (!flagged.has(line.journalId)) continue
     const meta = accounts.get(line.accountId)
     if (!meta) continue
     const signed = line.debit - line.credit
-    if (meta.subtype === "intercompany_income") incomeTotals.revenue += -signed
-    if (meta.subtype === "intercompany_expense") incomeTotals.expense += signed
+    if (meta.subtype === "intercompany_income") {
+      incomeTotals.revenue += -signed
+      // The line presents as -signed, so its elimination is the negative of that.
+      addTo(incomeByAccount, line.accountId, line.companyId, signed)
+    }
+    if (meta.subtype === "intercompany_expense") {
+      incomeTotals.expense += signed
+      addTo(incomeByAccount, line.accountId, line.companyId, -signed)
+    }
   }
+  for (const row of incomeByAccount.values()) byAccount.push({ ...row, statement: "income" })
   if (incomeTotals.revenue !== 0) lines.push({ label: "Intercompany revenue", amount: -incomeTotals.revenue, statement: "income" })
   if (incomeTotals.cogs !== 0) lines.push({ label: "Intercompany cost of revenue", amount: -incomeTotals.cogs, statement: "income" })
   if (incomeTotals.expense !== 0) lines.push({ label: "Intercompany expense", amount: -incomeTotals.expense, statement: "income" })
@@ -1248,6 +1328,7 @@ export async function buildEliminations(companyIds: string[], from: string, to: 
   const cogs = sum("income", "cost")
   const expense = sum("income", "expense")
   return {
+    byAccount,
     lines,
     unmatched,
     totals: {

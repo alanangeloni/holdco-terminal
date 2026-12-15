@@ -45,6 +45,19 @@ const CAPABILITY_ROLE: Record<BooksCapability, BooksRole> = {
   "books.role.manage": "approver",
 }
 
+/**
+ * Whether a role can do a thing, as a pure function of the role.
+ *
+ * The server checks the same table through `assertBooksCapability`, so this is not a
+ * second rule — it is the same rule made callable from a server component that wants
+ * to decide whether to *render* a form. Hiding a button is a convenience on top of the
+ * refusal, never the refusal itself.
+ */
+export function roleCan(role: BooksRole | null | undefined, capability: BooksCapability): boolean {
+  if (!role) return false
+  return ROLE_RANK[role] >= ROLE_RANK[CAPABILITY_ROLE[capability]]
+}
+
 export function booksError(status: number, message: string, code = "books_error") {
   return new OpsError(status, message, code)
 }

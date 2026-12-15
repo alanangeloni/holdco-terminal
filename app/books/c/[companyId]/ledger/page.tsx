@@ -5,6 +5,8 @@ import { Cash, Kpis, Status } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect, LineRows } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
+import { CanWrite } from "@/components/books/can-write"
+import { roleCan } from "@/lib/books/access"
 import { closePeriodAction, closePeriodRow, postDraftRow, postJournalAction, reverseJournalRow, voidJournalRow } from "@/lib/books/actions"
 import { listJournals, listPeriods } from "@/lib/books/ledger"
 import { accountsByCode, listAudit } from "@/lib/books/repo"
@@ -31,6 +33,8 @@ export default async function LedgerPage({
   const context = await loadBooksContext({ companyId })
   if (!context.allowed) return <BooksWall reason={context.reason} />
   if (!context.companyId) return <BooksWall reason="walled" />
+  // Whether this session may change the books; the server refuses regardless.
+  const role = context.role
   const scopeId = context.companyId
   const asOf = context.asOf || todayISO()
 
@@ -74,6 +78,7 @@ export default async function LedgerPage({
         ]}
       />
 
+      <CanWrite role={role} what="Posting a journal">
       <div className="flex flex-wrap items-start gap-2">
         <Disclose label="Post a journal" open={Boolean(focusAccount)}>
           <Panel title="New journal" sub="Debits must equal credits. The form refuses an entry that does not balance, and so does the server.">
@@ -120,6 +125,7 @@ export default async function LedgerPage({
           </Panel>
         </Disclose>
       </div>
+      </CanWrite>
 
       <div className="grid gap-3 xl:grid-cols-[1.5fr_1fr]">
         <Panel title="Trial balance" sub={`As of ${asOf} · every account with activity`} flush>
@@ -163,7 +169,8 @@ export default async function LedgerPage({
                 key: "act",
                 header: "",
                 align: "right",
-                render: (row) => (
+                render: (row) =>
+                  !roleCan(role, "books.period.close") ? null : (
                   <form action={closePeriodRow}>
                     <input type="hidden" name="companyId" value={scopeId} />
                     <input type="hidden" name="period" value={row.period} />
@@ -218,7 +225,7 @@ export default async function LedgerPage({
                     )
                   })}
                 </div>
-                {entry.status === "posted" ? (
+                {entry.status === "posted" && roleCan(role, "books.void") ? (
                   <div className="mt-1 flex flex-wrap items-center gap-3">
                     <form action={reverseJournalRow} className="flex items-center gap-1">
                       <input type="hidden" name="companyId" value={scopeId} />
@@ -240,7 +247,7 @@ export default async function LedgerPage({
                     {entry.reversedByJournalId ? <Tag tone="warn">reversed later</Tag> : null}
                   </div>
                 ) : null}
-                {entry.status === "draft" ? (
+                {entry.status === "draft" && roleCan(role, "books.write") ? (
                   <form action={postDraftRow} className="mt-1">
                     <input type="hidden" name="companyId" value={scopeId} />
                     <input type="hidden" name="journalId" value={entry.id} />

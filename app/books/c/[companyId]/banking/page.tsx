@@ -4,6 +4,8 @@ import { Cash, Kpis } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
+import { CanWrite } from "@/components/books/can-write"
+import { roleCan } from "@/lib/books/access"
 import {
   categorizeAction,
   completeReconciliationAction,
@@ -46,6 +48,9 @@ export default async function BankingPage({
   const context = await loadBooksContext({ companyId })
   if (!context.allowed) return <BooksWall reason={context.reason} />
   if (!context.companyId) return <BooksWall reason="walled" />
+  // Write forms are only offered to a session whose role can use them; the server
+  // refuses the action regardless.
+  const role = context.role
   // Narrowed once, so the loaders and the hidden form fields all see a plain string.
   const scopeId = context.companyId
 
@@ -98,6 +103,7 @@ export default async function BankingPage({
         </Panel>
       ) : null}
 
+      <CanWrite role={role} what="Importing a statement">
       <div className="flex flex-wrap items-start gap-2">
         {banks.length ? (
           <Disclose label="Import a statement" open>
@@ -137,6 +143,8 @@ export default async function BankingPage({
           </Disclose>
         ) : null}
       </div>
+
+      </CanWrite>
 
       <Panel
         title="Review queue"
@@ -227,6 +235,8 @@ export default async function BankingPage({
                 </span>
                 {reconciliation.status === "completed" ? (
                   <Tag tone="up">Completed by {reconciliation.completedByName}</Tag>
+                ) : !roleCan(role, "books.write") ? (
+                  <Tag tone="neutral">read-only</Tag>
                 ) : (
                   <ActionForm action={completeReconciliationAction} submit="Complete the reconciliation" compact>
                     <input type="hidden" name="companyId" value={scopeId} />
@@ -245,7 +255,7 @@ export default async function BankingPage({
                     header: "Cleared",
                     width: "72px",
                     render: (row) =>
-                      reconciliation.status === "completed" ? (
+                      reconciliation.status === "completed" || !roleCan(role, "books.write") ? (
                         <span className="font-mono text-[10px] text-muted-foreground">{row.cleared ? "yes" : "no"}</span>
                       ) : (
                         <form action={setClearedRow}>

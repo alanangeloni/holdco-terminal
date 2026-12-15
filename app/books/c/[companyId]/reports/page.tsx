@@ -4,9 +4,11 @@ import { ServerTable } from "@/components/books/table"
 import { Cash, StatementRows, Pct, Variance, Bar } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { PrintButton } from "@/components/books/print"
+import { EliminationsPanel } from "@/components/books/eliminations"
 import { loadBooksContext } from "@/lib/books/page-data"
 import {
   apAging,
+  buildEliminations,
   arAging,
   balanceSheet,
   budgetVsActual,
@@ -78,6 +80,21 @@ export default async function ReportsPage({
   if (active === "consolidated" && !context.holdcoWide) return <BooksWall reason="walled" />
   const comparison = compare !== "off"
 
+  /**
+   * On a consolidated report the elimination pass is fetched alongside the statements,
+   * so the P&L and the balance sheet can show a reader three columns — the companies as
+   * each reports itself, what came out, and what is left — instead of a total that
+   * silently differs from the sum of the rows above it.
+   */
+  const elimination = consolidated
+    ? await buildEliminations(
+        context.companies.map((row) => row.id),
+        from,
+        to,
+        to,
+      )
+    : null
+
   const [pnl, sheet, flow, trial, agingAr, agingAp, byCustomer, byItem, byVendor, byCategory, budget, gl, accounts, companies] = await Promise.all([
     profitAndLoss(context.principal, { ...scope, from, to, compare: comparison ? "prior_period" : "none" }),
     balanceSheet(context.principal, { ...scope, asOf: to, compareAsOf: comparison ? priorTo : null }),
@@ -95,6 +112,23 @@ export default async function ReportsPage({
     companySummaries(context.principal, { from, to, asOf: to }),
   ])
   const accountName = account ? accounts.find((row) => row.id === account) : null
+  /**
+   * One account id to the amount a consolidation takes out of it.
+   *
+   * A statement row presents its figure the way an accountant reads it — revenue
+   * positive, an expense positive, a payable positive — and the elimination is stored
+   * with the same presentation, so the consolidated column on a line is simply the two
+   * added together. On a fully matched intercompany pair that lands on zero, which is
+   * the whole point: an internal balance is not the group's balance.
+   */
+  const eliminatedFor = (accountId: string, statement: "balance_sheet" | "income") =>
+    elimination?.byAccount.filter((row) => row.accountId === accountId && row.statement === statement).reduce((total, row) => total + row.amount, 0) ?? 0
+  /** The elimination subtotal for a whole P&L section. */
+  const eliminatedForSection = (key: string) => {
+    const section = pnl.sections.find((candidate) => candidate.key === key)
+    if (!section) return 0
+    return section.lines.reduce((total, line) => total + eliminatedFor(line.accountId, "income"), 0)
+  }
   const base = `/books/c/${companyId}/reports`
   const query = (extra: Record<string, string>) => {
     const params = new URLSearchParams({ report: active, ...extra })
@@ -149,26 +183,216 @@ export default async function ReportsPage({
       </div>
 
       {active === "pnl" ? (
-        <Panel title="Profit and loss" sub={`${monthLabel(period)}${comparison ? ` with ${monthLabel(prior)} beside it` : ""}`} flush>
-          <StatementRows
-            columns={[
-              { key: "current", label: monthLabel(period) },
-              ...(comparison ? [{ key: "prior", label: monthLabel(prior) }] : []),
-              { key: "delta", label: "Change" },
-            ]}
-            rows={[
-              ...pnl.sections.flatMap((section) => [
+        <Panel
+          title="Profit and loss"
+          sub={
+            elimination
+              ? `${monthLabel(period)} · every company as it reports itself, the intercompany legs taken out, and what faces outside the group.`
+              : `${monthLabel(period)}${comparison ? ` with ${monthLabel(prior)} beside it` : ""}`
+          }
+          flush
+        >
+          {elimination ? (
+            <StatementRows
+              columns={[
+                { key: "sum", label: "Companies" },
+                { key: "elim", label: "Eliminations" },
+                { key: "cons", label: "Consolidated" },
+              ]}
+              rows={[
+                ...pnl.sections.flatMap((section) => {
+                  const sectionElim = eliminatedForSection(section.key)
+                  return [
+                    {
+                      label: section.label,
+                      kind: "subtotal" as const,
+                      values: {
+                        sum: <Cash minor={section.total} />,
+                        elim: sectionElim ? <Cash minor={sectionElim} signed /> : <span className="text-muted-foreground">—</span>,
+                        cons: <Cash minor={section.total + sectionElim} />,
+                      },
+                    },
+                    ...section.lines.map((line) => {
+                      const removed = eliminatedFor(line.accountId, "income")
+                      return {
+                        label: `  ${line.code} · ${line.name}`,
+                        values: {
+                          sum: <Cash minor={line.amount} />,
+                          elim: removed ? <Cash minor={removed} signed /> : <span className="text-muted-foreground">—</span>,
+                          cons: <Cash minor={line.amount + removed} />,
+                        },
+                      }
+                    }),
+                  ]
+                }),
+                {
+                  label: "Gross profit",
+                  kind: "subtotal" as const,
+                  values: {
+                    sum: <Cash minor={pnl.grossProfit} />,
+                    elim: <Cash minor={eliminatedForSection("revenue") - eliminatedForSection("cogs")} signed />,
+                    cons: <Cash minor={pnl.grossProfit + eliminatedForSection("revenue") - eliminatedForSection("cogs")} />,
+                  },
+                },
+                {
+                  label: "Operating income",
+                  kind: "subtotal" as const,
+                  values: {
+                    sum: <Cash minor={pnl.operatingIncome} />,
+                    elim: <Cash minor={elimination.totals.revenue - elimination.totals.cogs - elimination.totals.expense} signed />,
+                    cons: <Cash minor={pnl.operatingIncome + elimination.totals.revenue - elimination.totals.cogs - elimination.totals.expense} />,
+                  },
+                },
+              ]}
+              total={{
+                label: "Net income",
+                values: {
+                  sum: <Cash minor={pnl.netIncome} signed />,
+                  elim: <Cash minor={elimination.totals.netIncome} signed />,
+                  cons: <Cash minor={pnl.netIncome + elimination.totals.netIncome} signed />,
+                },
+              }}
+            />
+          ) : (
+            <StatementRows
+              columns={[
+                { key: "current", label: monthLabel(period) },
+                ...(comparison ? [{ key: "prior", label: monthLabel(prior) }] : []),
+                { key: "delta", label: "Change" },
+              ]}
+              rows={[
+                ...pnl.sections.flatMap((section) => [
+                  {
+                    label: section.label,
+                    kind: "subtotal" as const,
+                    values: {
+                      current: <Cash minor={section.total} />,
+                      ...(comparison ? { prior: <Cash minor={priorSection(pnl, section.key)} /> } : {}),
+                      delta: comparison ? <Variance value={section.total - priorSection(pnl, section.key)} goodWhenPositive={section.key === "revenue" || section.key === "other_income"} /> : null,
+                    },
+                  },
+                  ...section.lines.map((line) => ({
+                    label: `  ${line.code} · ${line.name}`,
+                    values: {
+                      current: <Cash minor={line.amount} />,
+                      ...(comparison
+                        ? {
+                            prior: (
+                              <Cash
+                                minor={
+                                  pnl.comparison?.sections
+                                    .find((candidate) => candidate.key === section.key)
+                                    ?.lines.find((candidate) => candidate.accountId === line.accountId)?.amount ?? 0
+                                }
+                              />
+                            ),
+                          }
+                        : {}),
+                      delta: null,
+                    },
+                  })),
+                ]),
+                { label: "Gross profit", kind: "subtotal", values: { current: <Cash minor={pnl.grossProfit} />, ...(comparison ? { prior: <Cash minor={pnl.comparison?.grossProfit ?? 0} /> } : {}), delta: comparison ? <Variance value={pnl.grossProfit - (pnl.comparison?.grossProfit ?? 0)} /> : null } },
+                { label: "Operating income", kind: "subtotal", values: { current: <Cash minor={pnl.operatingIncome} />, ...(comparison ? { prior: <Cash minor={pnl.comparison?.operatingIncome ?? 0} /> } : {}), delta: comparison ? <Variance value={pnl.operatingIncome - (pnl.comparison?.operatingIncome ?? 0)} /> : null } },
+              ]}
+              total={{
+                label: "Net income",
+                values: {
+                  current: <Cash minor={pnl.netIncome} signed />,
+                  ...(comparison ? { prior: <Cash minor={pnl.comparison?.netIncome ?? 0} signed /> } : {}),
+                  delta: comparison ? <Variance value={pnl.netIncome - (pnl.comparison?.netIncome ?? 0)} /> : null,
+                },
+              }}
+            />
+          )}
+          <p className="border-t border-border px-2 py-1 font-mono text-[10px] text-muted-foreground">
+            Gross margin {(pnl.grossMargin * 100).toFixed(1)}% · net margin {(pnl.netMargin * 100).toFixed(1)}%
+            {comparison && !elimination ? ` · prior gross margin ${((pnl.comparison?.grossMargin ?? 0) * 100).toFixed(1)}%` : ""}
+            {elimination ? ` · intercompany legs removed ${money(-elimination.totals.revenue / 100)} of revenue and ${money(-elimination.totals.expense / 100)} of cost` : ""}
+          </p>
+        </Panel>
+      ) : null}
+
+      {active === "balance" ? (
+        <Panel
+          title="Balance sheet"
+          sub={
+            elimination
+              ? `At ${to} · every company as it reports itself, the intercompany balances taken out, and what the group actually holds.`
+              : `At ${to}${comparison ? ` against ${priorTo}` : ""}. Assets must equal liabilities plus equity.`
+          }
+          flush
+        >
+          {elimination ? (
+            <StatementRows
+              columns={[
+                { key: "sum", label: "Companies" },
+                { key: "elim", label: "Eliminations" },
+                { key: "cons", label: "Consolidated" },
+              ]}
+              rows={[
+                ...sheet.sections.flatMap((section) => [
+                  {
+                    label: section.label,
+                    kind: "subtotal" as const,
+                    values: {
+                      sum: <Cash minor={section.total} />,
+                      elim: <Cash minor={section.lines.reduce((total, line) => total + eliminatedFor(line.accountId, "balance_sheet"), 0)} signed />,
+                      cons: <Cash minor={section.total + section.lines.reduce((total, line) => total + eliminatedFor(line.accountId, "balance_sheet"), 0)} />,
+                    },
+                  },
+                  ...section.lines.map((line) => {
+                    const removed = eliminatedFor(line.accountId, "balance_sheet")
+                    return {
+                      label: `  ${line.code} · ${line.name}${line.isContra ? " (contra)" : ""}`,
+                      values: {
+                        sum: <Cash minor={line.amount} />,
+                        elim: removed ? <Cash minor={removed} signed /> : <span className="text-muted-foreground">—</span>,
+                        cons: <Cash minor={line.amount + removed} />,
+                      },
+                    }
+                  }),
+                ]),
+                {
+                  label: "Net income in the P&L accounts",
+                  kind: "memo" as const,
+                  values: {
+                    sum: <Cash minor={sheet.netIncomeToDate} />,
+                    elim: <Cash minor={elimination.totals.netIncome} signed />,
+                    cons: <Cash minor={sheet.netIncomeToDate + elimination.totals.netIncome} />,
+                  },
+                },
+              ]}
+              total={{
+                label: "Liabilities and equity",
+                values: {
+                  sum: <Cash minor={sheet.liabilitiesAndEquity} />,
+                  elim: <Cash minor={elimination.totals.liabilities + elimination.totals.netIncome} signed />,
+                  cons: <Cash minor={sheet.liabilitiesAndEquity + elimination.totals.liabilities + elimination.totals.netIncome} />,
+                },
+              }}
+            />
+          ) : (
+            <StatementRows
+              columns={[
+                { key: "current", label: to },
+                ...(comparison ? [{ key: "prior", label: priorTo }] : []),
+                { key: "delta", label: "Change" },
+              ]}
+              rows={sheet.sections.flatMap((section) => [
                 {
                   label: section.label,
                   kind: "subtotal" as const,
                   values: {
                     current: <Cash minor={section.total} />,
-                    ...(comparison ? { prior: <Cash minor={priorSection(pnl, section.key)} /> } : {}),
-                    delta: comparison ? <Variance value={section.total - priorSection(pnl, section.key)} goodWhenPositive={section.key === "revenue" || section.key === "other_income"} /> : null,
+                    ...(comparison
+                      ? { prior: <Cash minor={sheet.comparison?.sections.find((candidate) => candidate.key === section.key)?.total ?? 0} /> }
+                      : {}),
+                    delta: comparison ? <Variance value={section.total - (sheet.comparison?.sections.find((candidate) => candidate.key === section.key)?.total ?? 0)} /> : null,
                   },
                 },
                 ...section.lines.map((line) => ({
-                  label: `  ${line.code} · ${line.name}`,
+                  label: `  ${line.code} · ${line.name}${line.isContra ? " (contra)" : ""}`,
                   values: {
                     current: <Cash minor={line.amount} />,
                     ...(comparison
@@ -176,7 +400,7 @@ export default async function ReportsPage({
                           prior: (
                             <Cash
                               minor={
-                                pnl.comparison?.sections
+                                sheet.comparison?.sections
                                   .find((candidate) => candidate.key === section.key)
                                   ?.lines.find((candidate) => candidate.accountId === line.accountId)?.amount ?? 0
                               }
@@ -187,80 +411,24 @@ export default async function ReportsPage({
                     delta: null,
                   },
                 })),
-              ]),
-              { label: "Gross profit", kind: "subtotal", values: { current: <Cash minor={pnl.grossProfit} />, ...(comparison ? { prior: <Cash minor={pnl.comparison?.grossProfit ?? 0} /> } : {}), delta: comparison ? <Variance value={pnl.grossProfit - (pnl.comparison?.grossProfit ?? 0)} /> : null } },
-              { label: "Operating income", kind: "subtotal", values: { current: <Cash minor={pnl.operatingIncome} />, ...(comparison ? { prior: <Cash minor={pnl.comparison?.operatingIncome ?? 0} /> } : {}), delta: comparison ? <Variance value={pnl.operatingIncome - (pnl.comparison?.operatingIncome ?? 0)} /> : null } },
-            ]}
-            total={{
-              label: "Net income",
-              values: {
-                current: <Cash minor={pnl.netIncome} signed />,
-                ...(comparison ? { prior: <Cash minor={pnl.comparison?.netIncome ?? 0} signed /> } : {}),
-                delta: comparison ? <Variance value={pnl.netIncome - (pnl.comparison?.netIncome ?? 0)} /> : null,
-              },
-            }}
-          />
-          <p className="border-t border-border px-2 py-1 font-mono text-[10px] text-muted-foreground">
-            Gross margin {(pnl.grossMargin * 100).toFixed(1)}% · net margin {(pnl.netMargin * 100).toFixed(1)}%
-            {comparison ? ` · prior gross margin ${((pnl.comparison?.grossMargin ?? 0) * 100).toFixed(1)}%` : ""}
-          </p>
-        </Panel>
-      ) : null}
-
-      {active === "balance" ? (
-        <Panel title="Balance sheet" sub={`At ${to}${comparison ? ` against ${priorTo}` : ""}. Assets must equal liabilities plus equity.`} flush>
-          <StatementRows
-            columns={[
-              { key: "current", label: to },
-              ...(comparison ? [{ key: "prior", label: priorTo }] : []),
-              { key: "delta", label: "Change" },
-            ]}
-            rows={sheet.sections.flatMap((section) => [
-              {
-                label: section.label,
-                kind: "subtotal" as const,
+              ])}
+              total={{
+                label: "Liabilities and equity",
                 values: {
-                  current: <Cash minor={section.total} />,
-                  ...(comparison
-                    ? { prior: <Cash minor={sheet.comparison?.sections.find((candidate) => candidate.key === section.key)?.total ?? 0} /> }
-                    : {}),
-                  delta: comparison ? <Variance value={section.total - (sheet.comparison?.sections.find((candidate) => candidate.key === section.key)?.total ?? 0)} /> : null,
+                  current: <Cash minor={sheet.liabilitiesAndEquity} />,
+                  ...(comparison ? { prior: <Cash minor={sheet.comparison?.liabilitiesAndEquity ?? 0} /> } : {}),
+                  delta: comparison ? <Variance value={sheet.liabilitiesAndEquity - (sheet.comparison?.liabilitiesAndEquity ?? 0)} /> : null,
                 },
-              },
-              ...section.lines.map((line) => ({
-                label: `  ${line.code} · ${line.name}${line.isContra ? " (contra)" : ""}`,
-                values: {
-                  current: <Cash minor={line.amount} />,
-                  ...(comparison
-                    ? {
-                        prior: (
-                          <Cash
-                            minor={
-                              sheet.comparison?.sections
-                                .find((candidate) => candidate.key === section.key)
-                                ?.lines.find((candidate) => candidate.accountId === line.accountId)?.amount ?? 0
-                            }
-                          />
-                        ),
-                      }
-                    : {}),
-                  delta: null,
-                },
-              })),
-            ])}
-            total={{
-              label: "Liabilities and equity",
-              values: {
-                current: <Cash minor={sheet.liabilitiesAndEquity} />,
-                ...(comparison ? { prior: <Cash minor={sheet.comparison?.liabilitiesAndEquity ?? 0} /> } : {}),
-                delta: comparison ? <Variance value={sheet.liabilitiesAndEquity - (sheet.comparison?.liabilitiesAndEquity ?? 0)} /> : null,
-              },
-            }}
-          />
+              }}
+            />
+          )}
           <p className="border-t border-border px-2 py-1 font-mono text-[10px]">
-            Assets {money(sheet.assets / 100)} · liabilities {money(sheet.liabilities / 100)} · equity {money(sheet.equityTotal / 100)} ·{" "}
+            Assets {money((sheet.assets + (elimination?.totals.assets ?? 0)) / 100)} · liabilities{" "}
+            {money((sheet.liabilities + (elimination?.totals.liabilities ?? 0)) / 100)} · equity{" "}
+            {money((sheet.equityTotal + (elimination?.totals.equity ?? 0)) / 100)} ·{" "}
             {sheet.balanced ? <Tag tone="up">In balance</Tag> : <Tag tone="down">Off by {money(sheet.difference / 100)}</Tag>}
-            {sheet.netIncomeToDate ? ` · includes ${money(sheet.netIncomeToDate / 100)} of profit not yet closed to retained earnings` : ""}
+            {sheet.netIncomeToDate && !elimination ? ` · includes ${money(sheet.netIncomeToDate / 100)} of profit not yet closed to retained earnings` : ""}
+            {elimination ? ` · ${money(-elimination.totals.assets / 100)} of intercompany balances removed from both sides` : ""}
           </p>
         </Panel>
       ) : null}
@@ -516,16 +684,25 @@ export default async function ReportsPage({
               }
             />
           </Panel>
+          {elimination ? (
+            <EliminationsPanel
+              elimination={elimination}
+              statement="balance_sheet"
+              sumTotal={companies.reduce((sum, row) => sum + row.assets, 0)}
+              consolidatedTotal={companies.reduce((sum, row) => sum + row.assets, 0) + elimination.totals.assets}
+              label="Assets"
+            />
+          ) : null}
           <Panel title="What a consolidation means here" sub="Read this before quoting a consolidated figure">
             <div className="grid gap-2 text-xs sm:grid-cols-2">
               <p className="text-muted-foreground">
-                The consolidated column adds every company the session may read. Intercompany balances are shown as an elimination on the consolidated report in{" "}
-                <code className="font-mono text-[11px] text-amber">consolidatedReport()</code> rather than silently netted, so the reader can see what came out and what took
-                it out.
+                The Total row above adds every company as each reports itself. The consolidated figure is lower, and the eliminations panel
+                is the difference: an intercompany receivable is another company&apos;s payable, so leaving both in would count the group&apos;s
+                assets twice.
               </p>
               <p className="text-muted-foreground">
-                A company member never receives this view. The server refuses a consolidated request from a member rather than quietly narrowing it, because a
-                consolidated number that means one company would be a lie.
+                A company member never receives this view. The server refuses a consolidated request from a member rather than quietly
+                narrowing it, because a consolidated number that means one company would be a lie.
               </p>
             </div>
           </Panel>
