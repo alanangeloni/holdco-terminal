@@ -116,6 +116,16 @@ export const NAV: NavGroup[] = [
   },
 ]
 
+/**
+ * Old paths that fold into a new home.
+ *
+ * Nothing is retired today: every desk in `NAV` is a page that existed before this
+ * pass or the reserved Books and Ask-the-book slots. The table stays so a future
+ * consolidation declares its redirect in one place, and `lib/preserved.test.ts`
+ * fails if a retired path stops resolving or a redirect points at nothing.
+ */
+export const REDIRECTS: { from: string; to: string; why: string }[] = []
+
 export function navActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/"
   if (href === "/holdings") return pathname.startsWith("/holdings") || pathname.startsWith("/companies")

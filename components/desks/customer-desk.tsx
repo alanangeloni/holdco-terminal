@@ -95,14 +95,20 @@ export function CustomerDesk() {
             ]}
           />
         </Panel>
-        <div className="grid gap-2 lg:grid-cols-2">
-          <Panel title="Inputs the team controls" bodyClassName="p-0">
-            <KpiList rows={inputs} />
-          </Panel>
-          <Panel title="Outputs that follow" bodyClassName="p-0">
-            <KpiList rows={outputs} />
-          </Panel>
-        </div>
+        <Panel
+          title="Inputs and outputs"
+          sub="The Scorecard is the one home for a KPI's actual, target, direction and gap. This is a compact read of the same rows."
+          action={
+            <Link href="/scorecard" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+              Full table on the Scorecard
+            </Link>
+          }
+        >
+          <div className="grid gap-2 lg:grid-cols-2">
+            <KpiGlance label="Inputs the team controls" rows={inputs} />
+            <KpiGlance label="Outputs that follow" rows={outputs} />
+          </div>
+        </Panel>
         <Panel title="Close memo" sub="What changed, what we are doing about it, and what we are deliberately not doing.">
           <form
             className="grid gap-2"
@@ -122,15 +128,34 @@ export function CustomerDesk() {
             </div>
           </form>
         </Panel>
-        <Panel title="Pipeline, probability weighted" sub="Each deal at its own probability, or the stage default when none is set.">
-          <div className="text-sm"><Num value={weightedPipeline(book)} /></div>
+        <Panel
+          title="Pipeline, probability weighted"
+          sub="The deal register itself lives on each company's Revenue tab. This is the rollup."
+          action={
+            <Link href="/holdings" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+              Companies
+            </Link>
+          }
+        >
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-sm"><Num value={weightedPipeline(book)} /></span>
+            <span className="font-mono text-[10px] text-muted-foreground">
+              across {book.deals.filter((deal) => deal.stage !== "lost").length} open deals
+            </span>
+          </div>
           <div className="mt-2 grid gap-1 text-xs">
-            {book.deals.filter((deal) => deal.stage !== "lost").map((deal) => (
-              <div key={deal.id} className="flex justify-between gap-3 border-b border-border/70 py-1">
-                <span>{deal.name}</span>
-                <span className="font-mono text-muted-foreground">{pct(deal.probability ?? stageProbability(deal.stage))} · <Num value={deal.amount * (deal.probability ?? stageProbability(deal.stage))} /></span>
-              </div>
-            ))}
+            {[...book.deals]
+              .filter((deal) => deal.stage !== "lost")
+              .sort((a, b) => b.amount - a.amount)
+              .slice(0, 3)
+              .map((deal) => (
+                <div key={deal.id} className="flex justify-between gap-3 border-b border-border/70 py-1 last:border-b-0">
+                  <span className="min-w-0 truncate">{deal.name}</span>
+                  <span className="shrink-0 font-mono text-muted-foreground">
+                    {pct(deal.probability ?? stageProbability(deal.stage))} · <Num value={deal.amount * (deal.probability ?? stageProbability(deal.stage))} />
+                  </span>
+                </div>
+              ))}
           </div>
         </Panel>
         <Panel title="Decisions" sub="Every decision page keeps its reversibility and its review date.">
@@ -160,15 +185,44 @@ function MemoField({ label, value, onChange }: { label: string; value: string; o
   )
 }
 
-function KpiList({ rows }: { rows: { id: string; companyId: string; name: string; actual: number; target: number; unit: string; direction: "up" | "down" }[] }) {
+/**
+ * A compact read of the KPI rows.
+ *
+ * The Scorecard is the one canonical home for a KPI: it prints every row with its
+ * actual, target, direction and gap. The Customer's math desk needs the same
+ * facts, so rather than re-rendering that table it shows the count, the rows that
+ * are off target, and a link. Nothing is removed — the full table is one click
+ * away and the off-target figures are still printed here.
+ */
+function KpiGlance({
+  label,
+  rows,
+}: {
+  label: string
+  rows: { id: string; companyId: string; name: string; actual: number; target: number; unit: string; direction: "up" | "down" }[]
+}) {
   const book = useScopedBook()
-  if (!rows.length) return <Empty>None tagged.</Empty>
+  const missed = rows.filter((kpi) => kpiMiss(kpi.direction, kpi.actual, kpi.target))
   return (
     <div>
-      {rows.map((kpi) => (
-        <div key={kpi.id} className="flex justify-between gap-3 border-b border-border/70 px-2 py-1 text-xs">
-          <span>{book.companies.find((company) => company.id === kpi.companyId)?.name} · {kpi.name}</span>
-          <span className={kpiMiss(kpi.direction, kpi.actual, kpi.target) ? "font-mono text-down" : "font-mono text-up"}>{kpi.actual} {kpi.unit}</span>
+      <div className="flex items-baseline justify-between gap-2 border-b border-border/70 px-2 py-1">
+        <span className="text-[10px] tracking-[0.14em] text-amber uppercase">{label}</span>
+        <span className="font-mono text-[10px] text-muted-foreground">
+          {rows.length - missed.length}/{rows.length} on target
+        </span>
+      </div>
+      {rows.length === 0 ? <p className="px-2 py-2 text-xs text-muted-foreground">None tagged.</p> : null}
+      {missed.length === 0 && rows.length > 0 ? (
+        <p className="px-2 py-2 text-xs text-up">Every {label.toLowerCase().replace(" the team controls", "").replace(" that follow", "")} KPI is at or better than target.</p>
+      ) : null}
+      {missed.map((kpi) => (
+        <div key={kpi.id} className="flex justify-between gap-3 border-b border-border/70 px-2 py-1 text-xs last:border-b-0">
+          <span className="min-w-0 truncate">
+            {book.companies.find((company) => company.id === kpi.companyId)?.name} · {kpi.name}
+          </span>
+          <span className="shrink-0 font-mono text-down">
+            {kpi.actual} {kpi.unit} <span className="text-muted-foreground">vs {kpi.target}</span>
+          </span>
         </div>
       ))}
     </div>
