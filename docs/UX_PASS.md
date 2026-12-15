@@ -154,3 +154,63 @@ and folds the rest into a labelled list under it, so nothing is reachable only b
 swiping sideways. The frame's period selector and exports stay on one line, and the
 chart's axis drops labels with a fixed budget rather than by measured width, so the
 label set does not jump on resize.
+
+## The chart frame
+
+Every chart in the app is drawn inside one frame, and the frame is where the
+controls, the states and the colour rule live. `components/charts/frame.tsx` holds
+it; `components/charts/impl.tsx` holds the charts; `lib/chart-model.ts` holds
+everything about a chart that is not React, which is what makes it testable.
+
+| Concern | How it is handled |
+| --- | --- |
+| Typography | Tabular numerals on every axis tick, value, tooltip row and end label, in the style's own mono face |
+| Axis ticks | A tidy domain and round steps from `niceTicks`; money as `$1.2M`, rates as `12%,` dates as `Sep 26`; a label budget taken from the measured width, so nothing overlaps |
+| Gridlines | One-pixel dashed horizontal rules at 55% opacity; vertical rules only on a horizontal bar chart |
+| Padding | A left margin for the value axis, a right margin reserved for the end label, and a top margin for an annotation |
+| Title | Carries the current reading and a delta chip: green when the move was good, red when it was not, using the KPI's own `betterWhen` |
+| Tooltip | A header with the period and the point it is compared to, then one row per series: swatch, name, full value, and the change with an arrow in green or red |
+| Motion | Entry animation on every series, off entirely under `prefers-reduced-motion` |
+| Crosshair | The tooltip cursor is a faint dashed vertical rule, so the hover point is unambiguous |
+| Legend | Hover dims every other series to a third; click toggles a series off with a dashed swatch and a strike-through |
+| Area fills | A gradient toward the card, never a flat block and never blue |
+| Bar corners | A two-pixel radius on the leading edge only; the top segment of a stack alone is rounded |
+| End labels | The final point of every line and area, in the series' colour, on a faint plate so it stays legible over the line |
+| Target lines | A dashed amber rule with its label, drawn only when the target is inside the plotted range |
+| Scenarios | A shaded, dashed region from the join, plus a sentence in the frame saying the dashed months are arithmetic and not a forecast |
+| Annotations | A dashed rule with a short label, and only where two labels cannot collide |
+| Period | 3M, 6M, 12M, YTD, All |
+| Expand | Full screen, Escape to close, all labels kept |
+| Table | The same rows the chart drew, toggleable in place |
+| Export | PNG from the chart's own SVG on the card's colour, and CSV of the same rows |
+| States | Empty, loading and error, each with its own sentence |
+| Mobile | Measured width, folded columns, and a label budget that shrinks rather than overlaps |
+
+### The chart types
+
+| Type | Where it is used |
+| --- | --- |
+| Line | Trends on the overview, the holdings rollup, the war room |
+| Area | Cash on the overview and the war room |
+| Bars | Revenue against budget, revenue against costs |
+| Stacked composition | Cost mix, revenue by company |
+| Horizontal bars | Cash by company, runway, revenue contribution, asset book |
+| Waterfall | The P&L bridge, on the overview, Statements and the war room |
+| Combo | Revenue bars with the margin line |
+| Small multiples | Net income by company on Statements and on the holdings rollup |
+| Scenario fan | The scenarios desk: closed months solid, the scenario dashed |
+| Bullet | KPI against target, on the overview and the scorecard |
+| Gauge | Dry powder against the open cash asks, on Capital |
+| Mini trend | Available for a compact reading; used where a number needs an axis |
+| Sparkline | Untouched, exactly as it was |
+
+### Colours
+
+The categorical palette is amber, violet, teal, pink, slate, lime, orange and
+white, in that order, and it is the same eight the analyst desk draws with. No
+categorical series is red, green or blue: those three are reserved for direction
+and for nothing at all. The palette is declared once as eight tokens in
+`app/globals.css` and re-tuned per style — the light looks darken it so a pale
+series does not vanish into the card, and the two self-contained looks (gameboy
+and blueprint) keep their own four hues. `lib/charts.test.ts` fails if any slot
+drifts into the red, green or blue bands.

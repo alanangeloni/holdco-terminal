@@ -97,7 +97,7 @@ export function formatValueFull(value: number, kind: ValueKind = "money", curren
 /**
  * A tidy numeric domain and the ticks across it.
  *
- * Recharts will happily print `$1,237,412.84` four times across an axis; this
+ * A raw scale will happily print `$1,237,412.84` four times across an axis. This
  * rounds the top of the axis up to something a person can read at a glance and
  * puts the ticks on round numbers inside it.
  */
@@ -134,8 +134,8 @@ export function zeroBaseline(ticks: number[]) {
 /**
  * Which labels to keep on a crowded axis.
  *
- * Recharts' own `minTickGap` works on measured widths, which is why a resized
- * chart sometimes drops a label it did not need to. This picks indices on a fixed
+ * A library's own tick gap is measured per label, which is why a resized chart
+ * sometimes drops a label it did not need to. This picks indices on a fixed
  * budget so the label set is stable for a given width and never overlaps.
  */
 export function labelIndices(total: number, width: number, minLabelWidth = 46) {
