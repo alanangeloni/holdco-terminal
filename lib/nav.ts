@@ -70,6 +70,7 @@ export const NAV: NavGroup[] = [
       { href: "/treasury", code: "CSH", label: "Treasury", hint: "Cash, debt, loans, runway" },
       { href: "/owner", code: "OWN", label: "Owner's math", hint: "Owner earnings on capital employed" },
       { href: "/capital", code: "CAP", label: "Capital", hint: "Allocate the next dollar" },
+      { href: "/scenarios", code: "SCN", label: "Scenarios", hint: "Labeled what-ifs over the closed month" },
       { href: "/customers", code: "CUS", label: "Customers", hint: "Invoices, aging, and who owes what" },
       { href: "/vendors", code: "VEN", label: "Vendors", hint: "Bills, aging, and the cost mix" },
       { href: "/books", code: "BKS", label: "Books", hint: "The double-entry ledger, period close and reports", reserved: "books" },
@@ -99,6 +100,7 @@ export const NAV: NavGroup[] = [
       { href: "/operations/activity", code: "ACT", label: "Activity", hint: "The global feed" },
       { href: "/people", code: "PPL", label: "Register", hint: "The book's own people, agents, and cost" },
       { href: "/scorecard", code: "SCR", label: "Scorecard", hint: "Inputs, outputs, and the gap to target" },
+      { href: "/kpis", code: "KPI", label: "KPI definitions", hint: "Targets, sources, and alert thresholds" },
     ],
   },
   {
@@ -108,6 +110,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/corporate", code: "COR", label: "Corporate", hint: "Officers, cap table, filings, risks" },
       { href: "/meetings", code: "MTG", label: "Meetings & decisions", hint: "What was decided, and when it gets reviewed" },
+      { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
       { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
       { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data", reserved: "bi" },
@@ -149,6 +152,7 @@ const HOLDCO_ONLY = new Set([
   "/treasury",
   "/reports",
   "/books",
+  "/scenarios",
 ])
 
 export function navFor(holdcoWide: boolean): NavGroup[] {

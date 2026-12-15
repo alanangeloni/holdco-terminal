@@ -135,6 +135,9 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/meetings": "company",
   "/routines": "company",
   "/audit": "company",
+  "/kpis": "company",
+  "/documents": "company",
+  "/scenarios": "holdco",
   // Reserved desks. Books is a holdco rollup and stays walled off from members;
   // Ask the book answers over the caller's own companies, so it stays reachable.
   "/books": "holdco",
