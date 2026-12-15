@@ -140,9 +140,12 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/scenarios": "holdco",
   "/goals": "company",
   "/hiring": "company",
-  // Reserved desks. Books is a holdco rollup and stays walled off from members;
-  // Ask the book answers over the caller's own companies, so it stays reachable.
-  "/books": "holdco",
+  // Books is reachable by every session: a member opens their own companies' books
+  // read-only, and every write inside checks the Books role on the server. A
+  // consolidated or cross-company view is refused to a member by
+  // `assertConsolidated` in `lib/books/access.ts` rather than by this page gate,
+  // because the gate cannot tell a company page from the rollup.
+  "/books": "company",
   "/bi": "company",
 }
 

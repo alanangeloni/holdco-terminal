@@ -152,14 +152,20 @@ describe("every old route still resolves", () => {
     expect(broken.map((item) => item.href)).toEqual([])
   })
 
-  it("keeps the Books slot reserved, with a route behind it", () => {
+  it("keeps the Books entry under Money, now a real desk rather than a promise", () => {
+    // This file guarded /books as a reserved slot while the accounting pass was in
+    // flight. That pass delivered it, so the guard is restated: the entry must still
+    // be there, under Money, with the same code and a page behind it — and it must no
+    // longer be marked as in progress.
     const pages = new Set(["/", ...collectRoutes(APP)])
-    const reserved = NAV.flatMap((group) => group.items).filter((item) => item.reserved)
-    expect(reserved.map((item) => item.reserved)).toEqual(["books"])
-    for (const item of reserved) expect(pages.has(item.href)).toBe(true)
-    // Books sits under Money, the slot the accounting pass was promised.
     const money = NAV.find((group) => group.id === "money")
-    expect(money?.items.some((item) => item.href === "/books")).toBe(true)
+    const books = money?.items.filter((item) => item.href === "/books") ?? []
+    // One entry, not two: a duplicate would put Books in the rail twice.
+    expect(books.length).toBe(1)
+    expect(books[0].code).toBe("BKS")
+    expect(books[0].label).toBe("Books")
+    expect(pages.has("/books")).toBe(true)
+    expect((books[0] as { reserved?: string }).reserved).toBeUndefined()
   })
 
   it("keeps the analyst slot in the nav, now a real desk rather than a promise", () => {
@@ -173,6 +179,14 @@ describe("every old route still resolves", () => {
     expect(entry?.code).toBe("BI")
     expect(entry?.reserved).toBeUndefined()
     expect(pages.has("/bi")).toBe(true)
+  })
+
+  it("has no desk left marked as in progress", () => {
+    // Both reserved slots — /books and /bi — have been delivered. The `reserved` flag
+    // stays on the type for the next parallel pass, so this guard is what stops a
+    // finished desk from carrying a stale "in progress" mark into the rail.
+    const stillReserved = NAV.flatMap((group) => group.items).filter((item) => item.reserved)
+    expect(stillReserved.map((item) => item.href)).toEqual([])
   })
 })
 
@@ -244,7 +258,7 @@ describe("the navigation config is the only place a desk is listed", () => {
   it("still hides the holdco-only desks from a company member", () => {
     const wide = allNavItems(true).map((item) => item.href)
     const narrow = new Set(allNavItems(false).map((item) => item.href))
-    for (const href of ["/owner", "/treasury", "/capital", "/reports", "/holdings", "/books"]) {
+    for (const href of ["/owner", "/treasury", "/capital", "/reports", "/holdings", "/scenarios"]) {
       expect(wide, href).toContain(href)
       expect(narrow.has(href), href).toBe(false)
     }
@@ -252,6 +266,9 @@ describe("the navigation config is the only place a desk is listed", () => {
     for (const href of ["/", "/financials", "/customers", "/operations/who", "/work"]) {
       expect(narrow.has(href), href).toBe(true)
     }
+    // Books is a company desk now: a member opens their own companies read-only. The
+    // consolidated rollup inside it is refused on the server, not by a hidden nav slot.
+    expect(narrow.has("/books")).toBe(true)
   })
 
   it("keeps navFor stable for both scopes", () => {

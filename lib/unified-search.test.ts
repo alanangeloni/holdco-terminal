@@ -97,10 +97,13 @@ describe("search behind a wall", () => {
 
   it("does not index a holdco-only desk for a member", () => {
     const desks = scoped.filter((hit) => hit.kind === "desk").map((hit) => hit.href)
-    for (const walled of ["/owner", "/treasury", "/capital", "/reports", "/holdings", "/books", "/scenarios"]) {
+    for (const walled of ["/owner", "/treasury", "/capital", "/reports", "/holdings", "/scenarios"]) {
       expect(desks, walled).not.toContain(walled)
     }
     expect(desks).toContain("/financials")
+    // Books is a company desk: a member can search their way to their own books. The
+    // consolidated rollup inside it is refused by the server, not by the index.
+    expect(desks).toContain("/books")
   })
 
   it("keeps only the member's own people", () => {
