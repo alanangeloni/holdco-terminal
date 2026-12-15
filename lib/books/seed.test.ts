@@ -138,6 +138,21 @@ describe("demo seed", () => {
     }
   })
 
+  it("leaves a bank queue to work and a reconciliation that ties", async () => {
+    const { listBankAccounts, listBankQueue, listReconciliations, getReconciliation } = await import("@/lib/books/banking")
+    const banks = await listBankAccounts(OWNER, "c_helio")
+    expect(banks.length).toBeGreaterThan(0)
+    const queue = await listBankQueue(OWNER, "c_helio", { bankAccountId: banks[0].id })
+    expect(queue.length).toBeGreaterThan(0)
+    // Some lines are waiting for a person, which is what the review queue is for.
+    expect(queue.some((row) => row.status === "imported")).toBe(true)
+    const runs = await listReconciliations(OWNER, "c_helio", banks[0].id)
+    expect(runs.length).toBeGreaterThan(0)
+    const recon = await getReconciliation(OWNER, "c_helio", runs[0].id)
+    expect(recon.math.balanced, `reconciliation does not tie: ${JSON.stringify(recon.math)}`).toBe(true)
+    expect(recon.math.difference).toBe(0)
+  })
+
   it("marks every demo row as demo data", async () => {
     const companies = await listCompanies(OWNER)
     expect(companies.every((company) => company.isDemo)).toBe(true)

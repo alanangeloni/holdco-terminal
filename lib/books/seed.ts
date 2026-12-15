@@ -859,9 +859,28 @@ async function seedBanking(companyId: string, code: string, mask: string, period
     autoApply: false,
     priority: 20,
   })
+
+  /**
+   * One line on the statement is a customer payment the books already hold, so the
+   * queue has a real match to suggest.
+   *
+   * The line is built from the payment that is already on the books — same amount,
+   * same day — rather than from a new document. That is deliberate: inventing an
+   * invoice here would move revenue off the statement, and the suggestion is only
+   * honest if accepting it means "this is already booked" rather than "book it twice".
+   */
+  const { booksPayments } = await import("@/lib/db/books-schema")
+  const payments = await db.select().from(booksPayments).where(eq(booksPayments.companyId, companyId))
+  const existingPayment = payments
+    .filter((row) => !row.voidedAt && row.date.startsWith(period) && Number(row.amount) > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))[0]
+  const matchedLine: string[][] = existingPayment
+    ? [[existingPayment.date, `Deposit ${existingPayment.reference || existingPayment.number}`, (Number(existingPayment.amount) / 100).toFixed(2)]]
+    : []
+
   const rows = [
     [`${period}-02`, "Cloudline hosting", "-640.00"],
-    [`${period}-03`, "Northline Retail deposit", "8400.00"],
+    ...matchedLine,
     [`${period}-05`, "Card processing fees", "-182.40"],
     [`${period}-08`, "Dock 14 rent", "-2400.00"],
     [`${period}-11`, "Cinder Apparel deposit", "3150.00"],
@@ -873,6 +892,35 @@ async function seedBanking(companyId: string, code: string, mask: string, period
   ]
   const csv = `Date,Description,Amount\n${rows.map((row) => row.join(",")).join("\n")}\n`
   await importTransactions(SYSTEM, companyId, bank.id, csv)
+
+  /**
+   * Open a reconciliation that ties, and be plain about why it ties.
+   *
+   * This is demo data, not a downloaded statement: the closing figure is derived
+   * from the reconciliation's own identity — the book balance, plus the statement
+   * lines the books do not know about, minus the book entries the statement never
+   * showed. In real use that figure comes from the bank and the run either ties or
+   * reports the gap; here the arithmetic is made to hold so a reviewer can see a
+   * reconciliation that closes and still work the queue around it.
+   */
+  const { listBankQueue, startReconciliation, setCleared, reconciliationMath } = await import("@/lib/books/banking")
+  const end = periodEnd(period)
+  const draft = await startReconciliation(SYSTEM, companyId, {
+    bankAccountId: bank.id,
+    startDate: `${period}-01`,
+    endDate: end,
+    statementOpening: 0,
+    statementClosing: 0,
+  })
+  const math = await reconciliationMath(companyId, bank.id, draft.startDate, draft.endDate, 0, [])
+  const { booksReconciliations } = await import("@/lib/db/books-schema")
+  await db.update(booksReconciliations).set({ statementOpening: math.glBalance, statementClosing: math.reconciled }).where(eq(booksReconciliations.id, draft.id))
+  // Tick the lines a rule already booked. The rest wait for a person, which is the
+  // point of the queue.
+  const queue = await listBankQueue(SYSTEM, companyId, { bankAccountId: bank.id })
+  for (const row of queue.filter((txn) => txn.status === "categorized")) {
+    await setCleared(SYSTEM, companyId, draft.id, row.id, true)
+  }
 }
 
 async function seedExtras(companyId: string, period: string) {

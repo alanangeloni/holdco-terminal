@@ -14,6 +14,7 @@ import {
   voidPayment,
 } from "@/lib/books/sales"
 import { createTaxRate } from "@/lib/books/repo"
+import { postJournal } from "@/lib/books/ledger"
 import { createBill, createVendor, payBills, voidBill } from "@/lib/books/expenses"
 import { apAging, arAging, balanceSheet, salesByCustomer, trialBalance } from "@/lib/books/query"
 
@@ -395,6 +396,44 @@ describe("bills and A/P", () => {
     const tb = await trialBalance(OWNER, { companyId: book.companyId, asOf: "2026-01-31" })
     expect(tb.rows.find((row) => row.code === "2000")?.balance ?? 0).toBe(0)
     expect(tb.net).toBe(0)
+  })
+})
+
+describe("document numbering", () => {
+  beforeEach(async () => {
+    await resetBooks()
+  })
+
+  it("numbers each document kind with its own prefix", async () => {
+    const book = await openBooks({ opening: 0 })
+    const customer = await createCustomer(OWNER, book.companyId, { name: "Number Co" })
+    const invoice = await createInvoice(OWNER, book.companyId, {
+      customerId: customer.id,
+      issueDate: "2026-02-01",
+      lines: [{ description: "work", qty: 1, unitPrice: 100_00 }],
+    })
+    expect(invoice.number).toMatch(/^INV-\d{4}$/)
+    const payment = await recordPayment(OWNER, book.companyId, {
+      customerId: customer.id,
+      date: "2026-02-02",
+      amount: 100_00,
+      applications: [{ invoiceId: invoice.id, amount: 100_00 }],
+    })
+    expect(payment.number).toMatch(/^PMT-\d{4}$/)
+    const journal = await postJournal(OWNER, {
+      companyId: book.companyId,
+      date: "2026-02-03",
+      memo: "numbering",
+      lines: [
+        { accountId: book.accountId("1000"), debit: 1 },
+        { accountId: book.accountId("4000"), credit: 1 },
+      ],
+    })
+    expect(journal.number).toMatch(/^JE-\d{4}$/)
+    // Nothing anywhere in the app should carry an object's stringified form.
+    expect(invoice.number).not.toContain("[object")
+    expect(payment.number).not.toContain("[object")
+    expect(journal.number).not.toContain("[object")
   })
 })
 

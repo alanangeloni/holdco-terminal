@@ -219,7 +219,7 @@ export async function nextNumber(companyId: string, kind: "journal" | "invoice" 
   )
   const records = (rows as unknown as { rows?: { n: number }[] }).rows ?? (rows as unknown as { n: number }[])
   const count = Array.isArray(records) ? Number(records[0]?.n ?? 0) : 0
-  return `${prefix}-${String(count + 1).padStart(4, "0")}`
+  return `${prefix[kind]}-${String(count + 1).padStart(4, "0")}`
 }
 
 /* ------------------------------------------------------------------ */
