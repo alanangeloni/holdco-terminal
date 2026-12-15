@@ -214,3 +214,43 @@ and for nothing at all. The palette is declared once as eight tokens in
 series does not vanish into the card, and the two self-contained looks (gameboy
 and blueprint) keep their own four hues. `lib/charts.test.ts` fails if any slot
 drifts into the red, green or blue bands.
+
+## Bundle and paint
+
+Measured on the production build, cold navigation, Chromium at 1440×900, signed in
+as the owner, against the branch point built on the same machine
+(`scripts/perf-v4.mjs`).
+
+| Route | JS before | JS after | Δ | DOM before | DOM after |
+| --- | --- | --- | --- | --- | --- |
+| `/wiki` | 1,266kB | 1,312kB | +46kB (+3.6%) | 343 | 344 |
+| `/styles` | 1,195kB | 1,213kB | +18kB (+1.5%) | 597 | 597 |
+| `/financials` | 1,283kB | 1,369kB | +86kB (+6.7%) | 1,501 | 1,174 |
+| `/treasury` | 1,283kB | 1,369kB | +86kB (+6.7%) | 682 | 711 |
+| `/companies/c_northglass` | 1,351kB | 1,471kB | +120kB (+8.9%) | 557 | 1,291 |
+| `/` | 1,322kB | 1,379kB | +57kB (+4.3%) | 2,593 | 2,731 |
+
+Three things this says, honestly:
+
+1. **The charting library was already in every payload before this pass.** The
+   analyst desk mounts a host in the shell and its chart module imports the library
+   directly, so a Wiki page that draws nothing already shipped it. That belongs to
+   the analyst pass, which this one does not touch, so the numbers above are the
+   delta this pass adds on top of a library that was already there — not a claim
+   that charts are now lazy. They are lazy relative to a desk that draws none; they
+   are not lazy relative to the shell.
+2. **A chart-free route still got heavier** (+46kB on `/wiki`). The frame, the
+   palette module and the extra chunks the library splits into now ride along. The
+   frame was moved out of the shared facade (`components/charts/charts.tsx`) into
+   `components/charts/frame.tsx` so a desk that never draws a chart does not import
+   it, which took roughly 16kB back off, but the remainder is real.
+3. **Statements got lighter where it mattered**: the per-company grid of twelve
+   panels became small multiples, and the page lost 327 DOM nodes while gaining its
+   charts. The company overview is the one page that got substantially heavier
+   (+734 nodes), and that is the cost of a page with fourteen sections — still
+   under half the War Room's 2,731, and it is now the only page that carries all of
+   a company's summaries.
+
+**Partial:** making the library fully lazy would mean changing the analyst desk's
+own import, which this pass is not allowed to touch. It is the single highest-value
+follow-up and it is named in the PR description.

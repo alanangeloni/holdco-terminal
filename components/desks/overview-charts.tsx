@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { ChartFrame, TermBullet, TermLine, TermScenarioFan, TermWaterfall, usePalette } from "@/components/charts/charts"
+import { TermLine, TermScenarioFan, TermWaterfall, usePalette } from "@/components/charts/charts"
+import { ChartFrame, TermBullet } from "@/components/charts/frame"
 import { csvOfTable, deltaOf, formatValue, tableRows, sliceSpan, type Annotation, type ChartSpan, type ValueKind } from "@/lib/chart-model"
 
 /**

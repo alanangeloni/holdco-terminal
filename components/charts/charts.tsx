@@ -23,18 +23,15 @@ export { PALETTE, usePalette, useChartTheme, readChartTheme, CHART_FALLBACK, ton
 export type { ChartTheme } from "./theme"
 export type { Series } from "./impl"
 
-export {
-  ChartFrame,
-  ChartPanel,
-  TermBullet,
-  TermGauge,
-  useChartSelection,
-  useReducedMotion,
-  exportChartPng,
-  exportChartCsv,
-  CHART_SPAN_OPTIONS,
-} from "./frame"
-export type { ChartFrameProps, ChartState, ChartSelection } from "./frame"
+/**
+ * The frame, the bullet and the gauge are NOT re-exported here on purpose.
+ *
+ * This module is imported by `components/desks/firm-desks.tsx`, which is one of the
+ * modules a chart-free route such as the Wiki pulls in. Re-exporting the frame from
+ * here would put its code in that route's first payload for a chart the route never
+ * draws. They live in `./frame` and a desk imports them from there; the dynamic
+ * chart components above are the only thing this facade adds to a page.
+ */
 
 /** A quiet placeholder with the same box the chart will occupy, so nothing jumps. */
 function ChartSkeleton({ height = "h-56" }: { height?: string }) {

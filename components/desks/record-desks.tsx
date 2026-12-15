@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { Fragment, useState } from "react"
-import { TermBullet, TermHBar, TermLine, TermSmallMultiples, usePalette } from "@/components/charts/charts"
+import { TermHBar, TermLine, TermSmallMultiples, usePalette } from "@/components/charts/charts"
+import { TermBullet } from "@/components/charts/frame"
 import { deltaOf, formatValue } from "@/lib/chart-model"
 import { EventDialog, KpiDialog, RiskDialog } from "@/components/dialogs/editors"
 import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
