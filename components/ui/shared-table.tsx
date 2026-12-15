@@ -153,6 +153,7 @@ export function SharedTable<T>({
   const [viewport, setViewport] = useState(maxHeight ?? 480)
   const [width, setWidth] = useState(collapseAt + 1)
   const [naming, setNaming] = useState(false)
+  const [renaming, setRenaming] = useState<SavedTableView | null>(null)
   const [viewName, setViewName] = useState("")
   const scroller = useRef<HTMLDivElement | null>(null)
   const shell = useRef<HTMLDivElement | null>(null)
@@ -342,39 +343,72 @@ export function SharedTable<T>({
                   ))}
                 </select>
               ) : null}
-              {currentView ? (
-                <button
-                  type="button"
-                  onClick={() => views.onDelete(currentView.id)}
-                  title={`Remove ${currentView.name}`}
-                  className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-down hover:text-down"
-                >
-                  Unsave
-                </button>
-              ) : naming ? (
+
+              {renaming || naming ? (
                 <form
                   className="flex items-center gap-1"
                   onSubmit={(event) => {
                     event.preventDefault()
                     const name = viewName.trim()
                     if (!name) return
-                    views.onSave({ name, query, filter: activeFilter ?? null, sort: sortLabel ?? null })
+                    if (renaming) {
+                      // A rename is a save under the new name and a removal of the old,
+                      // so the desk keeps one row per view rather than two.
+                      views.onSave({ name, query: renaming.query, filter: renaming.filter ?? null, sort: renaming.sort ?? null })
+                      views.onDelete(renaming.id)
+                      setRenaming(null)
+                    } else {
+                      views.onSave({ name, query, filter: activeFilter ?? null, sort: sortLabel ?? null })
+                      setNaming(false)
+                    }
                     setViewName("")
-                    setNaming(false)
                   }}
                 >
                   <input
                     autoFocus
                     value={viewName}
                     onChange={(event) => setViewName(event.target.value)}
-                    placeholder="Name this view"
-                    aria-label="Name this view"
+                    placeholder={renaming ? "New name" : "Name this view"}
+                    aria-label={renaming ? "Rename this view" : "Name this view"}
                     className="h-7 w-36 border border-border bg-background px-2 font-mono text-[10px] outline-none focus:border-amber"
                   />
                   <button type="submit" className="border border-amber/50 px-1.5 py-1 font-mono text-[10px] tracking-wider text-amber uppercase">
                     Save
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenaming(null)
+                      setNaming(false)
+                      setViewName("")
+                    }}
+                    className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase"
+                  >
+                    Cancel
+                  </button>
                 </form>
+              ) : currentView ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewName(currentView.name)
+                      setRenaming(currentView)
+                    }}
+                    title={`Rename ${currentView.name}`}
+                    className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => views.onDelete(currentView.id)}
+                    title={`Remove ${currentView.name}`}
+                    className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-down hover:text-down"
+                  >
+                    Unsave
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
@@ -387,6 +421,7 @@ export function SharedTable<T>({
               )}
             </div>
           ) : null}
+
           {exportName ? (
             <button
               type="button"

@@ -5,6 +5,7 @@ import { Fragment, useState } from "react"
 import { TermBullet, TermHBar, TermLine, TermSmallMultiples, usePalette } from "@/components/charts/charts"
 import { deltaOf, formatValue } from "@/lib/chart-model"
 import { EventDialog, KpiDialog, RiskDialog } from "@/components/dialogs/editors"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Button } from "@/components/ui/button"
 import { Empty, FilterChip, Meter, Num, PageHead, Panel, SpanToggle, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { Lattice } from "@/components/desks/shared"
@@ -21,6 +22,7 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
   const book = useScopedBook()
   const [eventOpen, setEventOpen] = useState(false)
   const [riskOpen, setRiskOpen] = useState(false)
+  const [sheet, setSheet] = useState<{ collection: "events" | "risks"; record: Record<string, unknown> } | null>(null)
   const companies = book.companies.filter((company) => !companyId || company.id === companyId)
   const ids = new Set(companies.map((company) => company.id))
   const events = book.events.filter((event) => ids.has(event.companyId)).sort((a, b) => a.due.localeCompare(b.due))
@@ -114,6 +116,15 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
                 header: "Status",
                 render: (row) => <Tag tone={row.status === "overdue" ? "down" : row.status === "done" ? "up" : "info"}>{row.status}</Tag>,
               },
+              {
+                key: "act",
+                header: "",
+                align: "right",
+                csv: false,
+                render: (row) => (
+                  <EditButton collection="events" companyId={row.companyId} label="Edit" onClick={() => setSheet({ collection: "events", record: { ...row } })} />
+                ),
+              },
             ]}
           />
         </Panel>
@@ -139,9 +150,14 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
                         style={{ background: cell.length ? `color-mix(in srgb, var(--down) ${8 + heat * 34}%, var(--card))` : undefined }}
                       >
                         {cell.map((risk) => (
-                          <div key={risk.id} className="mb-1 text-[10px] leading-tight">
+                          <button
+                            key={risk.id}
+                            type="button"
+                            onClick={() => setSheet({ collection: "risks", record: { ...risk } })}
+                            className="mb-1 block w-full text-left text-[10px] leading-tight hover:text-amber"
+                          >
                             {risk.title}
-                          </div>
+                          </button>
                         ))}
                       </div>
                     )
@@ -154,6 +170,16 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
       </div>
       {eventOpen ? <EventDialog open companyId={companyId} onOpenChange={setEventOpen} /> : null}
       {riskOpen ? <RiskDialog open companyId={companyId} onOpenChange={setRiskOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection={sheet.collection}
+          record={sheet.record}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular={sheet.collection === "risks" ? "risk" : "corporate date"}
+        />
+      ) : null}
     </div>
   )
 }

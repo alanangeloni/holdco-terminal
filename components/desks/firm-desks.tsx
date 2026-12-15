@@ -500,6 +500,7 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
   const move = usePortfolio((state) => state.moveWork)
   const remove = usePortfolio((state) => state.deleteWork)
   const [open, setOpen] = useState(false)
+  const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
   const items = book.work.filter((item) => !companyId || item.companyId === companyId)
   const blocked = items.filter((item) => item.status === "blocked")
   const overdue = items.filter((item) => item.status !== "done" && item.due && item.due < todayISO())
@@ -579,6 +580,7 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
                               Forward
                             </Button>
                           ) : null}
+                          <EditButton collection="work" companyId={item.companyId} label="Edit" onClick={() => setSheet({ ...item })} />
                           <Button size="xs" variant="ghost" className="text-down" onClick={() => remove(item.id)}>
                             Del
                           </Button>
@@ -593,6 +595,18 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
         </div>
       </div>
       {open ? <WorkDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection="work"
+          record={sheet}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular="work item"
+          options={{ assigneeId: book.people.filter((person) => person.status === "active").map((person) => ({ value: person.id, label: `${person.name} · ${person.kind}` })) }}
+          order={["title", "assigneeId", "status", "due", "priority", "notes", "nextNote", "stuckNote", "doneNote"]}
+        />
+      ) : null}
     </div>
   )
 }
