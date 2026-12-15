@@ -4,10 +4,11 @@ import type { Book, Company } from "@/lib/types"
 import { weightedPipeline } from "@/lib/additions"
 import { headcount } from "@/lib/view"
 import { chartTable, slug, validateChartSpec, ChartSpecError } from "./chart-spec"
-import { findCompany, normaliseName, visibleCompanyIds, type BiContext } from "./context"
+import { findCompany, type BiContext } from "./context"
 import { findMetric, formatMetric, getMetric, listMetrics, metricHref, type MetricDefinition } from "./metrics"
 import { colorFor } from "./palette"
 import { periodRangeLabel, resolvePoint, resolveWindow } from "./periods"
+import { joinQuoted } from "./text"
 import type { ChartSpec, ChartSeries, Citation, ResultTable, ToolResult } from "./types"
 
 /**
@@ -102,72 +103,56 @@ function citationFor(
 
 export interface Resolved {
   companies: Company[]
+  /**
+   * Names the caller typed that could not be read. Their own words, echoed back so
+   * the desk can say plainly which part of the request it could not answer. It never
+   * distinguishes "no such company" from "not yours", so the desk cannot be used to
+   * discover whether another company exists on the book.
+   */
   missingCompanies: string[]
-  refusedCompanies: { companyId: string; reason: string }[]
+  /**
+   * `true` when the caller named companies and none could be read. A tool must then
+   * answer with a refusal rather than falling back to the caller's whole scope, which
+   * would answer a question about someone else's company with the caller's own.
+   */
+  noneReadable: boolean
 }
 
 /**
  * Turn requested names into companies the caller may see.
  *
- * A name matching nothing is reported as missing. A name matching a real company
- * outside the wall is reported as refused — as an id and a reason only, never a
- * figure, and never a name the caller could not already see.
+ * A name the caller typed but may not read comes back in `missingCompanies` rather
+ * than being dropped, so a request for someone else's company is refused instead of
+ * quietly answered about the caller's own. No id, name, or figure the caller did not
+ * already supply ever leaves this function.
  */
 export function resolveCompanies(context: BiContext, requested: string[] | undefined): Resolved {
-  const visible = new Set(visibleCompanyIds(context))
   const wanted = (requested ?? []).map((name) => name.trim()).filter(Boolean)
-  if (wanted.length === 0) return { companies: context.companies, missingCompanies: [], refusedCompanies: [] }
+  if (wanted.length === 0) return { companies: context.companies, missingCompanies: [], noneReadable: false }
 
   const companies: Company[] = []
   const missingCompanies: string[] = []
-  const refusedCompanies: { companyId: string; reason: string }[] = []
   for (const name of wanted) {
     const own = findCompany(context, name)
     if (own) {
       if (!companies.some((company) => company.id === own.id)) companies.push(own)
       continue
     }
-    // Recognise a company that exists but sits outside the wall, so the refusal is
-    // accurate. Only the id and a reason leave this function, never a figure.
-    const outside = wholeBook().companies.find((company) => {
-      const candidate = normaliseName(name)
-      return company.id === name || normaliseName(company.name) === candidate || normaliseName(company.legalName) === candidate
-    })
-    if (outside && !visible.has(outside.id)) {
-      refusedCompanies.push({ companyId: outside.id, reason: "outside your access" })
-      continue
-    }
     missingCompanies.push(name)
   }
-  return { companies, missingCompanies, refusedCompanies }
+  return { companies, missingCompanies, noneReadable: companies.length === 0 }
 }
 
-/** A trailing sentence when part of the request was walled off. Never a figure. */
-function refusalNote(refused: { companyId: string; reason: string }[]) {
-  if (refused.length === 0) return ""
-  return refused.length === 1
-    ? " One company you named is outside your access, so nothing about it is included."
-    : ` ${refused.length} companies you named are outside your access, so nothing about them is included.`
-}
-
-/** The one message a tool gives when every company it was asked about is walled. */
+/** The one message a tool gives when it cannot read any company it was asked for. */
 function nothingVisible(resolved: Resolved): ToolResult {
-  if (resolved.refusedCompanies.length === 0) {
-    return {
-      ok: false,
-      summary: "I could not match a company you may see from that request.",
-      missing: resolved.missingCompanies,
-      refused: resolved.refusedCompanies,
-      error: "no_company",
-    }
+  if (resolved.missingCompanies.length === 0) {
+    return { ok: false, summary: "There are no companies in your scope to read.", error: "no_company" }
   }
-  const walled = resolved.refusedCompanies.length === 1 ? "The company you named is" : "Every company you named is"
-  const notOnBook = resolved.missingCompanies.length ? ` ${resolved.missingCompanies.join(", ")} is not on the book.` : ""
+  const quoted = joinQuoted(resolved.missingCompanies)
   return {
     ok: false,
-    summary: `${walled} outside your access, so nothing about ${resolved.refusedCompanies.length === 1 ? "it" : "them"} is included.${notOnBook}`,
+    summary: `I cannot read ${quoted} from your scope, so there is nothing to answer with. I can only report on the companies assigned to you.`,
     missing: resolved.missingCompanies,
-    refused: resolved.refusedCompanies,
     error: "no_company",
   }
 }
@@ -242,13 +227,12 @@ function seriesResult(context: BiContext, input: SeriesInput): ToolResult {
 
   return {
     ok: true,
-    summary: describeSeries(metric, chart, context, gaps) + refusalNote(resolved.refusedCompanies),
+    summary: describeSeries(metric, chart, context, gaps),
     data: { metric: metric.id, periods, series: chart.series.map((row) => ({ name: row.name, values: row.values })) },
     chart,
     table: chartTable(chart),
     citations,
     missing: [...resolved.missingCompanies, ...gaps.map((name) => `${name}: no ${metric.label} in this window`)],
-    refused: resolved.refusedCompanies,
   }
 }
 
@@ -413,7 +397,6 @@ function compareResult(context: BiContext, input: CompareInput): ToolResult {
     table,
     citations,
     missing: resolved.missingCompanies,
-    refused: resolved.refusedCompanies,
   }
 }
 
@@ -477,18 +460,7 @@ const metricTool: ToolDefinition<MetricInput> = {
     const metric = findMetric(input.metric)
     if (!metric) return { ok: false, summary: `There is no metric called “${input.metric}” in the book.`, error: "unknown_metric" }
     const resolved = resolveCompanies(context, [input.company])
-    if (resolved.companies.length === 0) {
-      const refused = resolved.refusedCompanies
-      return {
-        ok: false,
-        summary: refused.length
-          ? `That company is outside your access, so I cannot read its ${metric.label.toLowerCase()}.`
-          : `I could not find “${input.company}” among the companies you may see.`,
-        missing: resolved.missingCompanies,
-        refused,
-        error: "no_company",
-      }
-    }
+    if (resolved.companies.length === 0) return nothingVisible(resolved)
     const company = resolved.companies[0]
     const period = resolvePoint(context, input.period)
     const value = metric.read(context, company, period)
@@ -557,16 +529,7 @@ const alertsTool: ToolDefinition<{ company?: string }> = {
     let alerts = context.alerts
     if (input.company) {
       const resolved = resolveCompanies(context, [input.company])
-      if (resolved.companies.length === 0) {
-        return {
-          ok: false,
-          summary: resolved.refusedCompanies.length
-            ? "That company is outside your access, so I cannot read its alerts."
-            : `I could not find “${input.company}” among the companies you may see.`,
-          refused: resolved.refusedCompanies,
-          error: "no_company",
-        }
-      }
+      if (resolved.companies.length === 0) return nothingVisible(resolved)
       alerts = alerts.filter((alert) => alert.companyId === resolved.companies[0].id)
     }
     const table: ResultTable = {
@@ -603,14 +566,7 @@ const kpisTool: ToolDefinition<{ company?: string }> = {
     let kpis = context.kpis
     if (input.company) {
       const resolved = resolveCompanies(context, [input.company])
-      if (resolved.companies.length === 0) {
-        return {
-          ok: false,
-          summary: resolved.refusedCompanies.length ? "That company is outside your access." : "I could not match that company.",
-          refused: resolved.refusedCompanies,
-          error: "no_company",
-        }
-      }
+      if (resolved.companies.length === 0) return nothingVisible(resolved)
       kpis = kpis.filter((kpi) => kpi.companyId === resolved.companies[0].id)
     }
     const nameOf = (id: string) => context.companies.find((company) => company.id === id)?.name ?? "Company"
@@ -656,14 +612,7 @@ const workTool: ToolDefinition<{ company?: string }> = {
     let work = wholeBook().work.filter((item) => scope.has(item.companyId))
     if (input.company) {
       const resolved = resolveCompanies(context, [input.company])
-      if (resolved.companies.length === 0) {
-        return {
-          ok: false,
-          summary: resolved.refusedCompanies.length ? "That company is outside your access." : "I could not match that company.",
-          refused: resolved.refusedCompanies,
-          error: "no_company",
-        }
-      }
+      if (resolved.companies.length === 0) return nothingVisible(resolved)
       work = work.filter((item) => item.companyId === resolved.companies[0].id)
     }
     const nameOf = (id: string) => context.companies.find((company) => company.id === id)?.name ?? "Company"
@@ -702,12 +651,7 @@ const peopleTool: ToolDefinition<{ company?: string }> = {
     const book = wholeBook()
     const companyIds = input.company ? resolveCompanies(context, [input.company]).companies.map((company) => company.id) : context.companies.map((company) => company.id)
     if (companyIds.length === 0) {
-      return {
-        ok: false,
-        summary: input.company ? "That company is outside your access." : "No companies are in scope.",
-        refused: input.company ? resolveCompanies(context, [input.company]).refusedCompanies : [],
-        error: "no_company",
-      }
+      return nothingVisible(resolveCompanies(context, input.company ? [input.company] : []))
     }
     const set = new Set(companyIds)
     const names = new Map(context.companies.map((company) => [company.id, company.name]))
@@ -758,14 +702,7 @@ const pipelineTool: ToolDefinition<{ company?: string }> = {
     const metric = getMetric("pipeline")
     if (!metric) return { ok: false, summary: "The pipeline metric is not registered.", error: "unknown_metric" }
     const resolved = resolveCompanies(context, input.company ? [input.company] : undefined)
-    if (resolved.companies.length === 0) {
-      return {
-        ok: false,
-        summary: resolved.refusedCompanies.length ? "That company is outside your access." : "I could not match that company.",
-        refused: resolved.refusedCompanies,
-        error: "no_company",
-      }
-    }
+    if (resolved.companies.length === 0) return nothingVisible(resolved)
     // The book is narrowed once here so the weighted figure can only ever come
     // from deals on companies the caller may read.
     const scoped = {
@@ -794,8 +731,7 @@ const pipelineTool: ToolDefinition<{ company?: string }> = {
       table,
       citations,
       missing: resolved.missingCompanies,
-      refused: resolved.refusedCompanies,
-    }
+      }
   },
 }
 
@@ -812,7 +748,7 @@ const runwayTool: ToolDefinition<{ companies?: string[] }> = {
     if (!runway || !cash) return { ok: false, summary: "Cash and runway are not registered.", error: "unknown_metric" }
     const resolved = resolveCompanies(context, input.companies)
     if (resolved.companies.length === 0) {
-      return { ok: false, summary: "I could not match a company you may see.", refused: resolved.refusedCompanies, error: "no_company" }
+      return nothingVisible(resolved)
     }
     const rows = resolved.companies.map((company) => ({
       company,
@@ -853,8 +789,7 @@ const runwayTool: ToolDefinition<{ companies?: string[] }> = {
       table,
       citations,
       missing: resolved.missingCompanies,
-      refused: resolved.refusedCompanies,
-    }
+      }
   },
 }
 
@@ -867,7 +802,7 @@ const headcountTool: ToolDefinition<{ companies?: string[] }> = {
     if (!metric) return { ok: false, summary: "Headcount is not registered.", error: "unknown_metric" }
     const resolved = resolveCompanies(context, input.companies)
     if (resolved.companies.length === 0) {
-      return { ok: false, summary: "I could not match a company you may see.", refused: resolved.refusedCompanies, error: "no_company" }
+      return nothingVisible(resolved)
     }
     const scoped = {
       ...wholeBook(),
@@ -903,8 +838,7 @@ const headcountTool: ToolDefinition<{ companies?: string[] }> = {
       table,
       citations,
       missing: resolved.missingCompanies,
-      refused: resolved.refusedCompanies,
-    }
+      }
   },
 }
 
@@ -982,14 +916,13 @@ const snapshotTool: ToolDefinition<{ company: string; period?: string }> = {
 
     return {
       ok: true,
-      summary: `${sentences.join(", ")}. Against that it holds ${close.join(" and ")}.${refusalNote(resolved.refusedCompanies)}`,
+      summary: `${sentences.join(", ")}. Against that it holds ${close.join(" and ")}.`,
       data: { companyId: company.id, readings: readings.map((row) => ({ metric: row.metric.id, value: row.value })) },
       chart: trend.chart,
       table,
       citations,
       missing: trend.missing,
-      refused: resolved.refusedCompanies,
-    }
+      }
   },
 }
 

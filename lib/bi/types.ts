@@ -73,10 +73,12 @@ export interface ToolResult {
   citations?: Citation[]
   chart?: ChartSpec
   table?: ResultTable
-  /** Companies, periods, or metrics the caller asked for but the data lacks. */
+  /**
+   * Companies, periods, or metrics the caller asked for that the book cannot
+   * answer for. A name outside the wall is reported here too: the desk says it
+   * cannot read it without confirming whether it exists.
+   */
   missing?: string[]
-  /** Companies the caller may not see. Never carries a figure. */
-  refused?: { companyId: string; reason: string }[]
   error?: string
 }
 

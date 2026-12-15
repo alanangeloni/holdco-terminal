@@ -74,27 +74,12 @@ export function visibleCompanyIds(context: BiContext) {
 }
 
 /**
- * Company names that exist on the book but outside this caller's wall. They are
- * returned as names only, so the parser can recognise a refused company and the
- * tool layer can say so honestly. No figure is ever attached to one.
- */
-export function foreignCompanyNames(context: BiContext): string[] {
-  const visible = new Set(context.companies.map((company) => company.id))
-  return seedBookCompanies()
-    .filter((company) => !visible.has(company.id))
-    .map((company) => company.name)
-}
-
-let cachedCompanies: Company[] | null = null
-function seedBookCompanies() {
-  if (!cachedCompanies) cachedCompanies = seed().companies
-  return cachedCompanies
-}
-
-/**
- * Resolve a name or id the caller typed to a company they may see. An unknown name
- * and a walled one both answer `null`, so the tool layer cannot be used as an
- * existence oracle for another company.
+ * Resolve a name or id the caller typed to a company they may see.
+ *
+ * A name that matches nothing and a name that matches a company outside the wall
+ * both answer `null`, on purpose: the desk must not become an existence oracle for
+ * another company's name. The company page gate takes the same position — an
+ * unknown id and a walled id render the same screen.
  */
 export function findCompany(context: BiContext, needle: string): Company | null {
   const query = normaliseName(needle)

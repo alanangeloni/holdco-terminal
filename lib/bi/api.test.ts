@@ -106,11 +106,13 @@ describe("an agent asking about another company gets nothing", () => {
     )
     expect(response.status).toBe(200)
     const body = await response.json()
-    expect(body.answer).toMatch(/outside your access/i)
+    expect(body.answer).toMatch(/cannot read/i)
     expect(body.charts).toEqual([])
+    expect(body.tables ?? []).toEqual([])
     expect(body.citations).toEqual([])
-    // Nothing about the refused company may appear in the payload.
-    expect(JSON.stringify(body)).not.toMatch(/Helio/)
+    // No id, figure, or company from the book: only the caller's own words.
+    expect(JSON.stringify(body)).not.toContain("c_helio")
+    expect(JSON.stringify(body)).not.toMatch(/\$[0-9]/)
   })
 
   it("refuses a lookup of another company's cash", async () => {
@@ -124,7 +126,9 @@ describe("an agent asking about another company gets nothing", () => {
     const body = await response.json()
     expect(body.citations).toEqual([])
     expect(body.tables ?? []).toEqual([])
-    expect(JSON.stringify(body)).not.toMatch(/Kite/)
+    expect(body.charts ?? []).toEqual([])
+    expect(JSON.stringify(body)).not.toContain("c_kite")
+    expect(JSON.stringify(body)).not.toMatch(/\$[0-9]/)
   })
 
   it("answers about its own company with a citation to the page", async () => {
@@ -256,9 +260,10 @@ describe("a member's desk is walled in the browser too", () => {
     const events = await readEvents(response)
     // A total refusal is the answer, so it arrives as text rather than a chart.
     const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join(" ")
-    expect(text).toMatch(/outside your access/i)
+    expect(text).toMatch(/cannot read/i)
     expect(events.some((event) => event.type === "chart")).toBe(false)
-    expect(JSON.stringify(events)).not.toMatch(/Helio/)
+    expect(events.some((event) => event.type === "citations")).toBe(false)
+    expect(JSON.stringify(events)).not.toContain("c_helio")
   })
 
   it("plots only their own company for a scope-wide question", async () => {

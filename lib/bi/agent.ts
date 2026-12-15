@@ -1,6 +1,6 @@
 import type { Principal } from "@/lib/ops/access"
 import { buildContext, type BiContext } from "./context"
-import { answerFallback, fallbackEvents, suggestionsFor } from "./fallback"
+import { answerFallback, fallbackEvents } from "./fallback"
 import { callModel, ModelError, readModelConfig, redact, systemPrompt, type ChatMessage } from "./model"
 import { appendMessage, ensureConversation } from "./store"
 import { listTools, runTool } from "./tools"
@@ -237,7 +237,6 @@ function compactToolPayload(result: ToolResult & { name: string }) {
     tool: result.name,
     ok: result.ok,
     summary: result.summary,
-    refusals: result.refused?.map((row) => row.reason),
     missing: result.missing,
     data: result.data,
     chart: result.chart
@@ -277,4 +276,3 @@ function dedupeCitations(citations: Citation[]) {
   })
 }
 
-export { suggestionsFor }

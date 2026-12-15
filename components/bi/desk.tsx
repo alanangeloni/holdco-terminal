@@ -8,6 +8,7 @@ import { CitationList, ResultTableView } from "@/components/bi/citations"
 import { chartsOf, useBiDesk, type DeskContext, type DeskTurn } from "@/components/bi/use-desk"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
 import { useScope, useScopedBook } from "@/lib/scope"
+import { suggestionsFor } from "@/lib/bi/suggestions"
 import { openBiDesk } from "@/components/bi/open"
 import type { BiConversation, BiPin, ChartSpec, ResultTable } from "@/lib/bi/types"
 
@@ -22,38 +23,6 @@ import type { BiConversation, BiPin, ChartSpec, ResultTable } from "@/lib/bi/typ
  * which runs the typed tool layer against the caller's wall. That is why a
  * member's desk answers only about their own companies.
  */
-
-/**
- * Starter questions, built from the companies the session can actually see so a
- * member is never offered a prompt the wall would refuse.
- */
-function suggestionsFor(names: string[]): { label: string; prompt: string }[] {
-  const three = names.slice(0, 3)
-  const two = names.slice(0, 2)
-  const first = names[0]
-  const list: { label: string; prompt: string }[] = [
-    {
-      label: `Plot revenue · ${three.length || 1} compan${three.length === 1 ? "y" : "ies"}`,
-      prompt: three.length ? `Plot revenue for ${joinNames(three)} last 12 months` : "Plot revenue last 12 months",
-    },
-    { label: "Compare expenses YTD", prompt: "Compare expenses YTD" },
-    {
-      label: "Margin trend",
-      prompt: two.length ? `Margin trend for ${joinNames(two)}` : "Margin trend",
-    },
-    { label: "Cash and runway", prompt: "What is cash and runway by company" },
-    { label: "What needs attention", prompt: "What are the alerts" },
-    first
-      ? { label: `${first} check-in`, prompt: `How is ${first} doing` }
-      : { label: "Portfolio check-in", prompt: "Which companies are in scope" },
-  ]
-  return list
-}
-
-function joinNames(names: string[]) {
-  if (names.length <= 1) return names[0] ?? ""
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-}
 
 export function BiDesk({
   onClose,

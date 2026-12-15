@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { Principal } from "@/lib/ops/access"
 import { buildContext } from "./context"
-import { answerFallback, fallbackEvents, helpText, parseFallback, suggestionsFor } from "./fallback"
+import { answerFallback, fallbackEvents, helpText, parseFallback } from "./fallback"
+import { suggestionsFor } from "./suggestions"
 
 /**
  * The basic-mode parser.
@@ -142,14 +143,15 @@ describe("summary intents", () => {
     expect(intent?.input.company).toBe("Northglass Systems")
   })
 
-  it("sends a walled snapshot question to the tool so the refusal is the tool's", () => {
+  it("sends a walled snapshot question to the tool so the refusal is the tool's own", () => {
     const context = buildContext(member)
     const intent = parseFallback("How is Helio Freight doing", context)
     expect(intent?.tool).toBe("company_snapshot")
     const answer = answerFallback("How is Helio Freight doing", context)
     expect(answer.charts).toEqual([])
-    expect(answer.text).toMatch(/outside your access/i)
-    expect(JSON.stringify(answer)).not.toMatch(/Helio/)
+    expect(answer.tables).toEqual([])
+    expect(answer.citations).toEqual([])
+    expect(answer.text).toMatch(/cannot read/i)
   })
 })
 
@@ -175,8 +177,16 @@ describe("basic mode respects the wall", () => {
     const context = buildContext(member)
     const answer = answerFallback("plot revenue for Helio Freight", context)
     expect(answer.charts).toEqual([])
-    expect(answer.text).toMatch(/outside your access/i)
-    expect(JSON.stringify(answer)).not.toMatch(/Helio/)
+    expect(answer.tables).toEqual([])
+    expect(answer.citations).toEqual([])
+    expect(answer.text).toMatch(/cannot read/i)
+  })
+
+  it("cannot tell a walled company from one that does not exist", () => {
+    const context = buildContext(member)
+    const walled = answerFallback("plot revenue for Helio Freight", context)
+    const absent = answerFallback("plot revenue for Fictional Holdings", context)
+    expect(walled.text.replace("Helio Freight", "X")).toBe(absent.text.replace("Fictional Holdings", "X"))
   })
 
   it("still answers about the member's own company", () => {
@@ -191,7 +201,7 @@ describe("basic mode respects the wall", () => {
     const answer = answerFallback("plot revenue for Northglass Systems and Helio Freight", context)
     expect(answer.charts).toHaveLength(1)
     expect(answer.charts[0].series.map((row) => row.companyId)).toEqual(["c_northglass"])
-    expect(answer.notice).toMatch(/outside your access/i)
+    expect(answer.notice).toMatch(/could not read/i)
   })
 
   it("never adds another company to a scope-wide plot for a member", () => {
@@ -222,10 +232,24 @@ describe("the event envelope", () => {
 })
 
 describe("suggestions", () => {
-  it("offers prompts that parse", () => {
+  it("offers prompts that parse, built from the caller's own companies", () => {
     const context = buildContext(owner)
-    for (const suggestion of suggestionsFor(context)) {
+    const suggestions = suggestionsFor(context.companies.map((company) => company.name))
+    expect(suggestions.length).toBeGreaterThan(4)
+    for (const suggestion of suggestions) {
       expect(parseFallback(suggestion.prompt, context)).not.toBeNull()
+    }
+  })
+
+  it("never offers a member a prompt naming a company they cannot read", () => {
+    const context = buildContext(member)
+    const suggestions = suggestionsFor(context.companies.map((company) => company.name))
+    const text = suggestions.map((suggestion) => suggestion.prompt).join(" ")
+    for (const name of ["Helio", "Vesper", "Lumen", "Atlas", "Kite"]) expect(text).not.toContain(name)
+    // And every prompt it does offer answers rather than refusing.
+    for (const suggestion of suggestions) {
+      const answer = answerFallback(suggestion.prompt, context)
+      expect(answer.notice ?? "").not.toMatch(/could not read/i)
     }
   })
 })

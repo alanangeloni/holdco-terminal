@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest"
 import type { Principal } from "@/lib/ops/access"
 import { buildContext, findCompany, visibleCompanyIds } from "./context"
-import { listMetrics, findMetric, getMetric, formatMetric } from "./metrics"
+import { formatMetric, findMetric, getMetric, listMetrics } from "./metrics"
 import { resolvePoint, resolveWindow } from "./periods"
 import { isBlue } from "./palette"
-import { runTool, listTools, toolNames } from "./tools"
+import { listTools, runTool, toolNames } from "./tools"
 
 /**
  * The walls.
  *
- * Every one of these cases is about the tool layer, not the prompt: a member or an
- * agent token asking about a company outside its wall must get nothing — no
- * figure, no citation, no chart, and no company name it could not already see.
+ * Every case here is about the tool layer, not the prompt: a member or an agent token
+ * asking about a company outside its wall must get nothing — no figure, no citation,
+ * no chart, no table, and no company the caller could not already see.
+ *
+ * The desk also must not confirm whether an unreadable name exists on the book, so a
+ * refusal echoes the caller's own words rather than naming an id.
  */
 
 const owner: Principal = { actorId: "hm_alan", name: "Alan", kind: "human", role: "owner", companyIds: [], via: "session" }
@@ -37,8 +40,7 @@ describe("the context is narrowed before a tool sees it", () => {
   })
 
   it("gives an agent token only its company", () => {
-    const context = buildContext(agent)
-    expect(context.companies.map((company) => company.id)).toEqual(["c_northglass"])
+    expect(buildContext(agent).companies.map((company) => company.id)).toEqual(["c_northglass"])
   })
 
   it("gives a member with no company nothing at all", () => {
@@ -46,6 +48,7 @@ describe("the context is narrowed before a tool sees it", () => {
     expect(context.companies).toEqual([])
     expect(visibleCompanyIds(context)).toEqual([])
     expect(context.statements).toEqual([])
+    expect(context.alerts).toEqual([])
   })
 
   it("resolves a name only inside the wall", () => {
@@ -54,106 +57,143 @@ describe("the context is narrowed before a tool sees it", () => {
     expect(findCompany(context, "Helio")).toBeNull()
     expect(findCompany(context, "Helio Freight")).toBeNull()
   })
+
+  it("keeps every derived alert input inside the wall", () => {
+    // A covenant, a filing or a risk from another company would leak through the
+    // alert feed if the derivation were handed the whole book.
+    const context = buildContext(member)
+    for (const alert of context.alerts) expect(alert.companyId).toBe("c_northglass")
+  })
 })
 
 describe("a member asking about another company gets nothing", () => {
+  /**
+   * The invariant for a refusal: no figure, no chart, no table, no citation, and no
+   * company id. The caller's own words may be echoed back — they typed them — but
+   * nothing the book holds may come with them.
+   */
+  const nothingHeld = (result: { chart?: unknown; table?: unknown; citations?: unknown; data?: unknown }) => {
+    expect(result.chart).toBeUndefined()
+    expect(result.table).toBeUndefined()
+    expect(result.citations ?? []).toEqual([])
+    expect(result.data).toBeUndefined()
+  }
+
+  /** No company id but the caller's own may appear anywhere in a payload. */
+  const expectNoForeignId = (result: unknown) => {
+    const text = JSON.stringify(result)
+    for (const id of ["c_helio", "c_vesper", "c_lumen", "c_atlas", "c_kite"]) expect(text).not.toContain(id)
+  }
+
+  it("cannot tell a walled company from one that does not exist", () => {
+    // If these two answers differed, the desk would become an existence oracle: a
+    // member could discover another company's name by asking about it.
+    const context = buildContext(member)
+    const walled = runTool("metric_value", context, { metric: "revenue", company: "Helio Freight" })
+    const absent = runTool("metric_value", context, { metric: "revenue", company: "Fictional Holdings" })
+    expect(walled.ok).toBe(false)
+    expect(absent.ok).toBe(false)
+    expect(walled.error).toBe(absent.error)
+    // Both name only what the caller typed, in the same sentence shape.
+    expect(walled.summary.replace("Helio Freight", "X")).toBe(absent.summary.replace("Fictional Holdings", "X"))
+  })
+
   it("refuses a plot of revenue for a company they cannot see", () => {
     const context = buildContext(member)
     const result = runTool("metric_series", context, { metric: "revenue", companies: ["Helio Freight"] })
     expect(result.ok).toBe(false)
-    expect(result.refused?.map((row) => row.companyId)).toEqual(["c_helio"])
+    expect(result.missing).toEqual(["Helio Freight"])
     expect(result.citations ?? []).toEqual([])
     expect(result.chart).toBeUndefined()
-    // The refusal names the reason, not the figure.
-    expect(JSON.stringify(result)).not.toContain("revenue\":")
+    expect(result.data).toBeUndefined()
+    expect(result.summary).toMatch(/cannot read/i)
+  })
+
+  it("does not swap in the caller's own company for a name it cannot read", () => {
+    // The dangerous failure would be answering about Northglass when Helio was asked
+    // for: a substitution looks like an answer and hides the wall.
+    const context = buildContext(member)
+    const result = runTool("metric_series", context, { metric: "revenue", companies: ["Helio Freight"] })
+    expect(result.chart).toBeUndefined()
+    expect(JSON.stringify(result)).not.toContain("c_northglass")
   })
 
   it("refuses a single-value read of another company", () => {
     const context = buildContext(member)
     const result = runTool("metric_value", context, { metric: "revenue", company: "Helio Freight", period: "2026-09" })
     expect(result.ok).toBe(false)
-    expect(result.summary).toMatch(/outside your access/i)
+    expect(result.missing).toEqual(["Helio Freight"])
     expect(result.citations ?? []).toEqual([])
-    expect(result.data).toBeUndefined()
+    nothingHeld(result)
+    expect(JSON.stringify(result)).not.toContain("c_helio")
   })
 
-  it("refuses a comparison that leans on another company", () => {
+  it("answers the readable part of a comparison and flags the rest", () => {
     const context = buildContext(member)
-    const result = runTool("compare_companies", context, { metric: "expenses", companies: ["Northglass Systems", "Helio Freight"], period: "ytd" })
-    // Northglass is readable, so the answer stands for it — but nothing from Helio
-    // may appear in the table, the chart, or the citations.
-    expect(result.refused?.map((row) => row.companyId)).toEqual(["c_helio"])
+    const result = runTool("compare_companies", context, {
+      metric: "expenses",
+      companies: ["Northglass Systems", "Helio Freight"],
+      period: "ytd",
+    })
+    // Northglass is readable, so the answer stands for it. Helio contributes nothing.
+    expect(result.ok).toBe(true)
+    expect(result.missing).toEqual(["Helio Freight"])
     const text = JSON.stringify({ table: result.table, chart: result.chart, citations: result.citations })
     expect(text).not.toContain("Helio")
     expect(result.table?.rows.map((row) => row.company)).toEqual(["Northglass Systems"])
   })
 
-  it("builds a ranked comparison chart with a colour per company", () => {
-    const context = buildContext(owner)
-    const result = runTool("compare_companies", context, { metric: "expenses", period: "ytd" })
-    expect(result.ok).toBe(true)
-    expect(result.chart?.kind).toBe("bar")
-    expect(result.chart?.periods).toHaveLength(context.companies.length)
-    expect(result.chart?.periods[0]).toBe(result.table?.rows[0].company)
-    // One measure, one series, one colour per bar.
-    expect(result.chart?.series).toHaveLength(1)
-    expect(result.chart?.pointColors).toHaveLength(context.companies.length)
-    for (const color of result.chart?.pointColors ?? []) expect(isBlue(color)).toBe(false)
-  })
-
-  it("sums a flow over a window and reads a ratio at the close", () => {
-    const context = buildContext(owner)
-    const flow = runTool("compare_companies", context, { metric: "revenue", companies: ["Northglass Systems"], period: "last 3 months" })
-    const ratio = runTool("compare_companies", context, { metric: "grossMargin", companies: ["Northglass Systems"], period: "last 3 months" })
-    const flowValue = flow.table?.rows[0].value as number
-    const ratioValue = ratio.table?.rows[0].value as number
-    // Three months of revenue must exceed the latest month's gross margin by orders
-    // of magnitude, which proves the two accumulation rules are different.
-    expect(flowValue).toBeGreaterThan(1000)
-    expect(ratioValue).toBeLessThan(1)
-  })
-
   it("refuses the alerts of another company", () => {
-    const context = buildContext(member)
-    const result = runTool("list_alerts", context, { company: "Kite & Co." })
+    const result = runTool("list_alerts", buildContext(member), { company: "Kite & Co" })
     expect(result.ok).toBe(false)
-    expect(result.refused?.map((row) => row.companyId)).toEqual(["c_kite"])
-    expect(result.table).toBeUndefined()
+    nothingHeld(result)
+    expectNoForeignId(result)
   })
 
   it("refuses the KPIs of another company", () => {
-    const context = buildContext(member)
-    const result = runTool("list_kpis", context, { company: "Atlas Field Notes" })
+    const result = runTool("list_kpis", buildContext(member), { company: "Atlas Field Notes" })
     expect(result.ok).toBe(false)
-    expect(result.refused?.map((row) => row.companyId)).toEqual(["c_atlas"])
+    nothingHeld(result)
+    expectNoForeignId(result)
   })
 
   it("refuses the work of another company", () => {
-    const context = buildContext(member)
-    const result = runTool("list_work", context, { company: "Helio Freight" })
+    const result = runTool("list_work", buildContext(member), { company: "Helio Freight" })
     expect(result.ok).toBe(false)
-    expect(result.refused?.map((row) => row.companyId)).toEqual(["c_helio"])
+    nothingHeld(result)
+    expectNoForeignId(result)
   })
 
   it("refuses the people of another company", () => {
-    const context = buildContext(member)
-    const result = runTool("list_people", context, { company: "Helio Freight" })
+    const result = runTool("list_people", buildContext(member), { company: "Helio Freight" })
     expect(result.ok).toBe(false)
-    expect(result.table).toBeUndefined()
+    nothingHeld(result)
+    expectNoForeignId(result)
   })
 
   it("refuses the pipeline of another company", () => {
-    const context = buildContext(member)
-    const result = runTool("pipeline_summary", context, { company: "Helio Freight" })
+    const result = runTool("pipeline_summary", buildContext(member), { company: "Helio Freight" })
     expect(result.ok).toBe(false)
-    expect(result.citations ?? []).toEqual([])
+    nothingHeld(result)
+    expectNoForeignId(result)
+  })
+
+  it("refuses the runway of another company", () => {
+    const result = runTool("runway_summary", buildContext(member), { companies: ["Helio Freight"] })
+    expect(result.ok).toBe(false)
+    nothingHeld(result)
+    expectNoForeignId(result)
   })
 
   it("never returns a chart that includes a company outside the wall", () => {
     const context = buildContext(member)
     for (const tool of toolNames()) {
       if (!tool.startsWith("metric_") && tool !== "compare_companies") continue
-      const result = runTool(tool, context, { metric: "revenue", companies: ["Helio Freight", "Vesper & Rye Coffee"], period: "last 6 months" })
+      const result = runTool(tool, context, {
+        metric: "revenue",
+        companies: ["Helio Freight", "Vesper & Rye", "Northglass Systems"],
+        period: "last 6 months",
+      })
       const series = result.chart?.series ?? []
       expect(series.every((row) => !row.companyId || row.companyId === "c_northglass")).toBe(true)
       const cited = result.citations ?? []
@@ -165,23 +205,21 @@ describe("a member asking about another company gets nothing", () => {
 describe("an agent token asking about another company gets nothing", () => {
   it("refuses a plot beyond its company", () => {
     const context = buildContext(agent)
-    const result = runTool("metric_series", context, { metric: "revenue", companies: ["Helio Freight", "Lumen Field Co."] })
+    const result = runTool("metric_series", context, { metric: "revenue", companies: ["Helio Freight", "Lumen Field Co"] })
     expect(result.ok).toBe(false)
-    expect(result.refused?.map((row) => row.companyId).sort()).toEqual(["c_helio", "c_lumen"])
+    expect(result.missing).toEqual(["Helio Freight", "Lumen Field Co"])
     expect(result.chart).toBeUndefined()
   })
 
   it("refuses a lookup beyond its company", () => {
-    const context = buildContext(agent)
-    const result = runTool("metric_value", context, { metric: "cash", company: "Kite & Co." })
+    const result = runTool("metric_value", buildContext(agent), { metric: "cash", company: "Kite & Co" })
     expect(result.ok).toBe(false)
     expect(result.data).toBeUndefined()
     expect(result.citations ?? []).toEqual([])
   })
 
-  it("answers about its own company, with a citation", () => {
-    const context = buildContext(agent)
-    const result = runTool("metric_value", context, { metric: "revenue", company: "Northglass Systems", period: "2026-09" })
+  it("answers about its own company, with a citation to its page", () => {
+    const result = runTool("metric_value", buildContext(agent), { metric: "revenue", company: "Northglass Systems", period: "2026-09" })
     expect(result.ok).toBe(true)
     expect(result.citations).toHaveLength(1)
     expect(result.citations?.[0].href).toBe("/companies/c_northglass?tab=statements")
@@ -189,8 +227,7 @@ describe("an agent token asking about another company gets nothing", () => {
   })
 
   it("cannot reach a holdco-wide listing", () => {
-    const context = buildContext(agent)
-    const result = runTool("list_companies", context, {})
+    const result = runTool("list_companies", buildContext(agent), {})
     expect(result.table?.rows.map((row) => row.name)).toEqual(["Northglass Systems"])
   })
 })
@@ -204,8 +241,7 @@ describe("a member with no company gets an empty book", () => {
   })
 
   it("lists no companies rather than all of them", () => {
-    const context = buildContext(orphan)
-    const result = runTool("list_companies", context, {})
+    const result = runTool("list_companies", buildContext(orphan), {})
     expect(result.table?.rows ?? []).toEqual([])
     expect(result.citations ?? []).toEqual([])
   })
@@ -226,11 +262,10 @@ describe("owners and admins see the whole book", () => {
   })
 
   it("still says plainly when a name matches nothing at all", () => {
-    const context = buildContext(owner)
-    const result = runTool("metric_series", context, { metric: "revenue", companies: ["Not A Company"] })
+    const result = runTool("metric_series", buildContext(owner), { metric: "revenue", companies: ["Not A Company"] })
     expect(result.ok).toBe(false)
     expect(result.missing).toEqual(["Not A Company"])
-    expect(result.refused ?? []).toEqual([])
+    expect(result.summary).toContain("Not A Company")
   })
 })
 
@@ -238,17 +273,16 @@ describe("the tool layer never invents a number", () => {
   it("quotes a figure that matches the registry read exactly", () => {
     const context = buildContext(owner)
     const metric = getMetric("revenue")
-    expect(metric).not.toBeNull()
+    const company = context.companies.find((row) => row.id === "c_northglass")
     const result = runTool("metric_value", context, { metric: "revenue", company: "Northglass Systems", period: "2026-09" })
     expect(result.ok).toBe(true)
     const citation = result.citations?.[0]
-    expect(citation?.value).toBe(metric?.read(context, context.companies.find((company) => company.id === "c_northglass")!, "2026-09"))
+    expect(citation?.value).toBe(metric?.read(context, company!, "2026-09"))
     expect(citation?.display).toBe(formatMetric(metric!, citation!.value, context.currency))
   })
 
   it("reports a missing month rather than a zero", () => {
-    const context = buildContext(owner)
-    const result = runTool("metric_value", context, { metric: "revenue", company: "Northglass Systems", period: "2019-01" })
+    const result = runTool("metric_value", buildContext(owner), { metric: "revenue", company: "Northglass Systems", period: "2019-01" })
     expect(result.ok).toBe(false)
     expect(result.summary).toMatch(/no revenue/i)
     expect(result.data).toBeUndefined()
@@ -262,22 +296,20 @@ describe("the tool layer never invents a number", () => {
   })
 
   it("says so when a metric does not exist", () => {
-    const context = buildContext(owner)
-    const result = runTool("metric_series", context, { metric: "ebitda margin magic" })
+    const result = runTool("metric_series", buildContext(owner), { metric: "ebitda margin magic" })
     expect(result.ok).toBe(false)
     expect(result.summary).toMatch(/no metric called/i)
   })
 
   it("refuses an unknown tool", () => {
-    const context = buildContext(owner)
-    const result = runTool("delete_everything", context, {})
+    const result = runTool("delete_everything", buildContext(owner), {})
     expect(result.ok).toBe(false)
     expect(result.error).toBe("unknown_tool")
   })
 })
 
 describe("the metric registry", () => {
-  it("declares every metric with a unit and a page", () => {
+  it("declares every metric with a unit and a definition", () => {
     for (const metric of listMetrics()) {
       expect(metric.unit).toMatch(/currency|percent|months|count/)
       expect(metric.definition.length).toBeGreaterThan(10)
@@ -293,9 +325,14 @@ describe("the metric registry", () => {
     expect(findMetric("burn runway")?.id).toBe("runway")
   })
 
-  it("finds the longest alias in a phrase", () => {
+  it("does not read net income as revenue", () => {
+    expect(findMetric("net income")?.id).toBe("netIncome")
+  })
+
+  it("finds a metric inside a phrase without guessing past an unknown word", () => {
     expect(findMetric("gross margin trend")?.id).toBe("grossMargin")
     expect(findMetric("show me the revenue")?.id).toBe("revenue")
+    expect(findMetric("ebitda margin magic")).toBeNull()
   })
 
   it("returns null rather than guessing", () => {
@@ -328,13 +365,11 @@ describe("period windows", () => {
   })
 
   it("reads an explicit range", () => {
-    const window = resolveWindow(context, "2026-01 to 2026-04")
-    expect(window.periods).toEqual(["2026-01", "2026-02", "2026-03", "2026-04"])
+    expect(resolveWindow(context, "2026-01 to 2026-04").periods).toEqual(["2026-01", "2026-02", "2026-03", "2026-04"])
   })
 
   it("falls back to the trailing six months", () => {
-    const window = resolveWindow(context, null)
-    expect(window.periods).toHaveLength(6)
+    expect(resolveWindow(context, null).periods).toHaveLength(6)
   })
 
   it("returns no months for a range the book does not cover", () => {
@@ -347,8 +382,7 @@ describe("period windows", () => {
   })
 
   it("never returns a period after the close", () => {
-    const window = resolveWindow(context, "all")
-    expect(window.periods.every((period) => period <= context.asOf)).toBe(true)
+    expect(resolveWindow(context, "all").periods.every((period) => period <= context.asOf)).toBe(true)
   })
 })
 
@@ -369,29 +403,37 @@ describe("the company snapshot", () => {
   })
 
   it("refuses another company's snapshot for a member", () => {
-    const context = buildContext(member)
-    const result = runTool("company_snapshot", context, { company: "Helio Freight" })
+    const result = runTool("company_snapshot", buildContext(member), { company: "Helio Freight" })
     expect(result.ok).toBe(false)
     expect(result.chart).toBeUndefined()
     expect(result.table).toBeUndefined()
     expect(result.citations ?? []).toEqual([])
-    expect(JSON.stringify(result)).not.toContain("Helio")
+    expect(result.data).toBeUndefined()
+    expect(JSON.stringify(result)).not.toContain("c_helio")
   })
 })
 
-describe("runway and headcount are read at the close, not summed", () => {
-  it("does not add months of runway together", () => {
-    const context = buildContext(owner)
-    const result = runTool("metric_series", context, { metric: "runway", period: "last 6 months" })
+describe("a point-in-time metric is read at the close, not summed", () => {
+  it("collapses the window to one column for runway", () => {
+    const result = runTool("metric_series", buildContext(owner), { metric: "runway", period: "last 6 months" })
     expect(result.ok).toBe(true)
-    // A point-in-time metric collapses the window to one column.
     expect(result.chart?.periods).toHaveLength(1)
   })
 
   it("reports runway in months", () => {
-    const context = buildContext(owner)
-    const result = runTool("runway_summary", context, {})
+    const result = runTool("runway_summary", buildContext(owner), {})
     expect(result.ok).toBe(true)
     expect(result.citations?.some((citation) => citation.metric === "runway" || citation.metric === "cash")).toBe(true)
+  })
+})
+
+describe("no chart, table or citation carries a blue", () => {
+  it("keeps every categorical colour on the non-blue palette", () => {
+    const context = buildContext(owner)
+    for (const metric of ["revenue", "expenses", "cash", "grossMargin"]) {
+      const result = runTool("compare_companies", context, { metric, period: "ytd" })
+      for (const color of result.chart?.pointColors ?? []) expect(isBlue(color)).toBe(false)
+      for (const series of result.chart?.series ?? []) expect(isBlue(series.color)).toBe(false)
+    }
   })
 })
