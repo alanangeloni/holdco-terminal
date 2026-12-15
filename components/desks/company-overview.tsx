@@ -39,7 +39,7 @@ type SheetTarget =
 export function CompanyOverviewPage({ overview }: { overview: CompanyOverview }) {
   const book = useScopedBook()
   const holdcoWide = useIsHoldcoWide()
-  const { company, numbers, trend, alerts, goals, kpis, work, meetings, concentration, team, documents, activity, capital, links } = overview
+  const { company, numbers, trend, markers, alerts, goals, kpis, work, meetings, concentration, team, documents, activity, capital, links } = overview
   const [sheet, setSheet] = useState<SheetTarget>(null)
   const statement = statementAt(book.statements, company.id, book.asOf)
   const pnl = statement ? derivePnl(statement) : null
@@ -150,6 +150,7 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
           kind="money"
           exportName={`${company.id}-revenue`}
           emptyLabel="No closed months on this company yet."
+          annotations={markers}
         />
         <ChartLine
           title="Gross margin"

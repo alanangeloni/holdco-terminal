@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
+import { ChartScenarioFan } from "@/components/desks/overview-charts"
 import { Empty, Num, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { runScenario, type ScenarioResult } from "@/lib/scenario"
 import { compactMoney, money, monthLabel, pct } from "@/lib/format"
@@ -37,6 +38,25 @@ export function ScenariosDesk() {
     [book.scenarios, book.asOf, snap.revenue, snap.totalCosts, snap.netIncome, snap.cash],
   )
   const active = results.find((row) => row.scenario.id === picked) ?? results[0] ?? null
+
+  /**
+   * The months that actually happened, so the scenario can be drawn against them
+   * rather than on its own. Read from the closed statements for the same scope, so
+   * the solid line is the same figure every other desk prints.
+   */
+  const history = useMemo(() => {
+    const ids = new Set(companies.map((company) => company.id))
+    const periods = [...new Set(book.statements.filter((row) => ids.has(row.companyId)).map((row) => row.period))]
+      .filter((period) => period <= book.asOf)
+      .sort()
+      .slice(-9)
+    return periods.map((period) => ({
+      period,
+      revenue: book.statements
+        .filter((row) => row.period === period && ids.has(row.companyId))
+        .reduce((sum, row) => sum + row.revenue, 0),
+    }))
+  }, [book.asOf, book.statements, companies])
 
   return (
     <div>
@@ -139,6 +159,7 @@ export function ScenariosDesk() {
             <ScenarioRead
               scenario={active.scenario}
               result={active.result}
+              history={history}
               onEdit={() => setSheet({ record: { ...active.scenario } })}
               onDelete={() => deleteScenario(active.scenario.id)}
             />
@@ -174,11 +195,13 @@ export function ScenariosDesk() {
 function ScenarioRead({
   scenario,
   result,
+  history,
   onEdit,
   onDelete,
 }: {
   scenario: { id: string; name: string; note: string; horizon: number }
   result: ScenarioResult
+  history: { period: string; revenue: number }[]
   onEdit: () => void
   onDelete: () => void
 }) {
@@ -196,6 +219,16 @@ function ScenarioRead({
       }
     >
       <p className="text-xs text-muted-foreground">{scenario.note}</p>
+      {history.length ? (
+        <div className="mt-2 border-b border-border pb-2">
+          <ChartScenarioFan
+            history={history}
+            scenario={result.points.map((point) => ({ period: point.period, revenue: point.scenarioRevenue }))}
+            join={history[history.length - 1].period}
+            exportName={`scenario-${scenario.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+          />
+        </div>
+      ) : null}
       <div className="mt-2 grid gap-1">
         {result.points.map((point) => {
           const delta = point.scenarioNet - point.baseNet

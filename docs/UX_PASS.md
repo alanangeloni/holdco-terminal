@@ -54,7 +54,7 @@ the browser only applies a write the route approved. `lib/ops/edit.test.ts` and
 | `/treasury` | Two bar charts with no value or export; accounts had no edit. | Cash-by-company and runway are framed and exportable. | yes — bank accounts read-only here, customers and vendors own their records |
 | `/owner` | Maturity wall and concentration had no reading; the stress panel was a sentence list. | Maturity wall is framed with its total. | yes — the hurdle rate, edits as before; the close checklist and sign-off unchanged |
 | `/capital` | The desk argued about whether dry powder covers the asks, but never said so. | A gauge states dry powder against the cash the open asks want, with the share covered in green or red. | yes — asks and the capital call |
-| `/scenarios` | **No way to create a scenario at all** — the shelf was seeded and read-only. | A create and edit form, which is the gap the brief named. Horizon and the two deltas open on in-range defaults. A new scenario is a holdco write. | yes |
+| `/scenarios` | **No way to create a scenario at all** — the shelf was seeded and read-only — and the arithmetic was a bare table with nothing to look at. | A create and edit form, which is the gap the brief named. Horizon and the two deltas open on in-range defaults. A new scenario is a holdco write. The shelf now draws a fan: the closed months solid, then the scenario dashed and shaded from the join, labelled as arithmetic rather than a forecast. | yes |
 | `/customers` | Rows could be deleted but not edited; no saved views. | Every invoice and customer row has an edit sheet; the table has filter chips and saved views. Aging still reads every invoice on the book. | yes |
 | `/vendors` | Same as customers. | Same fix. | yes |
 | `/books` | Delivered by another pass while this one ran, and now open to a member read-only for their own companies. | Untouched here, as instructed. The company overview links to that company's own books at `/books/c/<id>`, and the Books wall narrows it. | n/a |
@@ -113,6 +113,8 @@ One page, in the order a reader asks:
    headcount and owner earnings, each measured against the prior month, each
    labelled with its source, each a link to the desk that owns it.
 3. **Trends** — revenue, margin and cash over twelve closed months, framed.
+   The revenue chart annotates the months where a decision was minuted, spaced so
+   two labels can never print over each other.
 4. **P&L bridge** — the waterfall from revenue to net income for the close.
 5. **KPIs against target** — bullets, off-target first.
 6. **Goals** — progress, quarter, key results, owner.

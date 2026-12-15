@@ -372,6 +372,8 @@ export interface CompanyOverview {
   company: Company
   numbers: KeyNumbers
   trend: TrendPoint[]
+  /** Months on the trend where something notable was decided or filed. */
+  markers: { period: string; label: string; tone: "up" | "down" | "warn" | "neutral" }[]
   alerts: Alert[]
   goals: GoalLine[]
   kpis: KpiLine[]
@@ -389,10 +391,30 @@ export interface CompanyOverview {
 /** Everything the overview draws, in one call, so the page has no logic of its own. */
 export function companyOverview(book: Book, company: Company, today: string): CompanyOverview {
   const current = statementAt(book.statements, company.id, book.asOf)
+  const trendPoints = trend(book, company)
+  const onTrend = new Set(trendPoints.map((point) => point.period))
+  // An annotation only where the data can carry it: a meeting in a month the
+  // trend draws, labelled with the decision it produced.
+  const markers = (() => {
+    const meetings = book.meetings
+      .filter((meeting) => meeting.companyId === company.id && onTrend.has(meeting.at.slice(0, 7)))
+      .sort((a, b) => b.at.localeCompare(a.at))
+    const kept: { period: string; label: string; tone: "warn" }[] = []
+    for (const meeting of meetings) {
+      const period = meeting.at.slice(0, 7)
+      // Two markers in the same month, or in adjacent months, would print over each
+      // other. A rule is drawn only where there is room for its label.
+      if (kept.some((mark) => Math.abs(monthGap(mark.period, period)) < 3)) continue
+      kept.push({ period, label: (meeting.decisions[0]?.title ?? meeting.title).slice(0, 16), tone: "warn" })
+      if (kept.length === 2) break
+    }
+    return kept
+  })()
   return {
     company,
     numbers: keyNumbers(book, company),
-    trend: trend(book, company),
+    trend: trendPoints,
+    markers,
     alerts: deriveAlerts(book, today).filter((alert) => alert.companyId === company.id),
     goals: goalsFor(book, company),
     kpis: kpisFor(book, company),
@@ -422,3 +444,10 @@ export function companyOverview(book: Book, company: Company, today: string): Co
 }
 
 export { exact as exactMoney, money as compactMoneyText }
+
+/** Months between two `YYYY-MM` periods, signed. */
+function monthGap(from: string, to: string) {
+  const [fy, fm] = from.split("-").map(Number)
+  const [ty, tm] = to.split("-").map(Number)
+  return (ty - fy) * 12 + (tm - fm)
+}

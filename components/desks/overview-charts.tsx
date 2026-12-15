@@ -1,8 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { ChartFrame, TermBullet, TermLine, TermWaterfall, usePalette } from "@/components/charts/charts"
-import { csvOfTable, deltaOf, formatValue, tableRows, sliceSpan, type ChartSpan, type ValueKind } from "@/lib/chart-model"
+import { ChartFrame, TermBullet, TermLine, TermScenarioFan, TermWaterfall, usePalette } from "@/components/charts/charts"
+import { csvOfTable, deltaOf, formatValue, tableRows, sliceSpan, type Annotation, type ChartSpan, type ValueKind } from "@/lib/chart-model"
 
 /**
  * The overview's charts, framed once.
@@ -56,6 +56,7 @@ export function ChartLine({
   exportName,
   emptyLabel,
   span: initialSpan = "12M",
+  annotations,
 }: {
   title: string
   code?: string
@@ -66,6 +67,8 @@ export function ChartLine({
   exportName: string
   emptyLabel: string
   span?: ChartSpan
+  /** Notable periods, e.g. the month a decision was taken. */
+  annotations?: Annotation[]
 }) {
   const [span, setSpan] = useState<ChartSpan>(initialSpan)
   const palette = usePalette()
@@ -101,6 +104,7 @@ export function ChartLine({
         height="h-40"
         kind={kind}
         betterWhen={betterWhen}
+        annotations={annotations}
       />
     </ChartFrame>
   )
@@ -160,4 +164,49 @@ export function ChartBullet({
   direction: "up" | "down"
 }) {
   return <TermBullet label={label} actual={actual} target={target} unit={unit} direction={direction} format={(value) => `${value}${unit}`} />
+}
+
+/**
+ * A scenario, drawn against the months that actually happened.
+ *
+ * The solid line is the closed revenue. The dashed line from the join is the
+ * scenario's own arithmetic, shaded and labelled, so it can never be read as a
+ * forecast that landed.
+ */
+export function ChartScenarioFan({
+  history,
+  scenario,
+  join,
+  exportName,
+}: {
+  history: { period: string; revenue: number }[]
+  scenario: { period: string; revenue: number }[]
+  join: string
+  exportName: string
+}) {
+  const palette = usePalette()
+  const last = scenario[scenario.length - 1]
+  return (
+    <TermScenarioFan
+      actual={history.map((row) => ({ period: row.period, revenue: row.revenue }))}
+      scenario={scenario.map((row) => ({ period: row.period, revenue: row.revenue }))}
+      dataKey="revenue"
+      name="Revenue"
+      color={palette[0]}
+      from={join}
+      height="h-44"
+      frame={{
+        title: "Closed revenue, then the scenario",
+        value: last ? formatValue(last.revenue, "money") : undefined,
+        sub: `Solid through ${join}; dashed and shaded months are the scenario's own arithmetic, not a forecast.`,
+        exportName,
+        height: "h-44",
+        csv: [
+          "Month,Revenue",
+          ...history.map((row) => `${row.period},${row.revenue}`),
+          ...scenario.filter((row) => row.period > join).map((row) => `${row.period},${row.revenue} (scenario)`),
+        ].join("\n"),
+      }}
+    />
+  )
 }
