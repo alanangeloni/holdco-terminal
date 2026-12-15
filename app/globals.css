@@ -94,6 +94,18 @@
   --down: #ff5d5d;
   --steel: #8aa0b4;
   --info: #6ea8fe;
+  /* The categorical chart palette: amber, violet, teal, pink, slate, lime,
+     orange, white. Never red, green or blue — those are reserved for the up/down
+     pair. A style that wants its own hues overrides these eight tokens below, and
+     every chart picks the override up by name. */
+  --cat-1: #ffb020;
+  --cat-2: #c4b5fd;
+  --cat-3: #2dd4bf;
+  --cat-4: #f472b6;
+  --cat-5: #93a1b0;
+  --cat-6: #a3e635;
+  --cat-7: #fb923c;
+  --cat-8: #e8edf2;
   --app-font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --app-font-mono: var(--font-plex-mono), ui-monospace, monospace;
   color-scheme: dark;
@@ -1972,6 +1984,52 @@
 
 [data-style="warroom"] .span-toggle button[aria-pressed="true"] {
   box-shadow: 0 0 16px -8px var(--wr-glow);
+}
+
+
+/* Light surfaces need the palette darkened, or a pale series vanishes into the
+   card. The whites become inks, the violets and limes deepen, and the amber and
+   teal stay recognisable. Nothing here introduces a red, a green or a blue. */
+[data-style="cash"][data-mode="light"],
+[data-style="windows"],
+[data-style="journal"],
+[data-style="swiss"],
+[data-style="etch"],
+[data-style="berkshire"],
+[data-style="thermal"],
+[data-style="riso"] {
+  --cat-1: #b45309;
+  --cat-2: #6d28d9;
+  --cat-3: #0f766e;
+  --cat-4: #be185d;
+  --cat-5: #64748b;
+  --cat-6: #4d7c0f;
+  --cat-7: #c2410c;
+  --cat-8: #334155;
+}
+
+/* The two looks that are their own world keep their own four hues, so a chart
+   still belongs on the page rather than fighting it. */
+[data-style="gameboy"] {
+  --cat-1: #0f380f;
+  --cat-2: #306230;
+  --cat-3: #8bac0f;
+  --cat-4: #9bbc0f;
+  --cat-5: #4a6b12;
+  --cat-6: #2b4a1c;
+  --cat-7: #6b8f14;
+  --cat-8: #0f380f;
+}
+
+[data-style="blueprint"] {
+  --cat-1: #dbeafe;
+  --cat-2: #b7d4ef;
+  --cat-3: #7fd4ff;
+  --cat-4: #5aa9d6;
+  --cat-5: #9fb6c9;
+  --cat-6: #cfe8ff;
+  --cat-7: #89c2e8;
+  --cat-8: #ffffff;
 }
 
 @media print {

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Empty, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { monthLabel } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
@@ -33,6 +34,7 @@ export function HiringDesk() {
   const [stage, setStage] = useState<CandidateStage | "all">("all")
   const [name, setName] = useState("")
   const [roleId, setRoleId] = useState(book.roles[0]?.id ?? "")
+  const [sheet, setSheet] = useState<{ collection: "candidates" | "roles"; record: Record<string, unknown> | null } | null>(null)
 
   const candidates = useMemo(
     () => [...book.candidates].filter((row) => stage === "all" || row.stage === stage).sort((a, b) => b.updated.localeCompare(a.updated)),
@@ -53,6 +55,12 @@ export function HiringDesk() {
         kicker={`Close ${monthLabel(book.asOf)}`}
         title="Hiring"
         job="Open roles, the candidates against them, and the queue each hire would clear."
+        actions={
+          <span className="flex items-center gap-1.5">
+            <EditButton collection="roles" label="Open a role" size="sm" variant="outline" onClick={() => setSheet({ collection: "roles", record: null })} />
+            <EditButton collection="candidates" label="Add a candidate" size="sm" variant="outline" onClick={() => setSheet({ collection: "candidates", record: null })} />
+          </span>
+        }
         lede="A role only matters against the work waiting on it, so every role is shown with the count of open items on its company."
         meta={
           <>
@@ -113,6 +121,12 @@ export function HiringDesk() {
                   <span className="flex shrink-0 items-center gap-1.5">
                     <Tag tone={role.status === "offer" ? "warn" : role.status === "interviewing" ? "info" : "neutral"}>{role.status}</Tag>
                     <span className="font-mono text-[9.5px] text-muted-foreground">{pipeline.length} candidate{pipeline.length === 1 ? "" : "s"}</span>
+                    <EditButton
+                      collection="roles"
+                      companyId={role.companyId}
+                      label="Edit"
+                      onClick={() => setSheet({ collection: "roles", record: { ...role } })}
+                    />
                   </span>
                 </li>
               )
@@ -163,6 +177,12 @@ export function HiringDesk() {
                         </div>
                         {candidate.note ? <p className="mt-0.5 text-[10.5px] text-muted-foreground">{candidate.note}</p> : null}
                       </div>
+                      <span className="flex shrink-0 items-center gap-1">
+                      <EditButton
+                        collection="candidates"
+                        label="Edit"
+                        onClick={() => setSheet({ collection: "candidates", record: { ...candidate } })}
+                      />
                       <label className="shrink-0">
                         <span className="sr-only">Stage for {candidate.name}</span>
                         <select
@@ -177,6 +197,7 @@ export function HiringDesk() {
                           ))}
                         </select>
                       </label>
+                      </span>
                     </div>
                   </li>
                 )
@@ -184,6 +205,30 @@ export function HiringDesk() {
             </ul>
           )}
         </Panel>
+
+        {sheet?.collection === "candidates" ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="candidates"
+            record={sheet.record}
+            singular="candidate"
+            description="A candidate against one open role. Passing on someone keeps the record rather than deleting it."
+            options={{ roleId: book.roles.map((role) => ({ value: role.id, label: `${role.title} · ${book.companies.find((company) => company.id === role.companyId)?.name ?? ""}` })) }}
+            order={["name", "roleId", "stage", "source", "note"]}
+          />
+        ) : null}
+        {sheet?.collection === "roles" ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="roles"
+            record={sheet.record}
+            companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+            singular="role"
+            order={["title", "status"]}
+          />
+        ) : null}
       </div>
     </div>
   )

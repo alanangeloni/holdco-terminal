@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Empty, Num, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { runScenario, type ScenarioResult } from "@/lib/scenario"
 import { compactMoney, money, monthLabel, pct } from "@/lib/format"
@@ -24,6 +25,7 @@ export function ScenariosDesk() {
   const deleteScenario = usePortfolio((state) => state.deleteScenario)
   const [picked, setPicked] = useState<string | null>(null)
   const [companyId, setCompanyId] = useState<string>("all")
+  const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
 
   const companies = companyId === "all" ? book.companies : book.companies.filter((company) => company.id === companyId)
   const snap = useMemo(() => snapshotFor(book, companies, "full"), [book, companies])
@@ -53,6 +55,8 @@ export function ScenariosDesk() {
           </>
         }
         actions={
+          <>
+          <EditButton collection="scenarios" label="New scenario" size="sm" variant="outline" onClick={() => setSheet({ record: null })} />
           <label className="flex items-center gap-1.5">
             <span className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase">Scope</span>
             <select
@@ -69,6 +73,7 @@ export function ScenariosDesk() {
               ))}
             </select>
           </label>
+          </>
         }
       />
       <div className="grid gap-2 p-2 lg:p-3">
@@ -103,7 +108,7 @@ export function ScenariosDesk() {
             {results.length === 0 ? <Empty>No scenarios saved.</Empty> : null}
             <ul>
               {results.map(({ scenario, result }) => (
-                <li key={scenario.id}>
+                <li key={scenario.id} className="relative">
                   <button
                     type="button"
                     onClick={() => setPicked(scenario.id)}
@@ -130,8 +135,31 @@ export function ScenariosDesk() {
             </ul>
           </Panel>
 
-          {active ? <ScenarioRead scenario={active.scenario} result={active.result} onDelete={() => deleteScenario(active.scenario.id)} /> : <Panel title="Scenario"><Empty>No scenario selected.</Empty></Panel>}
+          {active ? (
+            <ScenarioRead
+              scenario={active.scenario}
+              result={active.result}
+              onEdit={() => setSheet({ record: { ...active.scenario } })}
+              onDelete={() => deleteScenario(active.scenario.id)}
+            />
+          ) : (
+            <Panel title="Scenario" action={<EditButton collection="scenarios" label="New scenario" onClick={() => setSheet({ record: null })} />}>
+              <Empty>No scenario selected. Add one to ask the first question.</Empty>
+            </Panel>
+          )}
         </div>
+
+        {sheet ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="scenarios"
+            record={sheet.record}
+            singular="scenario"
+            description="A scenario is a question, never a forecast. The revenue and cost changes are fractions of the closed month; the horizon is how many months to project."
+            order={["name", "revenueDelta", "costDelta", "horizon", "note"]}
+          />
+        ) : null}
 
         <p className="font-mono text-[9.5px] text-muted-foreground">
           Scenario arithmetic is in <span className="text-amber">lib/scenario.ts</span>. It is deliberately simple and reproducible: the
@@ -146,10 +174,12 @@ export function ScenariosDesk() {
 function ScenarioRead({
   scenario,
   result,
+  onEdit,
   onDelete,
 }: {
   scenario: { id: string; name: string; note: string; horizon: number }
   result: ScenarioResult
+  onEdit: () => void
   onDelete: () => void
 }) {
   return (
@@ -157,9 +187,12 @@ function ScenarioRead({
       title={scenario.name}
       sub={`${scenario.horizon} months from the close`}
       action={
-        <Button size="xs" variant="ghost" className="text-down" onClick={onDelete}>
-          Remove
-        </Button>
+        <span className="flex items-center gap-1">
+          <EditButton collection="scenarios" label="Edit" onClick={onEdit} />
+          <Button size="xs" variant="ghost" className="text-down" onClick={onDelete}>
+            Remove
+          </Button>
+        </span>
       }
     >
       <p className="text-xs text-muted-foreground">{scenario.note}</p>

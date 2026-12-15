@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Empty, Meter, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { monthLabel, pct } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
@@ -23,6 +24,7 @@ export function GoalsDesk() {
   const [title, setTitle] = useState("")
   const [companyId, setCompanyId] = useState(book.companies[0]?.id ?? "")
   const [quarter, setQuarter] = useState("Q4 2026")
+  const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
 
   const objectives = useMemo(
     () => [...book.objectives].sort((a, b) => a.quarter.localeCompare(b.quarter) || a.title.localeCompare(b.title)),
@@ -46,6 +48,7 @@ export function GoalsDesk() {
         kicker={`Close ${monthLabel(book.asOf)}`}
         title="Goals"
         job="What each company is trying to do this quarter, and the work behind it."
+        actions={<EditButton collection="objectives" size="sm" variant="outline" label="New goal" onClick={() => setSheet({ record: null })} />}
         lede="An objective carries its key results. The work that serves it is the book's own work list, so a goal shows the tasks actually open behind it."
         meta={
           <>
@@ -93,9 +96,17 @@ export function GoalsDesk() {
                 title={`${objective.quarter} · ${book.companies.find((company) => company.id === objective.companyId)?.name ?? "Company"}`}
                 sub={`${book.people.find((person) => person.id === objective.ownerId)?.name ?? "Unassigned"} · ${pct(objective.progress)}`}
                 action={
-                  <Button size="xs" variant="ghost" className="text-down" onClick={() => deleteObjective(objective.id)}>
-                    Remove
-                  </Button>
+                  <span className="flex items-center gap-1">
+                    <EditButton
+                      collection="objectives"
+                      companyId={objective.companyId}
+                      label="Edit"
+                      onClick={() => setSheet({ record: { ...objective } })}
+                    />
+                    <Button size="xs" variant="ghost" className="text-down" onClick={() => deleteObjective(objective.id)}>
+                      Remove
+                    </Button>
+                  </span>
                 }
               >
                 <div className="text-sm">{objective.title}</div>
@@ -148,6 +159,18 @@ export function GoalsDesk() {
           })}
         </div>
         {objectives.length === 0 ? <Empty>No objectives yet. Add the first one above.</Empty> : null}
+        {sheet ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="objectives"
+            record={sheet.record}
+            companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+            singular="goal"
+            description="An objective is a sentence and a quarter. Its key results are the lines underneath it; its progress is your own read of how far it has got."
+            order={["title", "quarter", "ownerId", "progress", "keyResults"]}
+          />
+        ) : null}
       </div>
     </div>
   )

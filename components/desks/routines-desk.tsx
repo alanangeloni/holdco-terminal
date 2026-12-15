@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Empty, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { OpsLink } from "@/components/warroom/kit"
 import { daysApart, routineStatus } from "@/lib/daily-brief"
@@ -29,6 +30,7 @@ export function RoutinesDesk() {
   const [title, setTitle] = useState("")
   const [companyId, setCompanyId] = useState(book.companies[0]?.id ?? "")
   const [cadence, setCadence] = useState<Cadence>("weekly")
+  const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
   const today = todayISO()
 
   const rows = useMemo(
@@ -71,7 +73,12 @@ export function RoutinesDesk() {
             <span>{rows.filter((row) => row.status === "due").length} due this week</span>
           </>
         }
-        actions={<OpsLink href="/owner">Close checklist</OpsLink>}
+        actions={
+          <span className="flex items-center gap-1.5">
+            <EditButton collection="routines" label="New routine" size="sm" variant="outline" onClick={() => setSheet({ record: null })} />
+            <OpsLink href="/owner">Close checklist</OpsLink>
+          </span>
+        }
       />
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
@@ -149,6 +156,7 @@ export function RoutinesDesk() {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 gap-1">
+                    <EditButton collection="routines" companyId={routine.companyId} label="Edit" onClick={() => setSheet({ record: { ...routine } })} />
                     <Button size="xs" onClick={() => complete(routine.id)}>
                       Run it
                     </Button>
@@ -161,6 +169,19 @@ export function RoutinesDesk() {
             ))}
           </ul>
         </Panel>
+
+        {sheet ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="routines"
+            record={sheet.record}
+            companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+            singular="routine"
+            description="A routine is the recurring work the book depends on. Running it advances its own next due date by its cadence."
+            order={["title", "cadence", "ownerId", "nextDue", "steps"]}
+          />
+        ) : null}
       </div>
     </div>
   )

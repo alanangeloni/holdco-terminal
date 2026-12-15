@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Empty, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { monthLabel, todayISO } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
@@ -45,6 +46,7 @@ export function MeetingsDesk() {
   const [companyId, setCompanyId] = useState(book.companies[0]?.id ?? "")
   const [kind, setKind] = useState<MeetingKind>("operating")
   const [notes, setNotes] = useState("")
+  const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
 
   const meetings = useMemo(
     () => [...book.meetings].sort((a, b) => b.at.localeCompare(a.at) || a.title.localeCompare(b.title)),
@@ -86,9 +88,18 @@ export function MeetingsDesk() {
           </>
         }
         actions={
-          <Button size="sm" onClick={() => setAdding((value) => !value)}>
-            {adding ? "Cancel" : "Log a meeting"}
-          </Button>
+          <span className="flex items-center gap-1.5">
+            <EditButton
+              collection="meetings"
+              label="Edit this meeting"
+              size="sm"
+              variant="outline"
+              onClick={() => selected && setSheet({ record: { ...selected } })}
+            />
+            <Button size="sm" onClick={() => setAdding((value) => !value)}>
+              {adding ? "Cancel" : "Log a meeting"}
+            </Button>
+          </span>
         }
       />
       <div className="grid gap-2 p-2 lg:p-3">
@@ -172,9 +183,12 @@ export function MeetingsDesk() {
             }
             action={
               selected ? (
-                <Button size="xs" variant="ghost" className="text-down" onClick={() => deleteMeeting(selected.id)}>
-                  Remove
-                </Button>
+                <span className="flex items-center gap-1">
+                  <EditButton collection="meetings" companyId={selected.companyId} label="Edit" onClick={() => setSheet({ record: { ...selected } })} />
+                  <Button size="xs" variant="ghost" className="text-down" onClick={() => deleteMeeting(selected.id)}>
+                    Remove
+                  </Button>
+                </span>
               ) : undefined
             }
           >
@@ -237,6 +251,18 @@ export function MeetingsDesk() {
             )}
           </Panel>
         </div>
+        {sheet ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="meetings"
+            record={sheet.record}
+            companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+            singular="meeting"
+            description="A meeting is the record of what was decided. Its decisions keep their own owner and follow-through date."
+            order={["title", "kind", "at", "attendees", "notes"]}
+          />
+        ) : null}
       </div>
     </div>
   )

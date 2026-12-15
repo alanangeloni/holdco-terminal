@@ -107,8 +107,20 @@ export function undoSnapshot() {
   return `${slot.at}:${slot.label}`
 }
 
+/**
+ * Leave an undo slot for a write that is not a delete.
+ *
+ * An archive is reversible only because this exists: the sheet captures the book
+ * before it sets the flag, so the toast can put the row back exactly as it was.
+ * Used by the archive path in `components/editing`, never by a create.
+ */
+export function captureUndo(label: string, restore: Partial<Book>) {
+  undoSlot.current = { label, at: Date.now(), restore }
+  notifyUndo()
+}
+
 /** Everything persisted, as a before-image. */
-function snapshotData(state: Book): Partial<Book> {
+export function snapshotData(state: Book): Partial<Book> {
   const snap: Partial<Book> = {}
   for (const key of DATA_KEYS) snap[key] = state[key] as never
   return snap
