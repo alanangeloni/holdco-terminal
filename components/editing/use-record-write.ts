@@ -221,6 +221,37 @@ function useAppliers(): Record<string, Applier> {
           horizon: Number(values.horizon ?? 12),
         })
       },
+      invoices: (values, id) => {
+        if (id) {
+          state.updateInvoice(id, values as never)
+          return id
+        }
+        return state.addInvoice({
+          companyId: String(values.companyId ?? ""),
+          customerId: String(values.customerId ?? ""),
+          number: String(values.number ?? "INV-NEW"),
+          issue: String(values.issue ?? now()),
+          due: String(values.due ?? now()),
+          amount: Number(values.amount ?? 0),
+          status: (values.status as never) ?? "open",
+        })
+      },
+      bills: (values, id) => {
+        if (id) {
+          state.updateBill(id, values as never)
+          return id
+        }
+        return state.addBill({
+          companyId: String(values.companyId ?? ""),
+          vendorId: String(values.vendorId ?? ""),
+          number: String(values.number ?? "BILL-NEW"),
+          issue: String(values.issue ?? now()),
+          due: String(values.due ?? now()),
+          amount: Number(values.amount ?? 0),
+          status: (values.status as never) ?? "open",
+          category: String(values.category ?? ""),
+        })
+      },
       customers: (values, id) => {
         if (id) {
           state.updateCustomer(id, values as never)
@@ -327,6 +358,8 @@ const ARCHIVABLE = new Set([
   "risks",
   "documents",
   "people",
+  "invoices",
+  "bills",
 ])
 
 export function useRecordWrite(collection: string) {

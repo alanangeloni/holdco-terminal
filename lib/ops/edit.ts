@@ -270,6 +270,36 @@ export const EDITABLE: Record<string, CollectionRule> = {
     company: true,
     fields: [text("name", "Name", true), text("category", "Category")],
   },
+  invoices: {
+    collection: "invoices",
+    noun: "an invoice",
+    company: true,
+    fields: [
+      text("number", "Number", true),
+      pick("status", "Status", ["draft", "open", "paid", "overdue"]),
+      num("amount", "Amount"),
+      date("issue", "Issued"),
+      date("due", "Due"),
+      text("customerId", "Customer", true),
+    ],
+    // Aging is derived from the due date and the as-of month, never typed.
+    computed: ["aging", "daysLate"],
+  },
+  bills: {
+    collection: "bills",
+    noun: "a bill",
+    company: true,
+    fields: [
+      text("number", "Number", true),
+      text("category", "Category"),
+      pick("status", "Status", ["draft", "open", "paid", "overdue"]),
+      num("amount", "Amount"),
+      date("issue", "Issued"),
+      date("due", "Due"),
+      text("vendorId", "Vendor", true),
+    ],
+    computed: ["aging"],
+  },
   assets: {
     collection: "assets",
     noun: "an asset",

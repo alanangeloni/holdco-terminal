@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
-import { TermBars, TermCombo, TermHBar, TermLine, TermStacked, TermWaterfall, usePalette } from "@/components/charts/charts"
+import { TermBars, TermCombo, TermHBar, TermLine, TermSmallMultiples, TermStacked, TermWaterfall, usePalette } from "@/components/charts/charts"
+import { csvOfTable, deltaOf, formatValue, tableRows } from "@/lib/chart-model"
 import {
   BankDialog,
   BillDialog,
@@ -16,6 +17,8 @@ import {
 } from "@/components/dialogs/editors"
 import { Button } from "@/components/ui/button"
 import { BiAskButton } from "@/components/bi/ask-button"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
+import { useSavedViews } from "@/lib/views-hook"
 import { Empty, MiniActions, Num, PageHead, Panel, SpanToggle, StatementTable, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { projectRows } from "@/lib/grain"
 import { aging, balanceTotals, budgetPnl, derivePnl, statementAt, waterfall, windowPeriods } from "@/lib/metrics"
@@ -126,10 +129,54 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
       ) : null}
       <div className="grid gap-2 xl:grid-cols-2">
         <Panel title="Revenue and margin" sub="Bars are revenue, the line is gross margin on the right axis.">
-          <TermCombo data={series.map((point) => ({ period: point.period, revenue: point.revenue, grossMargin: point.grossMargin }))} />
+          {(() => {
+            const rows = series.slice(-12).map((point) => ({ period: point.period, revenue: point.revenue, grossMargin: point.grossMargin }))
+            const last = rows[rows.length - 1]
+            const prior = rows[rows.length - 2]
+            return (
+              <TermCombo
+                data={rows}
+                frame={{
+                  title: "Revenue and margin",
+                  value: last ? formatValue(last.revenue, "money") : undefined,
+                  delta: last && prior ? deltaOf(last.revenue, prior.revenue) : null,
+                  deltaNote: "revenue vs the prior month",
+                  exportName: "statements-revenue-margin",
+                  table: (
+                    <table className="w-full border-collapse text-[11px]">
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.period} className="border-b border-border/60 last:border-0">
+                            <td className="px-1 py-0.5 font-mono">{row.period}</td>
+                            <td className="px-1 py-0.5 text-right font-mono tabular-nums">{formatValue(row.revenue, "money")}</td>
+                            <td className="px-1 py-0.5 text-right font-mono tabular-nums text-muted-foreground">{formatValue(row.grossMargin, "percent")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ),
+                  csv: csvOfTable(tableRows(rows, [{ key: "revenue", name: "Revenue" }, { key: "grossMargin", name: "Gross margin" }], "money")),
+                }}
+                height="h-52"
+              />
+            )
+          })()}
         </Panel>
         <Panel title="Revenue to net income" sub="Each step carries the running total; green adds, red takes away.">
-          {pnl ? <TermWaterfall data={waterfall(pnl)} /> : <Empty>Enter a statement for {book.asOf}.</Empty>}
+          {pnl ? (
+            <TermWaterfall
+              data={waterfall(pnl)}
+              height="h-52"
+              frame={{
+                title: "P&L bridge",
+                value: formatValue(pnl.netIncome, "money"),
+                exportName: "statements-bridge",
+                height: "h-52",
+              }}
+            />
+          ) : (
+            <Empty>Enter a statement for {book.asOf}.</Empty>
+          )}
         </Panel>
         <Panel title="Revenue versus costs">
           <TermBars
@@ -138,6 +185,8 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
               { key: "Revenue", name: "Revenue", color: palette[0] },
               { key: "Costs", name: "Costs", color: palette[4] },
             ]}
+            frame={{ title: "Revenue versus costs", exportName: "statements-revenue-costs", height: "h-52" }}
+            height="h-52"
           />
         </Panel>
         <Panel title="Cost mix" sub="Stacked to total cost for each month.">
@@ -150,6 +199,8 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
               { key: "G&A", name: "G&A", color: palette[5] },
               { key: "Other", name: "Other", color: palette[6] },
             ]}
+            frame={{ title: "Cost mix", exportName: "statements-cost-mix", height: "h-52" }}
+            height="h-52"
           />
         </Panel>
       </div>
@@ -226,17 +277,23 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
           rows={statementRows}
         />
       </Panel>
-      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-        {book.companies.map((item, index) => (
-          <Panel key={item.id} title={item.name} sub={compactMoney(statementAt(book.statements, item.id, book.asOf)?.revenue ?? 0)}>
-            <TermLine
-              height="h-28"
-              data={companySeries(book, item.id, span).map((point) => ({ period: point.period, NI: point.netIncome }))}
-              series={[{ key: "NI", name: "Net income", color: palette[index % palette.length] }]}
-            />
-          </Panel>
-        ))}
-      </div>
+      <Panel title="Net income by company" sub="Small multiples on one shared scale, so a taller line is a bigger number rather than a differently scaled one.">
+        <TermSmallMultiples
+          panels={book.companies.map((item) => ({
+            name: item.name,
+            note: compactMoney(statementAt(book.statements, item.id, book.asOf)?.revenue ?? 0),
+            data: companySeries(book, item.id, span).map((point) => ({ period: point.period, NI: point.netIncome })),
+          }))}
+          dataKey="NI"
+          label="Net income"
+          color={palette[1]}
+          columns={3}
+          frame={{
+            title: "Net income by company",
+            exportName: "statements-net-income-small-multiples",
+          }}
+        />
+      </Panel>
     </div>
   )
 
@@ -396,6 +453,7 @@ export function RevenueDesk({ companyId, embedded = false }: { companyId?: strin
   const { span, setSpan } = useSpan()
   const [productOpen, setProductOpen] = useState(false)
   const [dealOpen, setDealOpen] = useState(false)
+  const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
   const companies = book.companies.filter((company) => !companyId || company.id === companyId)
   const ids = new Set(companies.map((company) => company.id))
   const periods = windowPeriods([...new Set(book.statements.map((statement) => statement.period))], book.asOf, span)
@@ -494,6 +552,13 @@ export function RevenueDesk({ companyId, embedded = false }: { companyId?: strin
                 { key: "stage", header: "Stage", render: (row) => <Tag tone={row.stage === "won" ? "up" : row.stage === "lost" ? "down" : "info"}>{row.stage}</Tag> },
                 { key: "amt", header: "Amount", align: "right", render: (row) => <Num value={row.amount} /> },
                 { key: "close", header: "Close", align: "right", render: (row) => row.expectedClose },
+                {
+                  key: "act",
+                  header: "",
+                  align: "right",
+                  csv: false,
+                  render: (row) => <EditButton collection="deals" companyId={row.companyId} label="Edit" onClick={() => setSheet({ ...row })} />,
+                },
               ]}
             />
           </Panel>
@@ -519,6 +584,18 @@ export function RevenueDesk({ companyId, embedded = false }: { companyId?: strin
       </div>
       {companyId && productOpen ? <ProductDialog open companyId={companyId} onOpenChange={setProductOpen} /> : null}
       {dealOpen ? <DealDialog open companyId={companyId} onOpenChange={setDealOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection="deals"
+          record={sheet}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular="deal"
+          description="A deal's stage and amount are inputs. The weighted pipeline is computed from them and is read-only."
+          order={["name", "stage", "amount", "probability", "expectedClose", "customerName", "ownerId"]}
+        />
+      ) : null}
     </div>
   )
 }
@@ -531,6 +608,8 @@ export function ReceivablesDesk({ companyId, embedded = false }: { companyId?: s
   const [invoiceOpen, setInvoiceOpen] = useState(false)
   const [customerOpen, setCustomerOpen] = useState(false)
   const [confirm, setConfirm] = useState<{ title: string; body: string; run: () => void } | null>(null)
+  const [sheet, setSheet] = useState<{ collection: "customers" | "invoices"; record: Record<string, unknown> } | null>(null)
+  const views = useSavedViews("/customers")
   const invoices = book.invoices.filter((invoice) => !companyId || invoice.companyId === companyId)
   const buckets = aging(invoices, book.asOf)
   const data = [
@@ -607,9 +686,18 @@ export function ReceivablesDesk({ companyId, embedded = false }: { companyId?: s
                 key: "act",
                 header: "",
                 align: "right",
-                render: (row) => <MiniActions onDelete={() => setConfirm({ title: "Remove invoice?", body: row.number, run: () => removeInvoice(row.id) })} />,
+                csv: false,
+                render: (row) => (
+                  <span className="flex items-center justify-end gap-1">
+                    <EditButton collection="invoices" companyId={row.companyId} label="Edit" onClick={() => setSheet({ collection: "invoices", record: { ...row } })} />
+                    <Button size="xs" variant="ghost" className="text-down" onClick={() => setConfirm({ title: "Remove invoice?", body: row.number, run: () => removeInvoice(row.id) })}>
+                      Del
+                    </Button>
+                  </span>
+                ),
               },
             ]}
+            views={views}
           />
         </Panel>
         <Panel title="Customers" bodyClassName="p-0">
@@ -635,8 +723,19 @@ export function ReceivablesDesk({ companyId, embedded = false }: { companyId?: s
                 key: "act",
                 header: "",
                 align: "right",
+                csv: false,
                 render: (row) => (
-                  <MiniActions onDelete={() => setConfirm({ title: "Remove customer?", body: "Their invoices are removed too.", run: () => removeCustomer(row.id) })} />
+                  <span className="flex items-center justify-end gap-1">
+                    <EditButton collection="customers" companyId={row.companyId} label="Edit" onClick={() => setSheet({ collection: "customers", record: { ...row } })} />
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-down"
+                      onClick={() => setConfirm({ title: "Remove customer?", body: "Their invoices are removed too.", run: () => removeCustomer(row.id) })}
+                    >
+                      Del
+                    </Button>
+                  </span>
                 ),
               },
             ]}
@@ -645,6 +744,16 @@ export function ReceivablesDesk({ companyId, embedded = false }: { companyId?: s
       </div>
       {invoiceOpen ? <InvoiceDialog open companyId={companyId} onOpenChange={setInvoiceOpen} /> : null}
       {customerOpen ? <CustomerDialog open companyId={companyId} onOpenChange={setCustomerOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection={sheet.collection}
+          record={sheet.record}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular={sheet.collection === "customers" ? "customer" : "invoice"}
+        />
+      ) : null}
       <ConfirmDialog open={Boolean(confirm)} title={confirm?.title ?? ""} body={confirm?.body ?? ""} onOpenChange={() => setConfirm(null)} onConfirm={() => confirm?.run()} />
     </div>
   )
@@ -658,6 +767,8 @@ export function PayablesDesk({ companyId, embedded = false }: { companyId?: stri
   const [billOpen, setBillOpen] = useState(false)
   const [vendorOpen, setVendorOpen] = useState(false)
   const [confirm, setConfirm] = useState<{ title: string; body: string; run: () => void } | null>(null)
+  const [sheet, setSheet] = useState<{ collection: "vendors" | "bills"; record: Record<string, unknown> } | null>(null)
+  const views = useSavedViews("/vendors")
   const bills = book.bills.filter((bill) => !companyId || bill.companyId === companyId)
   const buckets = aging(bills, book.asOf)
   const byCategory = (() => {
@@ -740,9 +851,18 @@ export function PayablesDesk({ companyId, embedded = false }: { companyId?: stri
                 key: "act",
                 header: "",
                 align: "right",
-                render: (row) => <MiniActions onDelete={() => setConfirm({ title: "Remove bill?", body: row.number, run: () => removeBill(row.id) })} />,
+                csv: false,
+                render: (row) => (
+                  <span className="flex items-center justify-end gap-1">
+                    <EditButton collection="bills" companyId={row.companyId} label="Edit" onClick={() => setSheet({ collection: "bills", record: { ...row } })} />
+                    <Button size="xs" variant="ghost" className="text-down" onClick={() => setConfirm({ title: "Remove bill?", body: row.number, run: () => removeBill(row.id) })}>
+                      Del
+                    </Button>
+                  </span>
+                ),
               },
             ]}
+            views={views}
           />
         </Panel>
         <Panel title="Vendors" bodyClassName="p-0">
@@ -759,8 +879,19 @@ export function PayablesDesk({ companyId, embedded = false }: { companyId?: stri
                 key: "act",
                 header: "",
                 align: "right",
+                csv: false,
                 render: (row) => (
-                  <MiniActions onDelete={() => setConfirm({ title: "Remove vendor?", body: "Their bills are removed too.", run: () => removeVendor(row.id) })} />
+                  <span className="flex items-center justify-end gap-1">
+                    <EditButton collection="vendors" companyId={row.companyId} label="Edit" onClick={() => setSheet({ collection: "vendors", record: { ...row } })} />
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-down"
+                      onClick={() => setConfirm({ title: "Remove vendor?", body: "Their bills are removed too.", run: () => removeVendor(row.id) })}
+                    >
+                      Del
+                    </Button>
+                  </span>
                 ),
               },
             ]}
@@ -769,6 +900,16 @@ export function PayablesDesk({ companyId, embedded = false }: { companyId?: stri
       </div>
       {billOpen ? <BillDialog open companyId={companyId} onOpenChange={setBillOpen} /> : null}
       {vendorOpen ? <VendorDialog open companyId={companyId} onOpenChange={setVendorOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection={sheet.collection}
+          record={sheet.record}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular={sheet.collection === "vendors" ? "vendor" : "bill"}
+        />
+      ) : null}
       <ConfirmDialog open={Boolean(confirm)} title={confirm?.title ?? ""} body={confirm?.body ?? ""} onOpenChange={() => setConfirm(null)} onConfirm={() => confirm?.run()} />
     </div>
   )
@@ -842,10 +983,21 @@ export function TreasuryDesk({ companyId, embedded = false }: { companyId?: stri
         </StatStrip>
         <div className="grid gap-2 xl:grid-cols-2">
           <Panel title="Cash by company">
-            <TermHBar data={byCompany} color={palette[3]} />
+            <TermHBar
+              data={byCompany}
+              color={palette[3]}
+              frame={{ title: "Cash by company", value: formatValue(bankTotal, "money"), exportName: "treasury-cash-by-company", height: "h-48" }}
+              height="h-48"
+            />
           </Panel>
           <Panel title="Runway where there is burn" sub="Months of cash at the trailing three-month burn. A profitable company has no bar.">
-            <TermHBar data={runwayBars} moneyAxis={false} color={palette[4]} />
+            <TermHBar
+              data={runwayBars}
+              moneyAxis={false}
+              color={palette[4]}
+              frame={{ title: "Runway", exportName: "treasury-runway", height: "h-48" }}
+              height="h-48"
+            />
           </Panel>
         </div>
         <Panel title="Accounts" bodyClassName="p-0">

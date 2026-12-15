@@ -999,7 +999,7 @@ export function TermWaterfall({
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={steps} margin={{ top: 14, right: 8, left: 0, bottom: 0 }} barCategoryGap="26%">
           <Grid />
-          <X count={steps.length} width={width} angle={-16} />
+          <X dataKey="name" count={steps.length} width={width} angle={-16} />
           <Y ticks={scale.ticks} kind={kind} currency={currency} />
           <Tooltip
             {...tipProps(theme)}

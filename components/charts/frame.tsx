@@ -13,6 +13,7 @@ import {
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import {
+  bulletModel,
   CHART_SPANS,
   type ChartSpan,
   type DeltaTone,
@@ -547,12 +548,15 @@ export function TermBullet({
   sub?: ReactNode
   height?: number
 }) {
-  const top = Math.max(Math.abs(actual), Math.abs(target), 1) * 1.15
-  const percent = Math.max(0, Math.min(100, (Math.abs(actual) / top) * 100))
-  const targetPercent = Math.max(0, Math.min(100, (Math.abs(target) / top) * 100))
-  const gap = actual - target
-  const onTarget = direction === "up" ? actual >= target : actual <= target
+  const model = bulletModel(actual, target, unit, direction)
+  const { percent, targetPercent, onTarget } = model
   const text = format ?? ((value: number) => `${value}${unit}`)
+  // The gap is formatted from the KPI's own unit, never printed as a raw float:
+  // 0.7999999999999998 is a subtraction artefact, not a reading.
+  const gapText =
+    model.gap === 0
+      ? "on target"
+      : `${model.gap > 0 ? "+" : "−"}${text(Number(Math.abs(model.gap).toFixed(Math.abs(model.gap) < 10 ? 2 : 0)))}`
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-2">
@@ -570,9 +574,7 @@ export function TermBullet({
       </div>
       <div className="mt-0.5 flex items-baseline justify-between gap-2 font-mono text-[9px] text-muted-foreground">
         <span className="truncate">target {text(target)}</span>
-        <span className={cn("shrink-0 tabular-nums", onTarget ? "text-up" : "text-down")}>
-          {gap === 0 ? "on target" : `${gap > 0 ? "+" : "−"}${text(Math.abs(gap))}`}
-        </span>
+        <span className={cn("shrink-0 tabular-nums", onTarget ? "text-up" : "text-down")}>{gapText}</span>
       </div>
       {sub ? <div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{sub}</div> : null}
     </div>

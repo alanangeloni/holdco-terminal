@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { Fragment, useState } from "react"
-import { TermHBar, TermLine, usePalette } from "@/components/charts/charts"
+import { TermBullet, TermHBar, TermLine, TermSmallMultiples, usePalette } from "@/components/charts/charts"
+import { deltaOf, formatValue } from "@/lib/chart-model"
 import { EventDialog, KpiDialog, RiskDialog } from "@/components/dialogs/editors"
 import { Button } from "@/components/ui/button"
 import { Empty, FilterChip, Meter, Num, PageHead, Panel, SpanToggle, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
@@ -200,6 +201,29 @@ export function ScorecardDesk({ companyId, embedded = false }: { companyId?: str
             <Stat label="Key results" value={String(objectives.reduce((sum, objective) => sum + objective.keyResults.length, 0))} sub="to close" />
           </StatStrip>
         )}
+        <Panel
+          title="KPIs against target"
+          sub="Each bar is the reading, the marker is the target, and the colour says whether the reading is on the good side. A bar never runs off its own scale."
+        >
+          {kpis.length === 0 ? (
+            <Empty>No KPIs yet. Add the first one to give the close something to judge.</Empty>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {kpis.map((kpi) => (
+                <TermBullet
+                  key={kpi.id}
+                  label={`${kpi.name} · ${book.companies.find((company) => company.id === kpi.companyId)?.name ?? ""}`}
+                  actual={kpi.actual}
+                  target={kpi.target}
+                  unit={` ${kpi.unit}`}
+                  direction={kpi.direction}
+                  format={(value) => `${value}${kpi.unit}`}
+                />
+              ))}
+            </div>
+          )}
+        </Panel>
+
         <Panel title="KPIs" sub="Better up means a higher number is good; better down means the reverse." bodyClassName="p-0">
           <TermTable
             rows={kpis}
@@ -555,7 +579,7 @@ export function HoldcoDesk({ id }: { id: string }) {
     }),
     span,
     book.asOf,
-  ).map((row) => ({ period: row.period, ...row.values }))
+  ).map((row) => ({ period: row.period, ...row.values }) as Record<string, string | number>)
   if (!holdco) {
     return <div className="p-6 text-sm text-muted-foreground">That holding company is not in the book.</div>
   }
@@ -609,23 +633,58 @@ export function HoldcoDesk({ id }: { id: string }) {
         <Lattice snap={snap} />
         <div className="grid gap-2 xl:grid-cols-2">
           <Panel title="Consolidated revenue and net income" sub="Revenue on the left axis, net income on the right.">
-            <TermLine
-              dual
-              data={series.map((point) => ({ period: point.period, Revenue: point.revenue, "Net income": point.netIncome }))}
-              series={[
-                { key: "Revenue", name: "Revenue", color: palette[0] },
-                { key: "Net income", name: "Net income", color: palette[1] },
-              ]}
+            {(() => {
+              const rows = series.map((point) => ({ period: point.period, Revenue: point.revenue, "Net income": point.netIncome }))
+              const last = series[series.length - 1]
+              const prior = series[series.length - 2]
+              return (
+                <TermLine
+                  dual
+                  data={rows}
+                  series={[
+                    { key: "Revenue", name: "Revenue", color: palette[0] },
+                    { key: "Net income", name: "Net income", color: palette[1] },
+                  ]}
+                  frame={{
+                    title: "Consolidated",
+                    value: last ? formatValue(last.revenue, "money") : undefined,
+                    delta: last && prior ? deltaOf(last.revenue, prior.revenue) : null,
+                    deltaNote: "revenue vs the prior month",
+                    exportName: "holdco-consolidated",
+                    height: "h-52",
+                  }}
+                  height="h-52"
+                />
+              )
+            })()}
+          </Panel>
+          <Panel title="Net income by company" sub="Small multiples on one shared scale, so the panels are comparable.">
+            <TermSmallMultiples
+              panels={companies.map((company) => {
+                const values = lines.map((row) => ({ period: String(row.period), NI: Number(row[company.name] ?? 0) }))
+                return { name: company.name, data: values }
+              })}
+              dataKey="NI"
+              label="Net income"
+              color={palette[1]}
+              columns={2}
+              frame={{ title: "Net income by company", exportName: "holdco-net-income-small-multiples" }}
             />
           </Panel>
-          <Panel title="Net income by company" sub="Each line carries one company's contribution to the rollup.">
-            <TermLine data={lines} series={companies.map((company, index) => ({ key: company.name, name: company.name, color: palette[index % palette.length] }))} />
-          </Panel>
           <Panel title="Revenue contribution" sub={mode === "weighted" ? "Scaled by ownership." : "At 100% of each subsidiary."}>
-            <TermHBar data={companies.map((company) => ({ name: company.name, value: (statementAt(book.statements, company.id, book.asOf)?.revenue ?? 0) * (mode === "weighted" ? company.ownershipPct / 100 : 1) }))} />
+            <TermHBar
+              data={companies.map((company) => ({ name: company.name, value: (statementAt(book.statements, company.id, book.asOf)?.revenue ?? 0) * (mode === "weighted" ? company.ownershipPct / 100 : 1) }))}
+              frame={{ title: "Revenue contribution", exportName: "holdco-revenue-contribution", height: "h-52" }}
+              height="h-52"
+            />
           </Panel>
           <Panel title="Asset book" sub="Book value by category across the subsidiaries.">
-            <TermHBar data={assetBook} color={palette[2]} />
+            <TermHBar
+              data={assetBook}
+              color={palette[2]}
+              frame={{ title: "Asset book", exportName: "holdco-asset-book", height: "h-52" }}
+              height="h-52"
+            />
           </Panel>
         </div>
         <Panel title="Ownership" bodyClassName="p-0">

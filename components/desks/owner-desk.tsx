@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { TermHBar, usePalette } from "@/components/charts/charts"
+import { formatValue } from "@/lib/chart-model"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Empty, Num, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
@@ -173,7 +174,21 @@ export function OwnerDesk() {
             </p>
           </Panel>
           <Panel title="Maturity wall" sub="Outstanding balance grouped by the year it matures.">
-            {wall.length === 0 ? <Empty>No debt.</Empty> : <TermHBar data={wall} color={palette[4]} />}
+            {wall.length === 0 ? (
+              <Empty>No debt.</Empty>
+            ) : (
+              <TermHBar
+                data={wall}
+                color={palette[4]}
+                frame={{
+                  title: "Maturity wall",
+                  value: formatValue(wall.reduce((sum, row) => sum + row.value, 0), "money"),
+                  exportName: "owner-maturity-wall",
+                  height: "h-48",
+                }}
+                height="h-48"
+              />
+            )}
           </Panel>
           <Panel title="Two stresses" sub="Both stresses start from the same closed month.">
             {stress ? (
