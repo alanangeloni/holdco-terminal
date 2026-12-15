@@ -325,41 +325,53 @@ describe("the books wall", () => {
     await expect(assertBooksCapability(outsider, b.companyId, "books.read")).rejects.toThrow(/outside your access/)
   })
 
-  it("gives a company member bookkeeping rights by default but not the close", async () => {
+  it("makes a company member read-only by default", async () => {
+    // The accounting default: a member can read their own companies' books and change
+    // nothing until someone grants them a role. Reading is the safe default because it
+    // is the one a member can do no harm with.
     const book = await openBooks({ opening: 0 })
     const member = principal({ actorId: "hm_test_member", companyIds: [book.companyId], name: "Member" })
-    expect(await booksRoleFor(member, book.companyId)).toBe("bookkeeper")
-    await expect(assertBooksCapability(member, book.companyId, "books.write")).resolves.toBe("bookkeeper")
-    await expect(assertBooksCapability(member, book.companyId, "books.period.close")).rejects.toThrow(/approver role/)
-    await expect(closePeriod(member, book.companyId, "2026-03")).rejects.toThrow(/approver role/)
-  })
-
-  it("lets an accountant post but not close, and an approver do both", async () => {
-    const book = await openBooks({ opening: 0 })
-    const accountant = principal({ actorId: "hm_test_acct", companyIds: [book.companyId], name: "Accountant" })
-    await setBooksRole(OWNER, book.companyId, accountant.actorId, "accountant")
-    await expect(assertBooksCapability(accountant, book.companyId, "books.journal.post")).resolves.toBe("accountant")
-    await expect(assertBooksCapability(accountant, book.companyId, "books.period.close")).rejects.toThrow(/approver role/)
-
-    const approver = principal({ actorId: "hm_test_approver", companyIds: [book.companyId], name: "Approver" })
-    await setBooksRole(OWNER, book.companyId, approver.actorId, "approver")
-    await expect(closePeriod(approver, book.companyId, "2026-03")).resolves.toBeTruthy()
-  })
-
-  it("stops a viewer from posting at all", async () => {
-    const book = await openBooks({ opening: 0 })
-    const viewer = principal({ actorId: "hm_test_viewer", companyIds: [book.companyId], name: "Viewer" })
-    await setBooksRole(OWNER, book.companyId, viewer.actorId, "viewer")
+    expect(await booksRoleFor(member, book.companyId)).toBe("viewer")
+    await expect(assertBooksCapability(member, book.companyId, "books.read")).resolves.toBe("viewer")
+    await expect(assertBooksCapability(member, book.companyId, "books.write")).rejects.toThrow(/bookkeeper role/)
+    await expect(assertBooksCapability(member, book.companyId, "books.period.close")).rejects.toThrow(/accountant role/)
     await expect(
-      postJournal(viewer, {
+      postJournal(member, {
         companyId: book.companyId,
         date: "2026-03-02",
-        memo: "viewer tries to post",
+        memo: "a read-only member tries to post",
         lines: [
           { accountId: book.accountId("1000"), debit: 1 },
           { accountId: book.accountId("4000"), credit: 1 },
         ],
       }),
-    ).rejects.toThrow(/accountant role/)
+    ).rejects.toThrow(/bookkeeper role/)
+  })
+
+  it("lets a bookkeeper grant post but not close", async () => {
+    const book = await openBooks({ opening: 0 })
+    const bookkeeper = principal({ actorId: "hm_test_bk", companyIds: [book.companyId], name: "Bookkeeper" })
+    await setBooksRole(OWNER, book.companyId, bookkeeper.actorId, "bookkeeper")
+    await expect(assertBooksCapability(bookkeeper, book.companyId, "books.write")).resolves.toBe("bookkeeper")
+    // Keeping the books and posting their journals are the same day's work.
+    await expect(assertBooksCapability(bookkeeper, book.companyId, "books.journal.post")).resolves.toBe("bookkeeper")
+    // Locking a month is the accountant's call.
+    await expect(assertBooksCapability(bookkeeper, book.companyId, "books.period.close")).rejects.toThrow(/accountant role/)
+    await expect(closePeriod(bookkeeper, book.companyId, "2026-03")).rejects.toThrow(/accountant role/)
+  })
+
+  it("lets an accountant close and void, and an approver grant roles too", async () => {
+    const book = await openBooks({ opening: 0 })
+    const accountant = principal({ actorId: "hm_test_acct", companyIds: [book.companyId], name: "Accountant" })
+    await setBooksRole(OWNER, book.companyId, accountant.actorId, "accountant")
+    await expect(assertBooksCapability(accountant, book.companyId, "books.period.close")).resolves.toBe("accountant")
+    await expect(assertBooksCapability(accountant, book.companyId, "books.void")).resolves.toBe("accountant")
+    // Granting a role is the approver's, not the accountant's.
+    await expect(assertBooksCapability(accountant, book.companyId, "books.role.manage")).rejects.toThrow(/approver role/)
+    await expect(closePeriod(accountant, book.companyId, "2026-03")).resolves.toBeTruthy()
+
+    const approver = principal({ actorId: "hm_test_approver", companyIds: [book.companyId], name: "Approver" })
+    await setBooksRole(OWNER, book.companyId, approver.actorId, "approver")
+    await expect(assertBooksCapability(approver, book.companyId, "books.role.manage")).resolves.toBe("approver")
   })
 })

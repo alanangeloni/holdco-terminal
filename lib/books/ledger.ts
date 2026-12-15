@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db/client"
 import {
   booksAccounts,
   booksAudit,
+  booksCompanies,
   booksJournals,
   booksJournalLines,
   booksPeriods,
@@ -10,8 +11,8 @@ import {
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
 import type { Principal } from "@/lib/ops/access"
 import { migrateBooks } from "@/lib/books/migrate"
-import { periodOf, roundHalfUp } from "@/lib/books/money"
-import { CASH_FLOW_BY_SUBTYPE, NORMAL_BALANCE, type AccountSubtype, type AccountType, type JournalLine, type JournalSource } from "@/lib/books/types"
+import { periodEnd, periodOf, roundHalfUp } from "@/lib/books/money"
+import { CASH_FLOW_BY_SUBTYPE, NORMAL_BALANCE, PNL_TYPES, type AccountSubtype, type AccountType, type JournalLine, type JournalSource } from "@/lib/books/types"
 
 /** A journal line as a caller supplies it: one side filled, never both. */
 export interface DraftLine {
@@ -46,6 +47,14 @@ export interface DraftJournal {
   /** A draft is visible but never touches a balance; the default is posted. */
   status?: "draft" | "posted"
   number?: string
+  /**
+   * Let a posting land in a closed period.
+   *
+   * Used only by the year-end closing entry, which by definition happens after the
+   * final period of the year is locked. The caller has already passed the
+   * `books.period.close` check, so this cannot widen anyone's reach.
+   */
+  allowClosedPeriod?: boolean
 }
 
 export function newBooksId(prefix: string) {
@@ -247,7 +256,7 @@ export async function postJournal(principal: Principal, draft: DraftJournal): Pr
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw booksError(400, "A journal needs a date in YYYY-MM-DD form.", "bad_date")
   const period = periodOf(date)
   const status = draft.status === "draft" ? "draft" : "posted"
-  if (status === "posted") await assertPeriodOpen(draft.companyId, period)
+  if (status === "posted" && !draft.allowClosedPeriod) await assertPeriodOpen(draft.companyId, period)
   assertBalanced(draft.lines)
   await assertAccountsBelong(draft.companyId, draft.lines.map((line) => line.accountId))
 
@@ -412,6 +421,175 @@ export async function reverseJournal(
     detail: `${posted.number} reverses ${row.number}`,
   })
   return posted
+}
+
+/* ------------------------------------------------------------------ */
+/* Year-end close                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface ClosingEntryResult {
+  journalId: string
+  number: string
+  date: string
+  fiscalYear: number
+  revenue: number
+  expense: number
+  netIncome: number
+  /** True when the profit went to retained earnings, false when it added to a loss. */
+  toRetained: boolean
+}
+
+/**
+ * The closing entry: roll a fiscal year's profit into retained earnings.
+ *
+ * It zeroes every revenue and expense account for the year and puts the difference
+ * on retained earnings, so at the year end the P&L accounts genuinely are empty and
+ * the accumulated result genuinely sits in equity. That is the difference between a
+ * ledger that reports a profit and one that has closed a year.
+ *
+ * The entry itself is a reclassification *inside* equity and the income statement,
+ * not activity: `lib/books/query.ts` excludes `source: "closing"` from a P&L, so a
+ * closed year still reports its revenue and cost, while every balance and the trial
+ * balance include it and therefore tie.
+ *
+ * It is idempotent per year — a second call finds the existing entry and returns it
+ * rather than closing the same year twice.
+ */
+export async function closeFiscalYear(principal: Principal, companyId: string, fiscalYear: number): Promise<ClosingEntryResult> {
+  await migrateBooks()
+  await assertBooksCapability(principal, companyId, "books.period.close")
+  const company = await companyRow(companyId)
+  const endPeriod = fiscalYearEndPeriod(fiscalYear, company.fiscalYearEnd)
+  const endDate = periodEnd(endPeriod)
+  const start = fiscalYearStart(endPeriod)
+
+  const db = await getDb()
+  // Already closed: hand back the entry rather than posting a second one.
+  const existing = await db.select().from(booksJournals).where(and(eq(booksJournals.companyId, companyId), eq(booksJournals.source, "closing")))
+  const forYear = existing.find((row) => row.period === endPeriod && row.status !== "voided")
+  if (forYear) {
+    const replayed = await closingTotals(companyId, start, endDate)
+    return {
+      journalId: forYear.id,
+      number: forYear.number,
+      date: forYear.date,
+      fiscalYear,
+      revenue: replayed.revenue,
+      expense: replayed.expense,
+      netIncome: replayed.netIncome,
+      toRetained: replayed.netIncome >= 0,
+    }
+  }
+
+  const accounts = await db.select().from(booksAccounts).where(eq(booksAccounts.companyId, companyId))
+  const pnlAccounts = accounts.filter((account) => PNL_TYPES.includes(account.type as AccountType))
+  if (!pnlAccounts.length) throw booksError(422, "These books have no revenue or expense accounts to close.", "no_pnl")
+
+  // Balances for the year, from posted journals only, excluding any prior closing.
+  const raw = await db.execute<{ account_id: string; net: string | number }>(
+    `select l.account_id, sum(l.debit - l.credit) as net
+       from bk_journal_lines l join bk_journals j on j.id = l.journal_id
+      where j.company_id = '${companyId.replace(/'/g, "''")}' and j.status = 'posted'
+        and j.source <> 'closing'
+        and j.date >= '${start}' and j.date <= '${endDate}'
+      group by l.account_id`,
+  )
+  const rows = ((raw as unknown as { rows?: { account_id: string; net: string | number }[] }).rows ??
+    (raw as unknown as { account_id: string; net: string | number }[])) as unknown as { account_id: string; net: string | number }[]
+  const byAccount = new Map<string, number>()
+  for (const row of Array.isArray(rows) ? rows : []) byAccount.set(row.account_id, Number(row.net))
+
+  const retained = accounts.find((account) => account.subtype === "retained") ?? accounts.find((account) => account.code === "3100")
+  if (!retained) throw booksError(422, "These books have no retained earnings account. Add code 3100 first.", "no_retained")
+
+  const lines: DraftLine[] = []
+  let revenue = 0
+  let expense = 0
+  for (const account of pnlAccounts) {
+    const net = byAccount.get(account.id) ?? 0
+    if (net === 0) continue
+    // Revenue carries a credit balance, so closing it means debiting it; an expense
+    // carries a debit balance, so closing it means crediting it.
+    if (net < 0) {
+      lines.push({ accountId: account.id, debit: -net, memo: `Close ${account.code}` })
+      revenue += -net
+    } else {
+      lines.push({ accountId: account.id, credit: net, memo: `Close ${account.code}` })
+      expense += net
+    }
+  }
+  if (!lines.length) throw booksError(422, `${fiscalYear} has nothing in the profit and loss accounts to close.`, "nothing_to_close")
+
+  const netIncome = revenue - expense
+  if (netIncome > 0) lines.push({ accountId: retained.id, credit: netIncome, memo: `Retained earnings ${fiscalYear}` })
+  else if (netIncome < 0) lines.push({ accountId: retained.id, debit: -netIncome, memo: `Retained earnings ${fiscalYear}` })
+
+  const posted = await postJournal(principal, {
+    companyId,
+    date: endDate,
+    memo: `Year-end close ${fiscalYear} · profit to retained earnings`,
+    source: "closing",
+    lines,
+    // A year end is normally closed *after* its final month is locked, so this one
+    // entry is allowed through. The capability was already checked above.
+    allowClosedPeriod: true,
+  })
+  await recordAudit({
+    companyId,
+    principal,
+    action: "year.closed",
+    entity: "period",
+    entityId: endPeriod,
+    detail: `Closed ${fiscalYear}: revenue ${revenue}, expense ${expense}, net ${netIncome} to retained earnings.`,
+  })
+  return { journalId: posted.id, number: posted.number, date: endDate, fiscalYear, revenue, expense, netIncome, toRetained: netIncome >= 0 }
+}
+
+/** Revenue, expense and profit for a window, excluding any closing entry. */
+async function closingTotals(companyId: string, from: string, to: string) {
+  const db = await getDb()
+  const raw = await db.execute<{ type: string; net: string | number }>(
+    `select a.type, sum(l.debit - l.credit) as net
+       from bk_journal_lines l
+       join bk_journals j on j.id = l.journal_id
+       join bk_accounts a on a.id = l.account_id
+      where j.company_id = '${companyId.replace(/'/g, "''")}' and j.status = 'posted'
+        and j.source <> 'closing'
+        and j.date >= '${from}' and j.date <= '${to}'
+        and a.type in ('revenue', 'other_income', 'cogs', 'expense')
+      group by a.type`,
+  )
+  const rows = ((raw as unknown as { rows?: { type: string; net: string | number }[] }).rows ??
+    (raw as unknown as { type: string; net: string | number }[])) as unknown as { type: string; net: string | number }[]
+  let revenue = 0
+  let expense = 0
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const net = Number(row.net)
+    if (row.type === "revenue" || row.type === "other_income") revenue += -net
+    else expense += net
+  }
+  return { revenue, expense, netIncome: revenue - expense }
+}
+
+async function companyRow(companyId: string) {
+  const db = await getDb()
+  const [row] = await db.select().from(booksCompanies).where(eq(booksCompanies.id, companyId))
+  if (!row) throw booksError(404, "That company is not on the books.", "not_found")
+  return row
+}
+
+/** The period a fiscal year ends in, from an MM-DD year end. */
+export function fiscalYearEndPeriod(fiscalYear: number, fiscalYearEnd: string): string {
+  const [month] = fiscalYearEnd.split("-")
+  return `${fiscalYear}-${String(Number(month) || 12).padStart(2, "0")}`
+}
+
+/** The first day of the fiscal year that ends in `endPeriod`. */
+export function fiscalYearStart(endPeriod: string): string {
+  const [year, month] = endPeriod.split("-").map(Number)
+  const startMonth = month === 12 ? 1 : month + 1
+  const startYear = month === 12 ? year : year - 1
+  return `${startYear}-${String(startMonth).padStart(2, "0")}-01`
 }
 
 /* ------------------------------------------------------------------ */

@@ -21,6 +21,10 @@ export type AccountSubtype =
   | "accumulated_depreciation"
   | "other_asset"
   | "intercompany_receivable"
+  /** Revenue earned from an affiliate, which a consolidation eliminates. */
+  | "intercompany_income"
+  /** Cost incurred with an affiliate, which a consolidation eliminates. */
+  | "intercompany_expense"
   | "payable"
   | "sales_tax"
   | "accrued"
@@ -56,6 +60,8 @@ export type JournalSource =
   | "recurring"
   | "payroll"
   | "bank_import"
+  /** The year-end entry that rolls profit into retained earnings. */
+  | "closing"
 
 export type JournalStatus = "draft" | "posted" | "voided"
 
@@ -119,6 +125,8 @@ export const CASH_FLOW_BY_SUBTYPE: Record<AccountSubtype, CashFlowCategory> = {
   accumulated_depreciation: "operating",
   other_asset: "investing",
   intercompany_receivable: "financing",
+  intercompany_income: "operating",
+  intercompany_expense: "operating",
   payable: "operating",
   sales_tax: "operating",
   accrued: "operating",

@@ -97,7 +97,8 @@ describe("Books page context and the wall", () => {
     const context = await loadBooksContext({ companyId: "c_northglass" })
     expect(context.allowed).toBe(true)
     expect(context.companyId).toBe("c_northglass")
-    expect(context.role).toBe("bookkeeper")
+    // Read-only until someone grants a role: the accounting default.
+    expect(context.role).toBe("viewer")
     expect(context.overview?.balanced).toBe(true)
   })
 

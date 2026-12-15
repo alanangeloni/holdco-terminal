@@ -34,10 +34,14 @@ export type BooksCapability =
 
 const CAPABILITY_ROLE: Record<BooksCapability, BooksRole> = {
   "books.read": "viewer",
+  // A bookkeeper can keep the books *and* post: entering a document and posting its
+  // journal are the same day's work, and splitting them made the grant confusing.
   "books.write": "bookkeeper",
-  "books.journal.post": "accountant",
-  "books.period.close": "approver",
-  "books.void": "approver",
+  "books.journal.post": "bookkeeper",
+  // Closing a period locks a month, and a void takes an entry's effect out of the
+  // books. Both are the accountant's call, not the bookkeeper's.
+  "books.period.close": "accountant",
+  "books.void": "accountant",
   "books.role.manage": "approver",
 }
 
@@ -45,7 +49,14 @@ export function booksError(status: number, message: string, code = "books_error"
   return new OpsError(status, message, code)
 }
 
-/** The Books role a principal holds on one company, or `null` when the wall says no. */
+/**
+ * The Books role a principal holds on one company, or `null` when the wall says no.
+ *
+ * A company member with no explicit grant is a **viewer**: they can read their own
+ * companies' books and change nothing. Posting needs a bookkeeper grant and closing
+ * needs an accountant grant, both given deliberately by an owner or admin. Reading
+ * is the safe default because it is the one a member can do no harm with.
+ */
 export async function booksRoleFor(principal: Principal, companyId: string): Promise<BooksRole | null> {
   if (!canSeeCompany(principal, companyId)) return null
   await migrateBooks()
@@ -56,7 +67,7 @@ export async function booksRoleFor(principal: Principal, companyId: string): Pro
     .from(booksRoles)
     .where(and(eq(booksRoles.actorId, principal.actorId), eq(booksRoles.companyId, companyId)))
   if (row && BOOKS_ROLES.includes(row.role as BooksRole)) return row.role as BooksRole
-  return "bookkeeper"
+  return "viewer"
 }
 
 export async function assertBooksCompany(principal: Principal, companyId: string): Promise<BooksRole> {

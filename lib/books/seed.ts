@@ -141,25 +141,32 @@ export function inCents(statement: MonthlyStatement): MonthlyStatement {
  * The balance-sheet targets for a statement, in the signed form the ledger uses:
  * assets positive (debit), liabilities and equity negative (credit).
  *
- * The equity target carries one subtlety. The statement's `equity` is a plug that
- * already holds everything earned to date, but the ledger keeps this month's profit
- * in the P&L accounts until a year-end close. So the equity *account* is set to the
- * statement's equity less that profit, and the balance sheet adds the profit back
- * as current earnings. Without that, equity would be counted twice and the sheet
- * would overstate itself by exactly the month's net income.
+ * `intercompany` optionally splits an affiliate note out of two existing lines without
+ * changing any total: the lender's note comes out of other assets and becomes an
+ * intercompany receivable, and the borrower's debt comes out of long-term debt and
+ * becomes an intercompany payable. Total assets and total liabilities are identical
+ * either way, so the reconciliation stays exact — and the consolidated rollup can now
+ * see the balances well enough to eliminate them.
  */
-export function balanceTargets(statement: MonthlyStatement, netIncomeInLedger = 0) {
+export function balanceTargets(statement: MonthlyStatement, netIncomeInLedger = 0, intercompany: { lends?: number; borrows?: number } = {}) {
+  const lends = intercompany.lends ?? 0
+  const borrows = intercompany.borrows ?? 0
   return [
     { code: "1000", signed: statement.cash },
     { code: "1100", signed: statement.ar },
     { code: "1300", signed: statement.inventory },
-    { code: "1400", signed: statement.otherAssets },
+    // The note is split out of other assets, so that line shrinks by the same amount.
+    { code: "1400", signed: statement.otherAssets - lends },
+    { code: "1500", signed: lends },
     { code: "1600", signed: statement.fixedAssets },
     { code: "1620", signed: statement.intangibles },
     { code: "2000", signed: -statement.ap },
     { code: "2200", signed: -statement.accrued },
     { code: "2500", signed: -statement.shortDebt },
-    { code: "2600", signed: -statement.longDebt },
+    // And the borrower's debt is split out of long-term debt, likewise without moving
+    // the total.
+    { code: "2600", signed: -(statement.longDebt - borrows) },
+    { code: "2700", signed: -borrows },
     { code: "3000", signed: -statement.equity + netIncomeInLedger },
   ]
 }
@@ -190,21 +197,146 @@ async function postMonthActivity(principal: Principal, companyId: string, statem
 /**
  * The true-up onto the statement.
  *
- * Every asset and liability line is compared with the statement's own figure and
- * the difference posted. Equity then absorbs the residual, and that is not a plug
- * in the dishonest sense: equity is where the difference between this ledger and
- * the statement's own accumulated result genuinely lives.
+ * Every asset, liability, and equity line other than retained earnings is compared
+ * with the statement's own figure and the difference posted. Retained earnings then
+ * absorbs the remainder, which is what makes the journal balance.
  *
- * It has to work that way. The month's profit is sitting in the P&L accounts, not
- * in equity, so the balance-sheet deltas alone never sum to zero — the P&L holds
- * the other half. Setting equity to the residual is exactly what makes the total
- * equity equal the statement's: the equity account ends on equity less this
- * month's profit, and the balance sheet adds that profit back as current earnings.
+ * That remainder is not a fudge. The seeded statement's `equity` is itself a plug —
+ * `plugEquity` in `lib/metrics.ts` computes it as assets less liabilities — and it
+ * represents everything earned before this demo's window opened. The ledger starts
+ * two months back, so it never saw those years' profit and has nothing to close into
+ * retained earnings. The line is therefore labeled *opening retained earnings from
+ * before this window*, and it is exactly the part of equity this ledger did not earn.
  *
- * The seed test asserts the outcome rather than trusting the argument: the ledger's
- * balance sheet lands on the statement, to the cent, for every demo company.
+ * Profit the ledger *did* earn is handled the proper way instead: `closeFiscalYear`
+ * posts a real closing entry at the year end, so a closed year has an empty P&L and a
+ * retained earnings balance that matches it. See `seed.test.ts`.
  */
-async function trueUpToStatement(principal: Principal, companyId: string, statement: MonthlyStatement, id: (code: string) => string, memo: string) {
+/**
+ * Intercompany notes, seeded as a presentation split.
+ *
+ * The demo statements are single-line summaries, so an affiliate note sits inside
+ * whichever line it was booked to. Splitting it out moves the lender's note from other
+ * assets to an intercompany receivable, and the borrower's from long-term debt to an
+ * intercompany payable — with both source lines shrinking by the same amount.
+ *
+ * No company's total moves, which is why the exact reconciliation survives. What
+ * changes is the *consolidated* view: the balances are now labeled, so the rollup can
+ * eliminate them and correctly report less than the sum of the companies. One
+ * company's receivable is another's payable, and the group's real assets are only the
+ * ones that face outside it.
+ *
+ * The amount is capped by what each source line can carry in both months, so a split
+ * can never push an account negative and break the statement it exists to preserve.
+ */
+const INTERCOMPANY: { lender: string; borrower: string; want: number }[] = [
+  { lender: "c_northglass", borrower: "c_vesper", want: 40_000 * 100 },
+  { lender: "c_helio", borrower: "c_lumen", want: 50_000 * 100 },
+]
+
+function splitFor(companyId: string, current: MonthlyStatement, prior: MonthlyStatement): { lends?: number; borrows?: number } {
+  let lends = 0
+  let borrows = 0
+  for (const loan of INTERCOMPANY) {
+    if (loan.lender === companyId) {
+      lends += Math.max(0, Math.min(loan.want, current.otherAssets, prior.otherAssets))
+    }
+    if (loan.borrower === companyId) {
+      borrows += Math.max(0, Math.min(loan.want, current.longDebt, prior.longDebt))
+    }
+  }
+  return { lends, borrows }
+}
+
+/**
+ * Intercompany charges, seeded as a reclassification on both sides.
+ *
+ * One company charges another a management fee, and the demo statements are
+ * single-line summaries, so the charge sits inside ordinary revenue and ordinary
+ * expense. This splits it out: the seller moves part of its own revenue into
+ * intercompany revenue, and the buyer moves part of its own expense into intercompany
+ * expense.
+ *
+ * Each journal is a reclassification between two accounts of the *same* type, so
+ * neither company's revenue, expense, net income, or balance sheet moves by a penny,
+ * and the exact reconciliation survives. What changes is what a consolidation can see:
+ * the group's revenue and cost now include an internal leg that faces no outside
+ * customer, so the rollup eliminates both and reports the real external figures.
+ *
+ * Both legs carry the **same** amount, computed once and capped by what each side can
+ * hold. That matters: a matched pair leaves consolidated net income untouched, because
+ * an internal charge creates no group profit. An unmatched pair would move it.
+ *
+ * It is a reclassification rather than a new receivable and payable on purpose. A real
+ * charge would move A/R and A/P as well, which would break the exact reconciliation to
+ * the statements; the trade is stated here rather than hidden, and the balance-sheet
+ * eliminations are exercised for real on the affiliate loans.
+ */
+const INTERCOMPANY_CHARGE = { seller: "c_northglass", buyer: "c_vesper", want: 5_000 }
+
+/**
+ * The charge amount, from both companies' own statements.
+ *
+ * It has to fit inside the seller's revenue and the buyer's operating expense, or the
+ * reclassification would push one of them negative and break the statement it exists
+ * to preserve.
+ */
+export function intercompanyChargeAmount(seller: MonthlyStatement, buyer: MonthlyStatement): number {
+  const buyerRoom = Math.round(buyer.ga * 0.05)
+  const sellerRoom = Math.round(seller.revenue * 0.05)
+  return Math.max(0, Math.min(INTERCOMPANY_CHARGE.want, sellerRoom, buyerRoom))
+}
+
+/** Post both legs of the charge, at the amount both can carry. */
+async function seedIntercompanyCharge(companyId: string, amount: number, id: (code: string) => string) {
+  if (amount <= 0) return
+  if (companyId !== INTERCOMPANY_CHARGE.seller && companyId !== INTERCOMPANY_CHARGE.buyer) return
+  const accounts = await accountsByCode(companyId)
+  const byCode = new Map(accounts.map((row) => [row.code, row]))
+  const intercompanyRevenue = byCode.get("4800")
+  const intercompanyExpense = byCode.get("6950")
+
+  if (companyId === INTERCOMPANY_CHARGE.seller) {
+    const ordinaryRevenue = byCode.get("4100") ?? byCode.get("4000")
+    if (!ordinaryRevenue || !intercompanyRevenue) return
+    await postJournal(SYSTEM, {
+      companyId,
+      date: "2026-09-30",
+      memo: `Management fee to ${INTERCOMPANY_CHARGE.buyer} (demo, intercompany)`,
+      source: "manual",
+      isIntercompany: true,
+      counterCompanyId: INTERCOMPANY_CHARGE.buyer,
+      lines: [
+        { accountId: id(ordinaryRevenue.code), debit: amount, memo: "Reclassified to intercompany revenue" },
+        { accountId: intercompanyRevenue.id, credit: amount, memo: "Charged to an affiliate" },
+      ],
+    })
+    return
+  }
+  const ordinaryExpense = byCode.get("6500") ?? byCode.get("6800")
+  if (!ordinaryExpense || !intercompanyExpense) return
+  await postJournal(SYSTEM, {
+    companyId,
+    date: "2026-09-30",
+    memo: `Management fee from ${INTERCOMPANY_CHARGE.seller} (demo, intercompany)`,
+    source: "manual",
+    isIntercompany: true,
+    counterCompanyId: INTERCOMPANY_CHARGE.seller,
+    lines: [
+      { accountId: intercompanyExpense.id, debit: amount, memo: "Charged by an affiliate" },
+      { accountId: id(ordinaryExpense.code), credit: amount, memo: "Reclassified to intercompany expense" },
+    ],
+  })
+}
+
+async function trueUpToStatement(
+  principal: Principal,
+  companyId: string,
+  statement: MonthlyStatement,
+  id: (code: string) => string,
+  memo: string,
+  split: { lends?: number; borrows?: number } = {},
+) {
   const accounts = await accountsByCode(companyId)
   const codeById = new Map(accounts.map((row) => [row.id, row.code]))
   const db = await getDb()
@@ -224,7 +356,18 @@ async function trueUpToStatement(principal: Principal, companyId: string, statem
 
   const lines: { accountId: string; debit?: number; credit?: number; memo?: string }[] = []
   let net = 0
-  const targets = balanceTargets(statement, 0).filter((target) => target.code !== "3000")
+  /**
+   * Every balance-sheet target except equity, because retained earnings takes the
+   * remainder and posting an equity target as well would count it twice.
+   *
+   * The remainder is deliberately *not* the statement's whole equity: the P&L accounts
+   * are outside this comparison and already hold the profit this ledger earned inside
+   * the window. So retained earnings lands on "equity less what this ledger earned",
+   * which is precisely the equity that predates the window — and total equity is then
+   * that figure plus the P&L, i.e. the statement's own number.
+   */
+  const equityCodes = new Set(["3000", "3100"])
+  const targets = balanceTargets(statement, 0, split).filter((target) => !equityCodes.has(target.code))
   for (const target of targets) {
     const currentValue = have.get(target.code) ?? 0
     const delta = target.signed - currentValue
@@ -237,9 +380,8 @@ async function trueUpToStatement(principal: Principal, companyId: string, statem
       net += delta
     }
   }
-  // Equity takes the remainder, so the journal balances by construction.
-  if (net > 0) lines.push({ accountId: id("3000"), credit: net, memo: "Equity, carried to the statement" })
-  else if (net < 0) lines.push({ accountId: id("3000"), debit: -net, memo: "Equity, carried to the statement" })
+  if (net > 0) lines.push({ accountId: id("3100"), credit: net, memo: "Opening retained earnings from before this window" })
+  else if (net < 0) lines.push({ accountId: id("3100"), debit: -net, memo: "Opening retained earnings from before this window" })
   if (!lines.length) return null
   return postJournal(principal, { companyId, date: periodEnd(statement.period), memo, source: "opening", lines })
 }
@@ -315,6 +457,18 @@ export async function seedBooks(options: { force?: boolean } = {}) {
   const prior = shiftPeriod(period, -1)
   const db = await getDb()
 
+  /**
+   * The intercompany charge, sized once from both companies' own statements.
+   *
+   * It has to be one number, computed before the loop: both legs must carry the same
+   * amount or the pair stops being a matched charge and consolidated net income moves
+   * by the difference.
+   */
+  const chargeSeller = statementFor(browser, INTERCOMPANY_CHARGE.seller, period)
+  const chargeBuyer = statementFor(browser, INTERCOMPANY_CHARGE.buyer, period)
+  const chargeAmount =
+    chargeSeller && chargeBuyer ? intercompanyChargeAmount(inCents(chargeSeller), inCents(chargeBuyer)) : 0
+
   for (const demo of DEMOS) {
     const rawStatement = statementFor(browser, demo.companyId, period)
     const rawPrevious = statementFor(browser, demo.companyId, prior)
@@ -372,16 +526,22 @@ export async function seedBooks(options: { force?: boolean } = {}) {
      * close in full. Without that month every comparison column on the reports would
      * be a row of zeros, which is worse than no comparison at all.
      */
+    // The intercompany split is capped by each month's own statement, so no month's
+    // line is ever pushed negative.
+    const openingSplit = splitFor(demo.companyId, opening ?? previous, opening ?? previous)
+    const priorSplit = splitFor(demo.companyId, previous, opening ?? previous)
+    const currentSplit = splitFor(demo.companyId, statement, previous)
+
     if (opening) {
-      await trueUpToStatement(SYSTEM, demo.companyId, opening, id, `Opening balance sheet at ${shiftPeriod(period, -2)} (demo)`)
+      await trueUpToStatement(SYSTEM, demo.companyId, opening, id, `Opening balance sheet at ${shiftPeriod(period, -2)} (demo)`, openingSplit)
       const openingCustomers = await ensureCustomers(demo.companyId, CUSTOMER_NAMES[demo.companyId] ?? [])
       const openingVendors = await ensureVendors(demo.companyId, VENDOR_NAMES[demo.companyId] ?? [], byCode)
       await postMonthActivity(SYSTEM, demo.companyId, previous, id)
       await seedReceivables(demo.companyId, prior, previous, openingCustomers, id, secondaryRevenue(byCode, demo.revenue), opening.ar, true)
       await seedPayables(demo.companyId, prior, previous, openingVendors, id, opening.ap, true)
-      await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Demo ledger reconciled to the ${prior} statement`)
+      await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Demo ledger reconciled to the ${prior} statement`, priorSplit)
     } else {
-      await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Opening balance sheet at ${prior} (demo)`)
+      await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Opening balance sheet at ${prior} (demo)`, priorSplit)
     }
 
     // 2. The closing month, in the same shape as the month before it.
@@ -390,9 +550,32 @@ export async function seedBooks(options: { force?: boolean } = {}) {
     await postMonthActivity(SYSTEM, demo.companyId, statement, id)
     await seedReceivables(demo.companyId, period, statement, customers, id, secondaryRevenue(byCode, demo.revenue), previous.ar, false)
     await seedPayables(demo.companyId, period, statement, vendors, id, previous.ap, false)
+    /**
+     * The intercompany charge, reclassified inside this company's own revenue or
+     * expense. It is a same-type move, so it changes no total and the true-up below
+     * still lands exactly on the statement.
+     */
+    await seedIntercompanyCharge(demo.companyId, chargeAmount, id)
 
     // 3. One labeled true-up puts every remaining balance on the statement.
-    await trueUpToStatement(SYSTEM, demo.companyId, statement, id, `Demo ledger reconciled to the ${period} statement`)
+    await trueUpToStatement(SYSTEM, demo.companyId, statement, id, `Demo ledger reconciled to the ${period} statement`, currentSplit)
+
+    /**
+     * The year is deliberately left open.
+     *
+     * A real ledger does not close its fiscal year in September, and a closing entry
+     * dated 31 December would sit in the future of this demo's as-of date — visible in
+     * the trial balance, invisible in the September statements, and misleading to
+     * anyone reading the ledger. So the demo keeps its profit in the P&L accounts,
+     * exactly as a September close should, and the equity the ledger did not earn is
+     * carried on retained earnings with that label on it.
+     *
+     * The closing entry is built and available — `closeFiscalYear` in
+     * `lib/books/ledger.ts`, wired to the Ledger and Setup screens — and
+     * `operations.test.ts` proves on a real company that closing a year zeroes the
+     * P&L accounts, moves the profit to retained earnings, leaves total equity
+     * unchanged, keeps the balance sheet tying, and still reports the year's revenue.
+     */
 
     // 5. What makes it read like a business rather than a trial balance.
     await seedTaxRates(demo.companyId, byCode)

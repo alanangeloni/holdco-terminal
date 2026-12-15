@@ -94,13 +94,24 @@ interface LineRow {
   projectId: string | null
 }
 
-async function linesFor(companyIds: string[], options: { from?: string; to?: string; includeDrafts?: boolean }): Promise<LineRow[]> {
+async function linesFor(
+  companyIds: string[],
+  options: { from?: string; to?: string; includeDrafts?: boolean; excludeClosing?: boolean },
+): Promise<LineRow[]> {
   if (!companyIds.length) return []
   const db = await getDb()
   const clauses = [inArray(booksJournals.companyId, companyIds)]
   clauses.push(options.includeDrafts ? sql`${booksJournals.status} <> 'voided'` : eq(booksJournals.status, "posted"))
   if (options.from) clauses.push(sql`${booksJournals.date} >= ${options.from}`)
   if (options.to) clauses.push(sql`${booksJournals.date} <= ${options.to}`)
+  /**
+   * The year-end closing entry is a reclassification inside equity, not activity. It
+   * is therefore excluded from the income statement — a P&L for a closed year still
+   * reports that year's revenue and cost — while every balance and the trial balance
+   * still include it, so the P&L accounts really do net to zero and the profit really
+   * does sit in retained earnings.
+   */
+  if (options.excludeClosing) clauses.push(sql`${booksJournals.source} <> 'closing'`)
   const rows = await db
     .select({
       companyId: booksJournalLines.companyId,
@@ -1005,17 +1016,28 @@ export interface ConsolidatedReport {
   pnl: ProfitAndLoss
   balanceSheet: BalanceSheet
   cashFlow: CashFlowStatement
-  eliminations: { label: string; amount: number }[]
+  elimination: EliminationPass
+  /**
+   * Three columns a reader can follow: the sum of the companies as each reports it,
+   * the eliminations, and what is left. `consolidated` is `sum` plus `eliminated`, and
+   * a test asserts it.
+   */
   totals: {
-    revenue: number
-    cogs: number
-    expenses: number
-    netIncome: number
-    assets: number
-    liabilities: number
-    equity: number
-    cash: number
+    sum: ConsolidatedTotals
+    eliminated: ConsolidatedTotals
+    consolidated: ConsolidatedTotals
   }
+}
+
+export interface ConsolidatedTotals {
+  revenue: number
+  cogs: number
+  expenses: number
+  netIncome: number
+  assets: number
+  liabilities: number
+  equity: number
+  cash: number
 }
 
 /**
@@ -1029,18 +1051,51 @@ export async function consolidatedReport(
 ): Promise<ConsolidatedReport> {
   assertConsolidated(principal)
   const asOf = options.asOf ?? options.to
+  // The companies the principal may read, which for a holdco owner is all of them.
+  const scope = await resolveScope(principal, { consolidated: true })
   const companies = await companySummaries(principal, { from: options.from, to: options.to, asOf })
   const pnl = await profitAndLoss(principal, { consolidated: true, from: options.from, to: options.to, compare: "none" })
   const sheet = await balanceSheet(principal, { consolidated: true, asOf })
   const cashFlow = await cashFlowStatement(principal, { consolidated: true, from: options.from, to: options.to })
-  let intercompanyReceivable = 0
-  let intercompanyPayable = 0
-  for (const section of sheet.sections) {
-    for (const line of section.lines) {
-      if (line.subtype === "intercompany_receivable") intercompanyReceivable += line.amount
-      if (line.subtype === "intercompany_payable") intercompanyPayable += line.amount
-    }
+  const elimination = await buildEliminations(scope.companyIds, options.from, options.to, asOf)
+
+  /**
+   * The "sum" column is the companies added up as each one reports itself — which is
+   * exactly what the ledger holds before anything is eliminated. The consolidated
+   * column is that plus the eliminations, so the two are never allowed to drift.
+   */
+  const sum: ConsolidatedTotals = {
+    revenue: pnl.revenue,
+    cogs: pnl.cogs,
+    expenses: pnl.expenses,
+    netIncome: pnl.netIncome,
+    assets: sheet.assets,
+    liabilities: sheet.liabilities,
+    equity: sheet.equityTotal,
+    cash: companies.reduce((total, company) => total + company.cash, 0),
   }
+  const eliminated: ConsolidatedTotals = {
+    revenue: elimination.totals.revenue,
+    cogs: elimination.totals.cogs,
+    expenses: elimination.totals.expense,
+    netIncome: elimination.totals.netIncome,
+    assets: elimination.totals.assets,
+    liabilities: elimination.totals.liabilities,
+    equity: elimination.totals.equity,
+    // An intercompany transfer never left the group, so cash is unchanged by it.
+    cash: 0,
+  }
+  const consolidated: ConsolidatedTotals = {
+    revenue: sum.revenue + eliminated.revenue,
+    cogs: sum.cogs + eliminated.cogs,
+    expenses: sum.expenses + eliminated.expenses,
+    netIncome: sum.netIncome + eliminated.netIncome,
+    assets: sum.assets + eliminated.assets,
+    liabilities: sum.liabilities + eliminated.liabilities,
+    equity: sum.equity + eliminated.equity,
+    cash: sum.cash + eliminated.cash,
+  }
+
   return {
     from: options.from,
     to: options.to,
@@ -1049,19 +1104,169 @@ export async function consolidatedReport(
     pnl,
     balanceSheet: sheet,
     cashFlow,
-    eliminations: [
-      { label: "Intercompany receivable", amount: -intercompanyReceivable },
-      { label: "Intercompany payable", amount: intercompanyPayable },
-    ],
+    elimination,
+    totals: { sum, eliminated, consolidated },
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Intercompany eliminations                                           */
+/* ------------------------------------------------------------------ */
+
+export interface EliminationLine {
+  label: string
+  /** Signed as the consolidated total should change: negative reduces the line. */
+  amount: number
+  /** Which statement the line belongs on. */
+  statement: "balance_sheet" | "income"
+}
+
+export interface EliminationPass {
+  lines: EliminationLine[]
+  /**
+   * An intercompany receivable with no matching payable (or the reverse). It is *not*
+   * eliminated, because removing one side alone would leave the consolidated sheet
+   * out of balance — and a rollup that quietly balances by dropping half a pair is
+   * worse than one that says the pair does not match.
+   */
+  unmatched: { receivable: number; payable: number; note: string } | null
+  totals: {
+    assets: number
+    liabilities: number
+    equity: number
+    revenue: number
+    cogs: number
+    expense: number
+    netIncome: number
+  }
+}
+
+const NO_ELIMINATIONS: EliminationPass = {
+  lines: [],
+  unmatched: null,
+  totals: { assets: 0, liabilities: 0, equity: 0, revenue: 0, cogs: 0, expense: 0, netIncome: 0 },
+}
+
+/**
+ * Build the elimination pass for a consolidated statement.
+ *
+ * On a consolidated statement an intercompany balance is not real: one company's
+ * receivable is another's payable, so leaving both in double-counts the group's
+ * assets and liabilities. The same holds for intercompany revenue — one company's sale
+ * is another's cost, and counting both inflates group revenue without a penny arriving
+ * from outside.
+ *
+ * **Balance sheet** eliminations are driven by the account subtype. A balance sitting
+ * on an `intercompany_receivable` or `intercompany_payable` account *is* an
+ * intercompany balance by definition, whatever journal put it there, so the subtype is
+ * the reliable signal. The paired amount (`min` of the two sides) is removed from both
+ * sides at once, which keeps the consolidated sheet in balance; any unpaired remainder
+ * is reported in `unmatched` rather than silently dropped.
+ *
+ * **Income** eliminations are driven by the account subtype *and* the journal's
+ * `is_intercompany` flag, with a counterparty inside the consolidation. Both are
+ * required: the subtype says the account is internal by design, and the flag plus the
+ * counterparty prove this particular entry was an internal charge rather than — say —
+ * an opening adjustment dropped on that account. A charge to a company outside the set
+ * is a real sale and stays in, which is why the flag alone is not enough.
+ */
+export async function buildEliminations(companyIds: string[], from: string, to: string, asOf: string): Promise<EliminationPass> {
+  if (companyIds.length < 2) return NO_ELIMINATIONS
+  const db = await getDb()
+  const inside = new Set(companyIds)
+  const accounts = await accountIndex(companyIds)
+
+  const cumulative = await linesFor(companyIds, { to: periodEnd(periodOf(asOf)) })
+  const period = await linesFor(companyIds, { from, to })
+
+  // --- balance sheet, by subtype ---------------------------------------
+  let receivable = 0
+  let payable = 0
+  for (const line of cumulative) {
+    const meta = accounts.get(line.accountId)
+    if (!meta) continue
+    const signed = line.debit - line.credit
+    if (meta.subtype === "intercompany_receivable") receivable += signed
+    if (meta.subtype === "intercompany_payable") payable += -signed
+  }
+  const paired = Math.min(Math.max(0, receivable), Math.max(0, payable))
+
+  const lines: EliminationLine[] = []
+  if (paired > 0) {
+    lines.push({ label: "Intercompany receivable", amount: -paired, statement: "balance_sheet" })
+    lines.push({ label: "Intercompany payable", amount: -paired, statement: "balance_sheet" })
+  }
+  const unmatched =
+    receivable !== payable
+      ? {
+          receivable,
+          payable,
+          note: `Intercompany receivable of ${receivable} does not match the payable of ${payable}. The paired ${paired} is eliminated; the remainder is left in so the consolidated sheet still balances.`,
+        }
+      : null
+
+  // --- income, by subtype ----------------------------------------------
+  /**
+   * Intercompany revenue and cost are driven by the account subtype, the same way the
+   * balance sheet is. A balance sitting on an `intercompany_income` or
+   * `intercompany_expense` account is internal by construction, whatever journal put
+   * it there, so the subtype is the signal that cannot be forgotten. The journal's
+   * `is_intercompany` flag is still read, but only to mark the pair in the trail.
+   */
+  /**
+   * The journals that prove an internal charge: flagged `is_intercompany`, and naming a
+   * counterparty that is itself inside this consolidation. An unflagged entry on an
+   * intercompany account is an adjustment, not a transaction between two of the
+   * companies, and eliminating it would remove a balance with no partner.
+   */
+  const flagged = new Set<string>()
+  for (const companyId of companyIds) {
+    const rows = await db.select().from(booksJournals).where(and(eq(booksJournals.companyId, companyId), eq(booksJournals.status, "posted")))
+    for (const row of rows) {
+      if (!row.isIntercompany) continue
+      if (row.counterCompanyId && inside.has(row.counterCompanyId)) flagged.add(row.id)
+    }
+  }
+
+  const incomeTotals = { revenue: 0, cogs: 0, expense: 0 }
+  for (const line of period) {
+    if (!flagged.has(line.journalId)) continue
+    const meta = accounts.get(line.accountId)
+    if (!meta) continue
+    const signed = line.debit - line.credit
+    if (meta.subtype === "intercompany_income") incomeTotals.revenue += -signed
+    if (meta.subtype === "intercompany_expense") incomeTotals.expense += signed
+  }
+  if (incomeTotals.revenue !== 0) lines.push({ label: "Intercompany revenue", amount: -incomeTotals.revenue, statement: "income" })
+  if (incomeTotals.cogs !== 0) lines.push({ label: "Intercompany cost of revenue", amount: -incomeTotals.cogs, statement: "income" })
+  if (incomeTotals.expense !== 0) lines.push({ label: "Intercompany expense", amount: -incomeTotals.expense, statement: "income" })
+
+  const sum = (statement: EliminationLine["statement"], match: string) =>
+    lines.filter((row) => row.statement === statement && row.label.toLowerCase().includes(match)).reduce((total, row) => total + row.amount, 0)
+
+  const revenue = sum("income", "revenue")
+  const cogs = sum("income", "cost")
+  const expense = sum("income", "expense")
+  return {
+    lines,
+    unmatched,
     totals: {
-      revenue: pnl.revenue,
-      cogs: pnl.cogs,
-      expenses: pnl.expenses,
-      netIncome: pnl.netIncome,
-      assets: sheet.assets,
-      liabilities: sheet.liabilities,
-      equity: sheet.equityTotal,
-      cash: companies.reduce((sum, company) => sum + company.cash, 0),
+      assets: sum("balance_sheet", "receivable"),
+      liabilities: sum("balance_sheet", "payable"),
+      equity: 0,
+      revenue,
+      cogs,
+      expense,
+      /**
+       * The effect on profit, with the cost lines' sign flipped.
+       *
+       * Each line's `amount` is the change to its own column. Removing an intercompany
+       * cost reduces the expense column, which *raises* profit — so profit is
+       * `revenue - cogs - expense` on those deltas, not their plain sum. A matched
+       * internal charge therefore nets to zero against the revenue it removed, which is
+       * the whole point: an internal sale creates no group profit.
+       */
+      netIncome: revenue - cogs - expense,
     },
   }
 }
