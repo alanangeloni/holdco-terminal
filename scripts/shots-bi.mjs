@@ -120,9 +120,9 @@ await shot(page, "bi-member-refusal", { screenshot: { fullPage: false } })
 /* 7. A member asking a question they may ask, for the contrast. */
 await page.getByRole("button", { name: "New" }).click()
 await page.waitForTimeout(400)
-await page.getByLabel("Ask the analyst").fill("Plot revenue and gross margin for Northglass Systems last 6 months")
+await page.getByLabel("Ask the analyst").fill("How is Northglass Systems doing")
 await page.getByRole("button", { name: "Ask", exact: true }).click()
-await page.waitForTimeout(2600)
+await page.waitForTimeout(2800)
 await shot(page, "bi-member-own-company", { screenshot: { fullPage: false } })
 
 await browser.close()

@@ -7,6 +7,7 @@ import { BiChartCard } from "@/components/bi/card"
 import { CitationList, ResultTableView } from "@/components/bi/citations"
 import { chartsOf, useBiDesk, type DeskContext, type DeskTurn } from "@/components/bi/use-desk"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
+import { useScope, useScopedBook } from "@/lib/scope"
 import { openBiDesk } from "@/components/bi/open"
 import type { BiConversation, BiPin, ChartSpec, ResultTable } from "@/lib/bi/types"
 
@@ -22,14 +23,37 @@ import type { BiConversation, BiPin, ChartSpec, ResultTable } from "@/lib/bi/typ
  * member's desk answers only about their own companies.
  */
 
-const SUGGESTIONS = [
-  { label: "Plot revenue · 3 companies", prompt: "Plot revenue for Northglass Systems, Helio Freight and Vesper & Rye Coffee" },
-  { label: "Compare expenses YTD", prompt: "Compare expenses YTD" },
-  { label: "Margin trend", prompt: "Margin trend for Northglass Systems and Helio Freight" },
-  { label: "Cash and runway", prompt: "What is cash and runway by company" },
-  { label: "What needs attention", prompt: "What are the alerts" },
-  { label: "Net income, latest close", prompt: "What was net income for Northglass Systems last month" },
-]
+/**
+ * Starter questions, built from the companies the session can actually see so a
+ * member is never offered a prompt the wall would refuse.
+ */
+function suggestionsFor(names: string[]): { label: string; prompt: string }[] {
+  const three = names.slice(0, 3)
+  const two = names.slice(0, 2)
+  const first = names[0]
+  const list: { label: string; prompt: string }[] = [
+    {
+      label: `Plot revenue · ${three.length || 1} compan${three.length === 1 ? "y" : "ies"}`,
+      prompt: three.length ? `Plot revenue for ${joinNames(three)} last 12 months` : "Plot revenue last 12 months",
+    },
+    { label: "Compare expenses YTD", prompt: "Compare expenses YTD" },
+    {
+      label: "Margin trend",
+      prompt: two.length ? `Margin trend for ${joinNames(two)}` : "Margin trend",
+    },
+    { label: "Cash and runway", prompt: "What is cash and runway by company" },
+    { label: "What needs attention", prompt: "What are the alerts" },
+    first
+      ? { label: `${first} check-in`, prompt: `How is ${first} doing` }
+      : { label: "Portfolio check-in", prompt: "Which companies are in scope" },
+  ]
+  return list
+}
+
+function joinNames(names: string[]) {
+  if (names.length <= 1) return names[0] ?? ""
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
 
 export function BiDesk({
   onClose,
@@ -42,6 +66,8 @@ export function BiDesk({
   inline?: boolean
 }) {
   const pathname = usePathname()
+  const scope = useScope()
+  const book = useScopedBook()
   const desk = useBiDesk()
   const [draft, setDraft] = useState("")
   const [history, setHistory] = useState<BiConversation[]>([])
@@ -166,6 +192,11 @@ export function BiDesk({
 
   const pinnedIds = useMemo(() => new Set(pins.map((pin) => pin.chart.id)), [pins])
   const basicMode = desk.mode === "fallback"
+  // The wall the desk answers behind, stated plainly rather than guessed at.
+  const scopeLabel =
+    scope.companyIds === null
+      ? "holdco-wide scope"
+      : `${scope.companyIds.length} compan${scope.companyIds.length === 1 ? "y" : "ies"} in scope${context.companyId ? " · page context attached" : ""}`
 
   return (
     <div
@@ -272,7 +303,13 @@ export function BiDesk({
         <div className="flex min-w-0 flex-1 flex-col">
           <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-2 py-2 lg:px-3">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
-              {desk.turns.length === 0 ? <EmptyDesk onPick={send} context={context} /> : null}
+              {desk.turns.length === 0 ? (
+                <EmptyDesk
+                  onPick={send}
+                  context={context}
+                  suggestions={suggestionsFor(book.companies.map((company) => company.name))}
+                />
+              ) : null}
               {desk.turns.map((turn) => (
                 <TurnView key={turn.id} turn={turn} onPin={onPin} pinnedIds={pinnedIds} />
               ))}
@@ -359,7 +396,7 @@ export function BiDesk({
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[9px] text-muted-foreground">
                 <span>answers only from the book</span>
                 <span>·</span>
-                <span>{context.companyId ? "page context attached" : "whole scope"}</span>
+                <span>{scopeLabel}</span>
                 <span className="ml-auto">read only</span>
               </div>
             </div>
@@ -370,7 +407,15 @@ export function BiDesk({
   )
 }
 
-function EmptyDesk({ onPick, context }: { onPick: (question: string) => void; context: DeskContext }) {
+function EmptyDesk({
+  onPick,
+  context,
+  suggestions,
+}: {
+  onPick: (question: string) => void
+  context: DeskContext
+  suggestions: { label: string; prompt: string }[]
+}) {
   return (
     <div className="flex flex-col gap-2 py-2">
       <div className="wr-panel wr-corners-4 px-3 py-2.5">
@@ -386,7 +431,7 @@ function EmptyDesk({ onPick, context }: { onPick: (question: string) => void; co
         </p>
       </div>
       <div className="grid gap-1.5 sm:grid-cols-2">
-        {SUGGESTIONS.map((suggestion) => (
+        {suggestions.map((suggestion) => (
           <button
             key={suggestion.label}
             type="button"
