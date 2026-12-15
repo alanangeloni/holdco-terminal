@@ -296,22 +296,26 @@ Send `conversationId` back to continue the same thread. `GET
 ### What the wall does here
 
 The wall is enforced in the tool layer, from the token, not from the question. An
-agent walled to one company that asks about another gets a refusal and nothing else —
-no figure, no chart, no citation, and not even the other company's name in the
-payload:
+agent walled to one company that asks about another gets a refusal and nothing else:
+no figure, no chart, no table, no citation, and no company id.
 
 ```json
 {
-  "answer": "The company you named is outside your access, so nothing about it is included.",
+  "answer": "I cannot read “Helio Freight” from your scope, so there is nothing to answer with. I can only report on the companies assigned to you.",
   "charts": [],
   "citations": []
 }
 ```
 
+The refusal echoes only the caller's own words. A company outside the wall and a
+company that does not exist produce the identical answer, so the endpoint cannot be
+used to discover whether a name is on the book — the same position the company page
+gate takes in the browser.
+
 A question that names several companies answers for the ones the token may see and
-says which were left out. A question naming no company is read across the agent's own
-scope only. There is no parameter and no phrasing that widens this: only a holdco
-admin can widen a token, in the roster.
+says which were left out, again in the caller's own words. A question naming no
+company is read across the agent's own scope only. There is no parameter and no
+phrasing that widens this: only a holdco admin can widen a token, in the roster.
 
 ### What the analyst will not do
 
