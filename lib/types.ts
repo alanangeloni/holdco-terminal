@@ -428,6 +428,160 @@ export interface CloseCheck {
   owner: string
 }
 
+/* ------------------------------------------------------------------ */
+/* Additive collections                                               */
+/*                                                                    */
+/* Everything below is new in this pass. Nothing here replaces, or    */
+/* recomputes, a figure or a collection the book already carried.     */
+/* ------------------------------------------------------------------ */
+
+export type MeetingKind = "board" | "operating" | "one-on-one" | "capital" | "customer"
+export type DecisionStatus = "proposed" | "decided" | "reversed"
+
+export interface MeetingDecision {
+  id: string
+  title: string
+  detail: string
+  ownerId: string | null
+  due: string | null
+  status: DecisionStatus
+}
+
+export interface Meeting {
+  id: string
+  companyId: string
+  kind: MeetingKind
+  title: string
+  /** The date the meeting was held. */
+  at: string
+  attendees: string[]
+  notes: string
+  decisions: MeetingDecision[]
+}
+
+export type DocumentKind = "contract" | "board" | "financials" | "policy" | "legal" | "other"
+
+export interface DataRoomFile {
+  id: string
+  companyId: string
+  name: string
+  kind: DocumentKind
+  /** Where the file lives. A reference, not the file itself. */
+  location: string
+  added: string
+  addedBy: string
+  note: string
+}
+
+export interface KpiDefinition {
+  id: string
+  companyId: string
+  /** The KPI row this definition governs, matched by name within the company. */
+  name: string
+  definition: string
+  /** Where the number comes from, in words. */
+  source: string
+  /** Off-target by more than this fraction raises an alert. `null` disables it. */
+  alertAt: number | null
+  ownerId: string | null
+}
+
+export type BudgetCategory =
+  | "revenue"
+  | "cogs"
+  | "payroll"
+  | "marketing"
+  | "ga"
+  | "otherOpex"
+  | "interest"
+  | "tax"
+
+export interface BudgetLine {
+  id: string
+  companyId: string
+  period: string
+  category: BudgetCategory
+  amount: number
+  note: string
+}
+
+export interface Scenario {
+  id: string
+  name: string
+  note: string
+  /** Revenue change per month, as a fraction. */
+  revenueDelta: number
+  /** Cost change per month, as a fraction of total cost. */
+  costDelta: number
+  /** Months to project. */
+  horizon: number
+}
+
+export interface DealTouch {
+  id: string
+  dealId: string
+  at: string
+  kind: "call" | "email" | "demo" | "proposal" | "note"
+  note: string
+}
+
+export type CandidateStage = "sourced" | "screen" | "interview" | "offer" | "hired" | "passed"
+
+export interface Candidate {
+  id: string
+  roleId: string
+  name: string
+  stage: CandidateStage
+  source: string
+  updated: string
+  note: string
+}
+
+export type Cadence = "daily" | "weekly" | "monthly" | "quarterly"
+
+export interface Routine {
+  id: string
+  companyId: string
+  title: string
+  cadence: Cadence
+  ownerId: string | null
+  nextDue: string
+  lastDone: string | null
+  steps: string[]
+  /** The close check this routine keeps, when it keeps one. */
+  checkId: string | null
+}
+
+export type AuditKind = "create" | "update" | "delete" | "reset" | "import" | "undo"
+
+export interface AuditEntry {
+  id: string
+  at: string
+  actor: string
+  kind: AuditKind
+  /** The store action that wrote, e.g. `addWork`. */
+  action: string
+  /** A human sentence naming what happened. */
+  summary: string
+  /** The row id, so the log can name a row that still exists. */
+  rowId: string | null
+}
+
+export interface NotificationRead {
+  id: string
+  at: string
+}
+
+export interface SavedView {
+  id: string
+  /** The desk the view belongs to, e.g. `/work`. */
+  href: string
+  name: string
+  /** Query-string state, applied on click. */
+  query: string
+  at: string
+}
+
 export interface Book {
   holdcos: HoldingCompany[]
   companies: Company[]
@@ -460,6 +614,17 @@ export interface Book {
   costLines: CostLine[]
   memos: CloseMemo[]
   checks: CloseCheck[]
+  meetings: Meeting[]
+  documents: DataRoomFile[]
+  kpiDefs: KpiDefinition[]
+  budgets: BudgetLine[]
+  scenarios: Scenario[]
+  dealTouches: DealTouch[]
+  candidates: Candidate[]
+  routines: Routine[]
+  auditLog: AuditEntry[]
+  notificationReads: NotificationRead[]
+  savedViews: SavedView[]
   asOf: string
 }
 

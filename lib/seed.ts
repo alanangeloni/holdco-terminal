@@ -19,6 +19,7 @@ import type {
 } from "./types"
 import { SEED_AS_OF } from "./types"
 import { plugEquity, shiftPeriod } from "./metrics"
+import { seedExtras } from "./extras-seed"
 
 function mulberry32(seed: number) {
   let a = seed >>> 0
@@ -1268,6 +1269,7 @@ export function seed(): Book {
       { id: "ck_3", period: "2026-09", label: "Covenants calculated", done: false, owner: "Amira Shah" },
       { id: "ck_4", period: "2026-09", label: "Owner earnings reviewed", done: false, owner: "Elena Voss" },
     ],
+    ...seedExtras({ statements, people, companies }),
     asOf: SEED_AS_OF,
   }
 }

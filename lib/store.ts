@@ -5,6 +5,10 @@ import { persist } from "zustand/middleware"
 import type {
   ActivityEvent,
   Allocation,
+  AuditEntry,
+  AuditKind,
+  BudgetLine,
+  Candidate,
   CloseMemo,
   Asset,
   BankAccount,
@@ -16,6 +20,7 @@ import type {
   Company,
   CorporateEvent,
   Customer,
+  DataRoomFile,
   Deal,
   DebtFacility,
   HoldingCompany,
@@ -23,12 +28,18 @@ import type {
   Invoice,
   Idea,
   Kpi,
+  KpiDefinition,
+  Meeting,
+  MeetingDecision,
   MonthlyStatement,
   Objective,
   OpenRole,
   PersonOrAgent,
   ProductLine,
   Risk,
+  Routine,
+  SavedView,
+  Scenario,
   SocialPost,
   Vendor,
   WikiPage,
@@ -43,6 +54,71 @@ import { cloneStatement, shiftPeriod } from "./metrics"
 
 export function uid(prefix: string) {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`
+}
+
+/* ------------------------------------------------------------------ */
+/* Undo, and the audit trail                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A short-lived "put that back" for the last destructive action.
+ *
+ * Held in memory rather than in the persisted state, because a function cannot
+ * round-trip through localStorage, and an undo that survived a reload would fight
+ * the user's own later edits. It is deliberately only for delete, reset and
+ * import — the actions where a mistake is expensive.
+ */
+const undoSlot: { current: { label: string; at: number; restore: Partial<Book> } | null } = { current: null }
+
+export function peekUndo() {
+  return undoSlot.current
+}
+
+export function clearUndoSlot() {
+  undoSlot.current = null
+}
+
+/** Everything persisted, as a before-image. */
+function snapshotData(state: Book): Partial<Book> {
+  const snap: Partial<Book> = {}
+  for (const key of DATA_KEYS) snap[key] = state[key] as never
+  return snap
+}
+
+const AUDIT_LIMIT = 500
+
+export function auditEntry(actor: string, kind: AuditKind, action: string, summary: string, rowId: string | null = null): AuditEntry {
+  return { id: uid("aud"), at: new Date().toISOString(), actor, kind, action, summary, rowId }
+}
+
+function logAudit(log: AuditEntry[], entry: AuditEntry): AuditEntry[] {
+  return [entry, ...log].slice(0, AUDIT_LIMIT)
+}
+
+function isWorkStatus(value: string | undefined): value is WorkStatus {
+  return value === "backlog" || value === "doing" || value === "blocked" || value === "done"
+}
+
+const CADENCE_DAYS: Record<Routine["cadence"], number> = { daily: 1, weekly: 7, monthly: 28, quarterly: 91 }
+
+/** The next due date after a routine runs, by its cadence. */
+export function advanceCadence(from: string, cadence: Routine["cadence"], done: string) {
+  const base = from > done ? from : done
+  const next = new Date(`${base}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + CADENCE_DAYS[cadence])
+  return next.toISOString().slice(0, 10)
+}
+
+/** A CSV row arrives as text; a row with no identifying column is skipped. */
+function cleanImportRow(row: unknown): Record<string, string> | null {
+  if (!row || typeof row !== "object") return null
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(row as Record<string, unknown>)) {
+    if (value === null || value === undefined) continue
+    const text = String(value).trim()
+    if (text) out[key.trim()] = text
+  }
+  return out.title || out.name ? out : null
 }
 
 function note(activity: ActivityEvent[], message: string, replyToId?: string | null): ActivityEvent[] {
@@ -142,6 +218,37 @@ interface Actions {
   signClose: (period: string, name: string) => void
   replyActivity: (replyToId: string, message: string) => void
   draftMonth: (companyId: string) => void
+
+  /* Additive desks. None of these rewrites a seeded figure. */
+  addMeeting: (input: Omit<Meeting, "id">) => string
+  updateMeeting: (id: string, patch: Partial<Omit<Meeting, "id">>) => void
+  deleteMeeting: (id: string) => void
+  addDecision: (meetingId: string, input: Omit<MeetingDecision, "id">) => string
+  updateDecision: (meetingId: string, decisionId: string, patch: Partial<MeetingDecision>) => void
+  addDocument: (input: Omit<DataRoomFile, "id">) => string
+  updateDocument: (id: string, patch: Partial<DataRoomFile>) => void
+  deleteDocument: (id: string) => void
+  addKpiDef: (input: Omit<KpiDefinition, "id">) => string
+  updateKpiDef: (id: string, patch: Partial<KpiDefinition>) => void
+  deleteKpiDef: (id: string) => void
+  setBudget: (input: Omit<BudgetLine, "id"> & { id?: string }) => void
+  addScenario: (input: Omit<Scenario, "id">) => string
+  updateScenario: (id: string, patch: Partial<Scenario>) => void
+  deleteScenario: (id: string) => void
+  addCandidate: (input: Omit<Candidate, "id">) => string
+  updateCandidate: (id: string, patch: Partial<Candidate>) => void
+  deleteCandidate: (id: string) => void
+  addRoutine: (input: Omit<Routine, "id">) => string
+  updateRoutine: (id: string, patch: Partial<Routine>) => void
+  deleteRoutine: (id: string) => void
+  completeRoutine: (id: string, at?: string) => void
+  saveView: (input: Omit<SavedView, "id" | "at">) => string
+  deleteView: (id: string) => void
+  markNotificationsRead: (ids: string[]) => void
+  importRows: (collection: "work" | "customers" | "vendors", rows: unknown[]) => { added: number; skipped: number }
+  /** Put back the rows the last destructive action removed. */
+  undo: () => string | null
+  clearUndo: () => void
 }
 
 export type Portfolio = Data & Actions
@@ -175,6 +282,10 @@ function dropCompany(data: Data, id: string): Partial<Data> {
     capTable: byCompany(data.capTable),
     posts: byCompany(data.posts),
     costLines: byCompany(data.costLines),
+    meetings: byCompany(data.meetings),
+    documents: byCompany(data.documents),
+    kpiDefs: byCompany(data.kpiDefs),
+    budgets: byCompany(data.budgets),
   }
 }
 
@@ -210,8 +321,40 @@ const DATA_KEYS: (keyof Data)[] = [
   "costLines",
   "memos",
   "checks",
+  "meetings",
+  "documents",
+  "kpiDefs",
+  "budgets",
+  "scenarios",
+  "dealTouches",
+  "candidates",
+  "routines",
+  "auditLog",
+  "notificationReads",
+  "savedViews",
   "asOf",
 ]
+
+/**
+ * A saved book from before an additive collection existed still has to load, so
+ * anything the browser is missing is filled from the fresh seed rather than left
+ * undefined. Nothing is ever overwritten: a saved collection wins.
+ */
+function mergeExtras(saved: Partial<Book>, fresh: Book): Partial<Book> {
+  return {
+    meetings: saved.meetings ?? fresh.meetings,
+    documents: saved.documents ?? fresh.documents,
+    kpiDefs: saved.kpiDefs ?? fresh.kpiDefs,
+    budgets: saved.budgets ?? fresh.budgets,
+    scenarios: saved.scenarios ?? fresh.scenarios,
+    dealTouches: saved.dealTouches ?? fresh.dealTouches,
+    candidates: saved.candidates ?? fresh.candidates,
+    routines: saved.routines ?? fresh.routines,
+    auditLog: saved.auditLog ?? fresh.auditLog,
+    notificationReads: saved.notificationReads ?? fresh.notificationReads,
+    savedViews: saved.savedViews ?? fresh.savedViews,
+  }
+}
 
 function normalizeAsk(ask: CapitalAsk): CapitalAsk {
   const status = ask.status
@@ -229,12 +372,12 @@ function mergePersisted(persisted: unknown, current: Portfolio): Portfolio {
   const fresh = seed()
   const allocated = fillAllocation(saved, fresh)
   const persona = fillPersona({ ...saved, companies: allocated.companies }, fresh)
-  return { ...current, ...saved, ...allocated, ...persona }
+  return { ...current, ...saved, ...allocated, ...persona, ...mergeExtras(saved, fresh) }
 }
 
 export const usePortfolio = create<Portfolio>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...seed(),
       setAsOf: (period) => set({ asOf: period }),
       reset: () => set({ ...seed(), activity: note(seed().activity, "Book reset to the September close.") }),
@@ -605,6 +748,170 @@ export const usePortfolio = create<Portfolio>()(
             activity: note(state.activity, `${agent?.name ?? "Agent"} drafted ${period} for ${company?.name ?? "a company"}.`),
           }
         }),
+
+      /* ---------------- additive desks ---------------- */
+
+      addMeeting: (input) => {
+        const id = uid("mtg")
+        set((state) => ({ meetings: [...state.meetings, { ...input, id }] }))
+        return id
+      },
+      updateMeeting: (id, patch) =>
+        set((state) => ({ meetings: state.meetings.map((row) => (row.id === id ? { ...row, ...patch } : row)) })),
+      deleteMeeting: (id) => set((state) => ({ meetings: state.meetings.filter((row) => row.id !== id) })),
+      addDecision: (meetingId, input) => {
+        const id = uid("mdec")
+        set((state) => ({
+          meetings: state.meetings.map((row) =>
+            row.id === meetingId ? { ...row, decisions: [...row.decisions, { ...input, id }] } : row,
+          ),
+        }))
+        return id
+      },
+      updateDecision: (meetingId, decisionId, patch) =>
+        set((state) => ({
+          meetings: state.meetings.map((row) =>
+            row.id === meetingId
+              ? { ...row, decisions: row.decisions.map((item) => (item.id === decisionId ? { ...item, ...patch } : item)) }
+              : row,
+          ),
+        })),
+      addDocument: (input) => {
+        const id = uid("doc")
+        set((state) => ({ documents: [...state.documents, { ...input, id }] }))
+        return id
+      },
+      updateDocument: (id, patch) =>
+        set((state) => ({ documents: state.documents.map((row) => (row.id === id ? { ...row, ...patch } : row)) })),
+      deleteDocument: (id) => set((state) => ({ documents: state.documents.filter((row) => row.id !== id) })),
+      addKpiDef: (input) => {
+        const id = uid("kpid")
+        set((state) => ({ kpiDefs: [...state.kpiDefs, { ...input, id }] }))
+        return id
+      },
+      updateKpiDef: (id, patch) =>
+        set((state) => ({ kpiDefs: state.kpiDefs.map((row) => (row.id === id ? { ...row, ...patch } : row)) })),
+      deleteKpiDef: (id) => set((state) => ({ kpiDefs: state.kpiDefs.filter((row) => row.id !== id) })),
+      setBudget: (input) =>
+        set((state) => {
+          const match = state.budgets.find(
+            (row) =>
+              row.id === input.id ||
+              (row.companyId === input.companyId && row.period === input.period && row.category === input.category),
+          )
+          const next: BudgetLine = { ...input, id: match?.id ?? input.id ?? uid("bg") }
+          return {
+            budgets: match ? state.budgets.map((row) => (row.id === match.id ? next : row)) : [...state.budgets, next],
+          }
+        }),
+      addScenario: (input) => {
+        const id = uid("scn")
+        set((state) => ({ scenarios: [...state.scenarios, { ...input, id }] }))
+        return id
+      },
+      updateScenario: (id, patch) =>
+        set((state) => ({ scenarios: state.scenarios.map((row) => (row.id === id ? { ...row, ...patch } : row)) })),
+      deleteScenario: (id) => set((state) => ({ scenarios: state.scenarios.filter((row) => row.id !== id) })),
+      addCandidate: (input) => {
+        const id = uid("cand")
+        set((state) => ({ candidates: [...state.candidates, { ...input, id }] }))
+        return id
+      },
+      updateCandidate: (id, patch) =>
+        set((state) => ({ candidates: state.candidates.map((row) => (row.id === id ? { ...row, ...patch } : row)) })),
+      deleteCandidate: (id) => set((state) => ({ candidates: state.candidates.filter((row) => row.id !== id) })),
+      addRoutine: (input) => {
+        const id = uid("rtn")
+        set((state) => ({ routines: [...state.routines, { ...input, id }] }))
+        return id
+      },
+      updateRoutine: (id, patch) =>
+        set((state) => ({ routines: state.routines.map((row) => (row.id === id ? { ...row, ...patch } : row)) })),
+      deleteRoutine: (id) => set((state) => ({ routines: state.routines.filter((row) => row.id !== id) })),
+      completeRoutine: (id, at) =>
+        set((state) => {
+          const routine = state.routines.find((row) => row.id === id)
+          if (!routine) return {}
+          const done = at ?? todayISO()
+          return {
+            routines: state.routines.map((row) =>
+              row.id === id ? { ...row, lastDone: done, nextDue: advanceCadence(row.nextDue, row.cadence, done) } : row,
+            ),
+            checks: routine.checkId
+              ? state.checks.map((check) => (check.id === routine.checkId ? { ...check, done: true } : check))
+              : state.checks,
+            activity: note(state.activity, `Ran the routine “${routine.title}”.`),
+          }
+        }),
+      saveView: (input) => {
+        const id = uid("sv")
+        set((state) => ({
+          savedViews: [
+            { ...input, id, at: new Date().toISOString() },
+            ...state.savedViews.filter((row) => !(row.href === input.href && row.name === input.name)),
+          ].slice(0, 40),
+        }))
+        return id
+      },
+      deleteView: (id) => set((state) => ({ savedViews: state.savedViews.filter((row) => row.id !== id) })),
+      markNotificationsRead: (ids) =>
+        set((state) => {
+          const seen = new Set(state.notificationReads.map((row) => row.id))
+          const stamp = new Date().toISOString()
+          const next = ids.filter((id) => !seen.has(id)).map((id) => ({ id, at: stamp }))
+          return next.length ? { notificationReads: [...next, ...state.notificationReads].slice(0, 600) } : {}
+        }),
+      importRows: (collection, rows) => {
+        const known = new Set(get().companies.map((company) => company.id))
+        const clean = rows
+          .map(cleanImportRow)
+          .filter((row): row is Record<string, string> => Boolean(row))
+        const scoped = clean.filter((row) => Boolean(row.companyId) && known.has(row.companyId))
+        const skipped = clean.length - scoped.length
+        set((state) => {
+          if (collection === "work") {
+            const next = scoped.map((row) => ({
+              id: uid("wk"),
+              companyId: row.companyId,
+              assigneeId: row.assigneeId ?? null,
+              status: isWorkStatus(row.status) ? row.status : ("backlog" as WorkStatus),
+              title: row.title ?? row.name ?? "Imported item",
+              notes: row.notes ?? "",
+              due: row.due ?? null,
+            }))
+            return { work: [...state.work, ...next], activity: note(state.activity, `Imported ${next.length} work items.`) }
+          }
+          if (collection === "customers") {
+            const next = scoped.map((row) => ({
+              id: uid("cu"),
+              companyId: row.companyId,
+              name: row.name ?? "Imported customer",
+              segment: row.segment ?? "Imported",
+              since: row.since ?? todayISO(),
+            }))
+            return { customers: [...state.customers, ...next], activity: note(state.activity, `Imported ${next.length} customers.`) }
+          }
+          const next = scoped.map((row) => ({
+            id: uid("ve"),
+            companyId: row.companyId,
+            name: row.name ?? "Imported vendor",
+            category: row.category ?? "Imported",
+          }))
+          return { vendors: [...state.vendors, ...next], activity: note(state.activity, `Imported ${next.length} vendors.`) }
+        })
+        return { added: scoped.length, skipped }
+      },
+      undo: () => {
+        const slot = peekUndo()
+        if (!slot) return null
+        clearUndoSlot()
+        set((state) => ({
+          ...slot.restore,
+          activity: note(state.activity, `Undid: ${slot.label}.`),
+        }))
+        return slot.label
+      },
+      clearUndo: () => clearUndoSlot(),
     }),
     {
       name: "holdco-terminal-v1",
@@ -617,3 +924,92 @@ export const usePortfolio = create<Portfolio>()(
     },
   ),
 )
+
+/* ------------------------------------------------------------------ */
+/* Audit and undo, wrapped around every write                          */
+/* ------------------------------------------------------------------ */
+
+/** View preferences, not changes to the record. */
+const NOT_A_WRITE = new Set(["setAsOf", "undo", "clearUndo", "markNotificationsRead", "saveView", "deleteView"])
+
+/** Actions that remove rows, and so leave an undo slot behind. */
+const DESTRUCTIVE = /^(delete|reset|importRows)/
+
+const VERB: Record<AuditKind, string> = {
+  create: "Added",
+  update: "Updated",
+  delete: "Removed",
+  reset: "Reset",
+  import: "Imported",
+  undo: "Reverted",
+}
+
+function auditKind(name: string): AuditKind {
+  if (name.startsWith("delete")) return "delete"
+  if (name === "reset") return "reset"
+  if (name === "importRows") return "import"
+  if (name.startsWith("add") || name.startsWith("save") || name.startsWith("complete")) return "create"
+  return "update"
+}
+
+/** A human sentence for the log, from the action name and its arguments. */
+function describe(name: string, args: unknown[]) {
+  let label = ""
+  let rowId: string | null = null
+  for (const arg of args) {
+    if (typeof arg === "string") {
+      if (!rowId) rowId = arg
+      continue
+    }
+    if (arg && typeof arg === "object") {
+      const record = arg as Record<string, unknown>
+      for (const key of ["name", "title", "number", "label"]) {
+        if (typeof record[key] === "string" && record[key]) {
+          label = record[key] as string
+          break
+        }
+      }
+      if (!rowId && typeof record.id === "string") rowId = record.id
+    }
+  }
+  const subject = label ? `“${label}”` : name.replace(/([A-Z])/g, " $1").toLowerCase().trim()
+  return { rowId, summary: `${VERB[auditKind(name)]} ${subject}.` }
+}
+
+/**
+ * Wrap every store action so a write cannot happen without an audit line.
+ *
+ * The wrapper compares the persisted collections by reference before and after
+ * the call, so an action that decided to do nothing (a duplicate month, an ask
+ * that is closed) writes no log line. A destructive action also leaves an undo
+ * slot holding the before-image of the book.
+ */
+function installAudit() {
+  const state = usePortfolio.getState()
+  const wrapped: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(state)) {
+    if (typeof value !== "function" || NOT_A_WRITE.has(name)) continue
+    const action = value as ((...args: unknown[]) => unknown) & { __audited?: boolean }
+    if (action.__audited) continue
+    const audited = (...args: unknown[]) => {
+      const before = usePortfolio.getState()
+      const beforeSnapshot = DESTRUCTIVE.test(name) ? snapshotData(before) : null
+      const beforeRefs = DATA_KEYS.map((key) => before[key])
+      const result = action(...args)
+      const after = usePortfolio.getState()
+      const wrote = DATA_KEYS.some((key, index) => after[key] !== beforeRefs[index])
+      if (!wrote) return result
+      const { rowId, summary } = describe(name, args)
+      usePortfolio.setState((next) => ({ auditLog: logAudit(next.auditLog, auditEntry("Operator", auditKind(name), name, summary, rowId)) }))
+      if (beforeSnapshot) undoSlot.current = { label: summary, at: Date.now(), restore: beforeSnapshot }
+      return result
+    }
+    audited.__audited = true
+    wrapped[name] = audited
+  }
+  usePortfolio.setState(wrapped as never)
+}
+
+installAudit()
+// A rehydrate restores the store's own action functions, so re-wrap them.
+usePortfolio.persist?.onFinishHydration?.(() => installAudit())
