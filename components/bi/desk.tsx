@@ -192,9 +192,12 @@ export function BiDesk({
 
   const pinnedIds = useMemo(() => new Set(pins.map((pin) => pin.chart.id)), [pins])
   const basicMode = desk.mode === "fallback"
-  // The wall the desk answers behind, stated plainly rather than guessed at.
-  const scopeLabel =
-    scope.companyIds === null
+  // The wall the desk answers behind, stated plainly rather than guessed at. A
+  // signed-out visitor gets the seeded book to look at but no answer, so the footer
+  // says that instead of claiming a scope it cannot serve.
+  const scopeLabel = !scope.signedIn
+    ? "sign in to ask"
+    : scope.companyIds === null
       ? "holdco-wide scope"
       : `${scope.companyIds.length} compan${scope.companyIds.length === 1 ? "y" : "ies"} in scope${context.companyId ? " · page context attached" : ""}`
 

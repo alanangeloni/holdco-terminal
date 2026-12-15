@@ -118,7 +118,8 @@ export function useBiDesk() {
             text.push(event.text)
             patch((turn) => ({ ...turn, body: text.join(" ") }))
           } else if (event.type === "error") {
-            setError(event.message)
+            // A stream-level error is rendered inside the turn that carried it.
+            patch((turn) => ({ ...turn, body: turn.body || event.message }))
           }
         }
 
@@ -152,8 +153,14 @@ export function useBiDesk() {
           return
         }
         const message = problem instanceof Error ? problem.message : "The analyst failed."
-        setError(message)
-        patch((turn) => ({ ...turn, pending: false, body: turn.body || message, events: [...turn.events, { type: "error", message }] }))
+        // The failure belongs to this turn, so it is shown once, where the answer
+        // would have been, rather than in a second strip below it.
+        patch((turn) => ({
+          ...turn,
+          pending: false,
+          body: turn.body || message,
+          events: [...turn.events, { type: "error", message }],
+        }))
       } finally {
         setThinking(false)
       }

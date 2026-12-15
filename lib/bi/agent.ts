@@ -63,56 +63,75 @@ function contextHint(input: AskInput, context: BiContext) {
   return `The operator is currently on ${company.name}'s page (/companies/${company.id}). If they say "this company" or "here", they mean ${company.name}.`
 }
 
+/**
+ * The analyst's single entry point. It records the question, resolves an answer —
+ * with the model when a key is configured, from the deterministic parser otherwise —
+ * records the answer once, and returns it.
+ *
+ * Persistence happens here rather than in each route so a model failure cannot
+ * write the assistant turn twice, and the caller's question is always kept even
+ * when the model is unreachable.
+ */
 export async function ask(input: AskInput): Promise<AskResult> {
   const question = input.question.trim()
   const context = buildContext(input.principal)
   const { id: conversationId } = await ensureConversation(input.principal, input.conversationId, question)
-  const config = readModelConfig()
+  await appendMessage(input.principal, { conversationId, role: "user", body: question })
 
-  if (!config) {
+  const config = readModelConfig()
+  const result = config ? await answerWithFallback(input, context, config, conversationId, question) : basicAnswer(input, context, conversationId, question)
+
+  await appendMessage(input.principal, { conversationId, role: "assistant", body: result.text, events: result.events, mode: result.mode })
+  return result
+}
+
+/** The no-key path: the parser over the same tools. */
+function basicAnswer(input: AskInput, context: BiContext, conversationId: string, question: string): AskResult {
+  const answer = answerFallback(question, context)
+  return {
+    mode: "fallback",
+    model: null,
+    conversationId,
+    events: [{ type: "meta", mode: "fallback", model: null, conversationId }, ...fallbackEvents(answer), { type: "done" }],
+    text: answer.text,
+    charts: answer.charts,
+    tables: answer.tables.filter((table): table is ResultTable => Boolean(table)),
+    citations: answer.citations ?? [],
+  }
+}
+
+/**
+ * The model path, with the parser behind it. A dead gateway must never leave the
+ * desk empty, so a failure answers in basic mode and says why.
+ */
+async function answerWithFallback(
+  input: AskInput,
+  context: BiContext,
+  config: NonNullable<ReturnType<typeof readModelConfig>>,
+  conversationId: string,
+  question: string,
+): Promise<AskResult> {
+  try {
+    return await askWithModel(input, context, config.model, conversationId, question)
+  } catch (error) {
+    const message = error instanceof ModelError ? error.message : error instanceof Error ? error.message : "The model call failed."
     const answer = answerFallback(question, context)
-    const events: BiEvent[] = [{ type: "meta", mode: "fallback", model: null, conversationId }, ...fallbackEvents(answer), { type: "done" }]
-    await appendMessage(input.principal, { conversationId, role: "assistant", body: answer.text, events, mode: "fallback" })
     return {
       mode: "fallback",
       model: null,
       conversationId,
-      events,
+      events: [
+        { type: "meta", mode: "fallback", model: null, conversationId },
+        { type: "notice", message: `The model is unavailable right now, so this answer comes from basic mode. ${redact(message)}` },
+        ...fallbackEvents(answer),
+        { type: "done" },
+      ],
       text: answer.text,
       charts: answer.charts,
       tables: answer.tables.filter((table): table is ResultTable => Boolean(table)),
       citations: answer.citations ?? [],
     }
   }
-
-  let result: AskResult
-  try {
-    result = await askWithModel(input, context, config.model, conversationId, question)
-  } catch (error) {
-    const message = error instanceof ModelError ? error.message : error instanceof Error ? error.message : "The model call failed."
-    // A dead model must never leave the desk empty: fall back, and say so.
-    const answer = answerFallback(question, context)
-    const events: BiEvent[] = [
-      { type: "meta", mode: "fallback", model: null, conversationId },
-      { type: "notice", message: `The model is unavailable right now, so this answer comes from basic mode. ${redact(message)}` },
-      ...fallbackEvents(answer),
-      { type: "done" },
-    ]
-    await appendMessage(input.principal, { conversationId, role: "assistant", body: answer.text, events, mode: "fallback" })
-    result = {
-      mode: "fallback",
-      model: null,
-      conversationId,
-      events,
-      text: answer.text,
-      charts: answer.charts,
-      tables: answer.tables.filter((table): table is ResultTable => Boolean(table)),
-      citations: answer.citations ?? [],
-    }
-  }
-
-  await appendMessage(input.principal, { conversationId, role: "assistant", body: result.text, events: result.events, mode: result.mode })
-  return result
 }
 
 async function askWithModel(

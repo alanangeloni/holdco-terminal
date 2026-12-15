@@ -4,7 +4,7 @@ import { ask, availableMode } from "@/lib/bi/agent"
 import { buildContext } from "@/lib/bi/context"
 import { listMetrics } from "@/lib/bi/metrics"
 import { listTools } from "@/lib/bi/tools"
-import { appendMessage, ensureConversation, listMessages } from "@/lib/bi/store"
+import { ensureConversation, listMessages } from "@/lib/bi/store"
 
 /**
  * The agent BI endpoint.
@@ -47,8 +47,8 @@ export const POST = agentRoute(async ({ principal, request }) => {
   if (!question) throw badRequest("Send a `question`.")
   if (question.length > 1000) throw badRequest("That question is too long.")
 
+  // `ask` records both the question and the answer, so neither is written here.
   const { id: conversationId } = await ensureConversation(principal, body.conversationId ?? null, question)
-  await appendMessage(principal, { conversationId, role: "user", body: question })
   const result = await ask({ principal, question, conversationId })
   return {
     conversationId,

@@ -3,7 +3,7 @@ import { OpsError, unauthorized } from "@/lib/ops/access"
 import { principalFromSession, readCookie, SESSION_COOKIE } from "@/lib/db/session"
 import { ensureSeed } from "@/lib/ops/seed"
 import { ask, availableMode } from "@/lib/bi/agent"
-import { appendMessage, ensureConversation } from "@/lib/bi/store"
+import { ensureConversation } from "@/lib/bi/store"
 import type { BiEvent } from "@/lib/bi/types"
 
 /**
@@ -54,17 +54,16 @@ export async function POST(request: Request) {
   const context = body.context && typeof body.context === "object" ? body.context : null
 
   const { id: resolvedId } = await ensureConversation(principal, conversationId, question)
-  await appendMessage(principal, { conversationId: resolvedId, role: "user", body: question })
 
   const encoder = new TextEncoder()
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const push = (event: BiEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+      // An early frame so the desk can show the mode while the tools run. `ask`
+      // records the question and the answer itself, so nothing is written here.
       push({ type: "meta", mode: availableMode(), model: null, conversationId: resolvedId })
       try {
         const result = await ask({ principal, question, conversationId: resolvedId, context })
-        // `ask` has already persisted the assistant turn, so replay its events
-        // without sending a second meta frame.
         for (const event of result.events) {
           if (event.type !== "meta") push(event)
         }

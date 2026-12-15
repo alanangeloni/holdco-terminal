@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { resetDb } from "@/lib/db/client"
+import { seedOps } from "@/lib/ops/seed"
 import type { Principal } from "@/lib/ops/access"
 import { ask } from "./agent"
 import { callModel, DEFAULT_MODEL, modelLabel, readModelConfig, redact, systemPrompt, toolSchemas, ModelError } from "./model"
+import { listMessages } from "./store"
 import { listTools } from "./tools"
 import type { BiEvent } from "./types"
 
@@ -9,8 +12,8 @@ import type { BiEvent } from "./types"
  * The model path.
  *
  * No real key is used and no request leaves the process: `fetch` is stubbed, so
- * these cases prove the loop, the tool round trip, the redaction, and the fallback
- * when the model is unreachable. The desk must never be left empty by a bad call.
+ * these cases prove the loop, the tool round trip, the redaction, the fallback when
+ * the model is unreachable, and that a conversation is recorded exactly once.
  */
 
 const owner: Principal = { actorId: "hm_alan", name: "Alan", kind: "human", role: "owner", companyIds: [], via: "session" }
@@ -18,7 +21,9 @@ const owner: Principal = { actorId: "hm_alan", name: "Alan", kind: "human", role
 const originalKey = process.env.OPENROUTER_API_KEY
 const originalModel = process.env.BI_MODEL
 
-beforeEach(() => {
+beforeEach(async () => {
+  await resetDb()
+  await seedOps(true)
   delete process.env.OPENROUTER_API_KEY
   delete process.env.BI_MODEL
 })
@@ -239,6 +244,46 @@ describe("the loop with a stub gateway", () => {
     const result = await ask({ principal: owner, question: "What are the alerts" })
     expect(result.mode).toBe("fallback")
     expect(result.tables.length).toBeGreaterThan(0)
+  })
+
+  it("records one question and one answer when the model is dead", async () => {
+    process.env.OPENROUTER_API_KEY = "sk-or-v1-testkeyvalue"
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })))
+
+    const result = await ask({ principal: owner, question: "What are the alerts" })
+    const messages = await listMessages(owner, result.conversationId)
+    // The question is kept, and the answer appears once on this conversation even
+    // though basic mode was used. A shared test book means a turn from another case
+    // may share the actor, so the assertion is about this conversation's last pair.
+    expect(messages.at(-2)?.role).toBe("user")
+    expect(messages.at(-2)?.body).toBe("What are the alerts")
+    expect(messages.at(-1)?.role).toBe("assistant")
+    expect(messages.at(-1)?.body).toBe(result.text)
+    expect(messages.filter((message) => message.conversationId === result.conversationId && message.role === "user")).toHaveLength(1)
+  })
+
+  it("records one answer when the model succeeds", async () => {
+    process.env.OPENROUTER_API_KEY = "sk-or-v1-testkeyvalue"
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "Six companies are on the book." }, finish_reason: "stop" }] }),
+          { status: 200 },
+        ),
+      ),
+    )
+    const result = await ask({ principal: owner, question: "Which companies are in scope" })
+    const messages = (await listMessages(owner, result.conversationId)).filter((message) => message.conversationId === result.conversationId)
+    expect(messages.map((message) => message.role)).toEqual(["user", "assistant"])
+    expect(messages[1].mode).toBe("model")
+  })
+
+  it("records one answer in basic mode", async () => {
+    const result = await ask({ principal: owner, question: "Compare expenses YTD" })
+    const messages = (await listMessages(owner, result.conversationId)).filter((message) => message.conversationId === result.conversationId)
+    expect(messages.map((message) => message.role)).toEqual(["user", "assistant"])
+    expect(messages[1].mode).toBe("fallback")
   })
 
   it("stops after a bounded number of tool rounds rather than looping forever", async () => {
