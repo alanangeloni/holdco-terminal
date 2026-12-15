@@ -11,6 +11,7 @@ import {
   type Principal,
 } from "@/lib/ops/access"
 import { BOOKS_ROLES, ROLE_RANK, type BooksRole } from "@/lib/books/types"
+import { migrateBooks } from "@/lib/books/migrate"
 
 /**
  * The Books wall. It is built on `lib/ops/access.ts`, not beside it: a principal
@@ -47,6 +48,7 @@ export function booksError(status: number, message: string, code = "books_error"
 /** The Books role a principal holds on one company, or `null` when the wall says no. */
 export async function booksRoleFor(principal: Principal, companyId: string): Promise<BooksRole | null> {
   if (!canSeeCompany(principal, companyId)) return null
+  await migrateBooks()
   if (isHoldcoWide(principal)) return "approver"
   const db = await getDb()
   const [row] = await db
@@ -59,6 +61,8 @@ export async function booksRoleFor(principal: Principal, companyId: string): Pro
 
 export async function assertBooksCompany(principal: Principal, companyId: string): Promise<BooksRole> {
   if (!companyId) throw badRequest("Which company?")
+  // `booksRoleFor` migrates first, so a fresh checkout can never reach a query
+  // against a table the Books layer has not created yet.
   const role = await booksRoleFor(principal, companyId)
   if (!role) throw forbidden("That company's books are outside your access.")
   return role

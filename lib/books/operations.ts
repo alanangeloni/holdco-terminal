@@ -14,7 +14,6 @@ import {
   booksTimeEntries,
 } from "@/lib/db/books-schema"
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
-import { migrateBooks } from "@/lib/books/migrate"
 import { newBooksId, postJournal, recordAudit } from "@/lib/books/ledger"
 import { addMonths, periodEnd, periodOf, shiftPeriod } from "@/lib/books/money"
 import { accountsByCode } from "@/lib/books/repo"

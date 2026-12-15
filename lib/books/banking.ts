@@ -185,8 +185,6 @@ export function parseCsv(text: string): ParsedTxn[] {
   return out
 }
 
-export interface ParsedOfx extends ParsedTxn {}
-
 /**
  * Parse an OFX or QFX file.
  *
@@ -195,7 +193,7 @@ export interface ParsedOfx extends ParsedTxn {}
  * the sign and `FITID` is the bank's own id, which is what makes a second import
  * of the same file a no-op rather than a duplicate.
  */
-export function parseOfx(text: string): ParsedOfx[] {
+export function parseOfx(text: string): ParsedTxn[] {
   const blocks = text.split(/<STMTTRN>/i).slice(1)
   if (!blocks.length) throw booksError(422, "That OFX file has no transactions in it.", "empty_file")
   const tag = (block: string, name: string) => {

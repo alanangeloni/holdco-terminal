@@ -555,8 +555,10 @@ export async function cashFlowStatement(
       closingCash += openingValue + delta
     }
     if (PNL_TYPES.includes(meta.type)) {
-      const normal = meta.type === "revenue" || meta.type === "other_income" ? -delta : delta
-      netIncome += normal
+      // A revenue account's delta is negative (it grows on the credit side) and an
+      // expense account's is positive, so `-delta` is the profit contribution in
+      // both cases: revenue less cost, added up.
+      netIncome += -delta
       continue
     }
     if (meta.subtype === "cash" || meta.subtype === "undeposited") continue
