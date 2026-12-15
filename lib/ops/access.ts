@@ -127,6 +127,10 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/operations/activity": "company",
   "/operations/collab": "company",
   "/operations/settings": "holdco",
+  // Reserved desks. Books is a holdco rollup and stays walled off from members;
+  // Ask the book answers over the caller's own companies, so it stays reachable.
+  "/books": "holdco",
+  "/bi": "company",
 }
 
 export function pageScopeFor(pathname: string): PageScope {
