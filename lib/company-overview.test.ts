@@ -72,9 +72,9 @@ describe("the key numbers", () => {
     }
   })
 
-  it("points Books at the company filter and never at a modified route", () => {
+  it("points Books at that company's own books, and never at a modified route", () => {
     const overview = companyOverview(book, company, "2026-10-01")
-    expect(overview.links.books).toBe(`/books?company=${company.id}`)
+    expect(overview.links.books).toBe(`/books/c/${company.id}`)
   })
 })
 

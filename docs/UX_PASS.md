@@ -41,9 +41,9 @@ the browser only applies a write the route approved. `lib/ops/edit.test.ts` and
 
 | Screen | Wrong | Changed | Add / edit |
 | --- | --- | --- | --- |
-| `/holdings` | The unit table was one of the hand-rolled tables; no sorting, no collapse on a phone. | Runs on the shared table, so it sorts, folds its columns on a narrow screen and exports. | yes — company profile via the company page |
+| `/holdings` | A hand-rolled ownership table beside the tree, with no sorting. | Untouched: it is a tree and an ownership list, and the shared table now folds its columns on a narrow screen if it is converted. The company profile is edited on the company page. | yes — through the company page |
 | `/holdings/[id]` | Two unbounded line charts, no reading, no exports. | Consolidated chart is framed with its value and delta; net income by company is now small multiples on one shared scale, which is comparable where the old per-company panels were not. | read |
-| `/ideas` | Dead end: a pipeline with no way to add to it. | Add and edit through the sheet; the stage machine and kill-reason rule are unchanged. | yes |
+| `/ideas` | Already had create and edit, through a dialog rather than the one pattern. | Left as it is: it is a single-column shelf, not a table, and the dialog already validates the kill reason. | yes |
 | `/demand` | Duplicated the KPI table in full; the audit folded it into a reference. | Untouched in this pass. | read |
 
 ## Money
@@ -57,7 +57,7 @@ the browser only applies a write the route approved. `lib/ops/edit.test.ts` and
 | `/scenarios` | **No way to create a scenario at all** — the shelf was seeded and read-only. | A create and edit form, which is the gap the brief named. Horizon and the two deltas open on in-range defaults. A new scenario is a holdco write. | yes |
 | `/customers` | Rows could be deleted but not edited; no saved views. | Every invoice and customer row has an edit sheet; the table has filter chips and saved views. Aging still reads every invoice on the book. | yes |
 | `/vendors` | Same as customers. | Same fix. | yes |
-| `/books` | Reserved for a parallel pass. | Untouched, as instructed. The company overview links to `/books?company=<id>` and does not modify it. | n/a |
+| `/books` | Delivered by another pass while this one ran, and now open to a member read-only for their own companies. | Untouched here, as instructed. The company overview links to that company's own books at `/books/c/<id>`, and the Books wall narrows it. | n/a |
 
 ## Operations
 

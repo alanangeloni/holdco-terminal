@@ -408,8 +408,9 @@ export function companyOverview(book: Book, company: Company, today: string): Co
     },
     links: {
       statements: `/companies/${company.id}?tab=statements`,
-      // A link only. Books is a parallel pass and is not modified here.
-      books: `/books?company=${company.id}`,
+      // A link only: Books is its own pass. This points at that company's own
+      // books, which the Books wall already narrows to the session.
+      books: `/books/c/${company.id}`,
       kpis: "/scorecard",
       goals: "/goals",
       meetings: "/meetings",
