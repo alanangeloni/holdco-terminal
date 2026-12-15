@@ -42,6 +42,48 @@ With nothing set, the app boots an embedded Postgres (PGlite) under `.data/ops` 
 - `lib/db/client.ts` holds the idempotent DDL that runs on boot, so `npm run dev` and `npm test` need no separate migration step.
 - `lib/ops/seed.ts` is the demo roster, tasks, channels, and activity. It runs once per database, guarded by a marker row, so a reviewer can reset the book without losing team records.
 
+## Navigation
+
+`lib/nav.ts` is the **single source of truth** for the desks. The rail, the mobile
+sheet, the Ctrl K console, the search palette and the breadcrumb trail all read
+from it, so a desk cannot appear in one place and be missing from another.
+
+Desks are grouped by the job the operator is doing rather than by the table the
+data happens to live in:
+
+| Group | What it answers |
+| --- | --- |
+| **Command** | What changed, what needs me, what is due |
+| **Portfolio** | The companies as a portfolio |
+| **Money** | The books, the cash, the budget, the next dollar |
+| **Operations** | The work, the assets behind it, the traffic |
+| **People & Agents** | Who is on the book and what they are on |
+| **Corporate** | The record that survives the month |
+| **Look** | The skin, not the substance |
+
+Nothing was retired to build this grouping: every entry is a page that already
+existed, so every old URL still resolves and no redirect is needed. `REDIRECTS`
+in the same file is where a future consolidation declares one.
+
+**To add a desk:** add an entry to `NAV` and set its name in `PAGE_SCOPE` in
+`lib/ops/access.ts` (`holdco`, `company` or `open`). Nothing else needs touching —
+`lib/preserved.test.ts` fails if a nav entry points at a route that does not exist.
+
+### Reserved slots
+
+Two desks are reserved for work in flight. The nav entry, the route and the page
+scope are already in place, so the page can be swapped in without touching the
+nav again:
+
+| Slot | Route | Group | Scope | Today |
+| --- | --- | --- | --- | --- |
+| **Books** | `/books` | Money | `holdco` | Placeholder page, "in progress" |
+| **Ask the book** | `/bi` | Corporate | `company` | Placeholder page, "in progress" |
+
+Both placeholders print no figures — a placeholder that invented numbers would be
+worse than one that admits it is not built yet. A company member who types
+`/books` is refused by the server page gate, not merely hidden from the nav.
+
 ## Command center
 
 | Route | What it is |
