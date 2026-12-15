@@ -8,7 +8,7 @@ import { OpsLink } from "@/components/warroom/kit"
 import { alertsFor } from "@/lib/derived"
 import { buildBrief, type BriefItem } from "@/lib/daily-brief"
 import { monthLabel, todayISO } from "@/lib/format"
-import { useScopedBook } from "@/lib/scope"
+import { useScopedBook, useIsHoldcoWide } from "@/lib/scope"
 
 /**
  * Where the operator last looked. Browser-local on purpose: it is a reading
@@ -64,6 +64,7 @@ const TONE_TEXT: Record<BriefItem["tone"], string> = {
 
 export function BriefPage() {
   const book = useScopedBook()
+  const holdcoWide = useIsHoldcoWide()
   const since = useSyncExternalStore(subscribeSeen, readSeen, () => null)
 
   // Record this visit once the page is up. A reading position, never a write.
@@ -72,7 +73,10 @@ export function BriefPage() {
   }, [])
 
   const alerts = useMemo(() => alertsFor(book), [book])
-  const brief = useMemo(() => buildBrief(book, { asOf: book.asOf, today: todayISO(), since }, alerts), [alerts, book, since])
+  const brief = useMemo(
+    () => buildBrief(book, { asOf: book.asOf, today: todayISO(), since, holdcoWide }, alerts),
+    [alerts, book, holdcoWide, since],
+  )
   const total = brief.counts.changed + brief.counts.needsYou + brief.counts.decisions + brief.counts.due
 
   return (

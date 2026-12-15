@@ -9,7 +9,7 @@ import { OpsLink } from "@/components/warroom/kit"
 import { alertsFor } from "@/lib/derived"
 import { buildNotifications, unreadNotifications, type NotificationKind } from "@/lib/daily-brief"
 import { monthLabel, todayISO } from "@/lib/format"
-import { useScopedBook } from "@/lib/scope"
+import { useIsHoldcoWide, useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 
 const KINDS: { value: NotificationKind | "all"; label: string }[] = [
@@ -31,12 +31,13 @@ const TONE: Record<string, string> = { down: "border-l-down/70", warn: "border-l
  */
 export function NotificationsDesk() {
   const book = useScopedBook()
+  const holdcoWide = useIsHoldcoWide()
   const markRead = usePortfolio((state) => state.markNotificationsRead)
   const [kind, setKind] = useState<NotificationKind | "all">("all")
   const [showRead, setShowRead] = useState(false)
 
   const readIds = useMemo(() => new Set(book.notificationReads.map((row) => row.id)), [book.notificationReads])
-  const rows = useMemo(() => buildNotifications(book, alertsFor(book), todayISO()), [book])
+  const rows = useMemo(() => buildNotifications(book, alertsFor(book), todayISO(), holdcoWide), [book, holdcoWide])
   const unread = useMemo(() => unreadNotifications(rows, readIds), [rows, readIds])
   const shown = (showRead ? rows : unread).filter((row) => kind === "all" || row.kind === kind)
 

@@ -1,4 +1,5 @@
 import type { Alert } from "./alerts"
+import { retargetHref } from "./retarget"
 import type { Book } from "./types"
 
 /**
@@ -49,6 +50,8 @@ export interface BriefInput {
   today: string
   /** The last day the operator opened the brief, or null on a first visit. */
   since: string | null
+  /** False for a company member: every link is retargeted off the holdco rollups. */
+  holdcoWide?: boolean
 }
 
 /**
@@ -60,6 +63,9 @@ export interface BriefInput {
  */
 export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brief {
   const nameOf = (id: string) => book.companies.find((company) => company.id === id)?.name ?? "A company"
+  const holdcoWide = input.holdcoWide ?? true
+  /** Every href goes through the wall rule, so a member is never linked at a rollup. */
+  const link = (href: string, companyId: string | null) => retargetHref(href, companyId, holdcoWide)
   const gap = input.since ? Math.max(0, daysApart(input.since.slice(0, 10), input.today)) : null
   const since = gap === null ? "First visit" : gap === 0 ? "Earlier today" : `${gap} day${gap === 1 ? "" : "s"} since your last visit`
 
@@ -80,7 +86,7 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
       label: change >= 0 ? "Revenue up" : "Revenue down",
       title: `${company.name} revenue ${change >= 0 ? "rose" : "fell"} ${(Math.abs(change) * 100).toFixed(1)}%`,
       detail: "Against the prior closed month.",
-      href: `/companies/${company.id}?tab=statements`,
+      href: link(`/companies/${company.id}?tab=statements`, company.id),
       tone: change >= 0 ? "up" : "down",
     })
   }
@@ -91,20 +97,20 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
       label: company.health === "stop" ? "Stop" : "Fix",
       title: `${company.name} sits on the ${company.health} tier`,
       detail: "The health tier is the judgement made at the last review.",
-      href: `/companies/${company.id}`,
+      href: link(`/companies/${company.id}`, company.id),
       tone: company.health === "stop" ? "down" : "warn",
     })
   }
 
   const needsYou: BriefItem[] = []
   for (const alert of alerts.filter((row) => row.severity === "high").slice(0, 6)) {
-    needsYou.push({ id: `brief:alert:${alert.id}`, label: "Elevated", title: alert.title, detail: alert.companyName, href: alert.href, tone: "down" })
+    needsYou.push({ id: `brief:alert:${alert.id}`, label: "Elevated", title: alert.title, detail: alert.companyName, href: link(alert.href, alert.companyId), tone: "down" })
   }
   for (const item of book.work.filter((row) => row.status === "blocked").slice(0, 6)) {
-    needsYou.push({ id: `brief:blocked:${item.id}`, label: "Blocked", title: item.title, detail: nameOf(item.companyId), href: "/work?status=blocked", tone: "warn" })
+    needsYou.push({ id: `brief:blocked:${item.id}`, label: "Blocked", title: item.title, detail: nameOf(item.companyId), href: link("/work?status=blocked", item.companyId), tone: "warn" })
   }
   for (const check of book.checks.filter((row) => row.period === input.asOf && !row.done)) {
-    needsYou.push({ id: `brief:check:${check.id}`, label: "Open check", title: check.label, detail: "On the close checklist and not yet ticked.", href: "/owner", tone: "warn" })
+    needsYou.push({ id: `brief:check:${check.id}`, label: "Open check", title: check.label, detail: "On the close checklist and not yet ticked.", href: link("/owner", null), tone: "warn" })
   }
 
   const decisions: BriefItem[] = []
@@ -116,7 +122,7 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
           label: "Proposed",
           title: decision.title,
           detail: `${meeting.title} · ${nameOf(meeting.companyId)}`,
-          href: `/meetings/${meeting.id}`,
+          href: link(`/meetings/${meeting.id}`, meeting.companyId),
           tone: "warn",
         })
       } else if (decision.status === "decided" && decision.due && decision.due < input.today) {
@@ -125,7 +131,7 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
           label: "Follow-through",
           title: decision.title,
           detail: `The follow-through date (${decision.due}) has passed.`,
-          href: `/meetings/${meeting.id}`,
+          href: link(`/meetings/${meeting.id}`, meeting.companyId),
           tone: "warn",
         })
       }
@@ -141,7 +147,7 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
       label: "Routine late",
       title: routine.title,
       detail: `${nameOf(routine.companyId)} · ${Math.abs(late)} days past its ${routine.cadence} slot`,
-      href: "/routines",
+      href: link("/routines", routine.companyId),
       tone: "down",
     })
   }
@@ -149,7 +155,7 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
     if (item.status === "done" || !item.due || item.due > input.today) continue
     if (due.length >= 14) break
     const late = item.due < input.today
-    due.push({ id: `brief:work:${item.id}`, label: late ? "Overdue work" : "Due today", title: item.title, detail: nameOf(item.companyId), href: "/work", tone: late ? "down" : "warn" })
+    due.push({ id: `brief:work:${item.id}`, label: late ? "Overdue work" : "Due today", title: item.title, detail: nameOf(item.companyId), href: link("/work", item.companyId), tone: late ? "down" : "warn" })
   }
   for (const event of book.events) {
     if (event.status === "done") continue
@@ -161,7 +167,7 @@ export function buildBrief(book: Book, input: BriefInput, alerts: Alert[]): Brie
       label: past ? "Past due" : "Due soon",
       title: event.title,
       detail: `${nameOf(event.companyId)} · due ${event.due}`,
-      href: "/corporate",
+      href: link("/corporate", event.companyId),
       tone: past ? "down" : "warn",
     })
   }
@@ -209,8 +215,10 @@ export interface AppNotification {
  * dismissed. Derived-not-stored also means a notification can never point at a
  * fact that has since changed.
  */
-export function buildNotifications(book: Book, alerts: Alert[], today: string): AppNotification[] {
+export function buildNotifications(book: Book, alerts: Alert[], today: string, holdcoWide = true): AppNotification[] {
   const nameOf = (id: string) => book.companies.find((company) => company.id === id)?.name ?? "A company"
+  /** Every href goes through the wall rule, so a member is never linked at a rollup. */
+  const link = (href: string, companyId: string | null) => retargetHref(href, companyId, holdcoWide)
   const rows: AppNotification[] = []
 
   for (const alert of alerts) {
@@ -219,7 +227,7 @@ export function buildNotifications(book: Book, alerts: Alert[], today: string): 
       kind: "alert",
       title: alert.title,
       detail: alert.detail,
-      href: alert.href,
+      href: link(alert.href, alert.companyId),
       at: `${book.asOf}-01`,
       tone: alert.severity === "high" ? "down" : "warn",
       companyId: alert.companyId,
@@ -233,7 +241,7 @@ export function buildNotifications(book: Book, alerts: Alert[], today: string): 
         kind: "decision",
         title: `Decision open: ${decision.title}`,
         detail: `${meeting.title} · ${nameOf(meeting.companyId)}`,
-        href: `/meetings/${meeting.id}`,
+        href: link(`/meetings/${meeting.id}`, meeting.companyId),
         at: meeting.at,
         tone: "warn",
         companyId: meeting.companyId,
@@ -247,7 +255,7 @@ export function buildNotifications(book: Book, alerts: Alert[], today: string): 
       kind: "routine",
       title: `Routine due: ${routine.title}`,
       detail: `${nameOf(routine.companyId)} · ${routine.cadence} · was due ${routine.nextDue}`,
-      href: "/routines",
+      href: link("/routines", routine.companyId),
       at: routine.nextDue,
       tone: "down",
       companyId: routine.companyId,
@@ -260,7 +268,7 @@ export function buildNotifications(book: Book, alerts: Alert[], today: string): 
       kind: "task",
       title: `Work overdue: ${item.title}`,
       detail: `${nameOf(item.companyId)} · was due ${item.due}`,
-      href: "/work",
+      href: link("/work", item.companyId),
       at: item.due,
       tone: "warn",
       companyId: item.companyId,
@@ -273,7 +281,7 @@ export function buildNotifications(book: Book, alerts: Alert[], today: string): 
       kind: "filing",
       title: event.title,
       detail: `${nameOf(event.companyId)} · ${event.status} · due ${event.due}`,
-      href: "/corporate",
+      href: link("/corporate", event.companyId),
       at: event.due,
       tone: event.status === "overdue" ? "down" : "warn",
       companyId: event.companyId,
