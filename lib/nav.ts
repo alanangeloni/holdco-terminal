@@ -4,8 +4,15 @@ export interface NavItem {
   label: string
   /** One line a newcomer can act on. Shown in the rail tooltip and the search palette. */
   hint?: string
-  /** A desk a parallel pass still owns: the entry exists, the page says "in progress". */
-  reserved?: "bi"
+  /**
+   * A slot a parallel pass owns: the entry exists, the page says "in progress".
+   *
+   * Both slots this once guarded — `/books` and `/bi` — have been delivered, so no
+   * entry sets it today. It stays on the type because the next parallel pass needs the
+   * same mechanism, and a test asserts that nothing is currently marked reserved so a
+   * finished desk cannot quietly leave the flag on.
+   */
+  reserved?: string
 }
 
 export type NavGroupId = "command" | "portfolio" | "money" | "operations" | "people" | "corporate" | "look"
@@ -36,8 +43,8 @@ export interface NavGroup {
  *   Corporate - the record: dates, risks, minutes, documents, board pack
  *
  * Nothing was removed to create this grouping: every href here is a page that
- * already existed. `/books` landed here as a reserved slot and is now the Books
- * desk; `/bi` is still a placeholder for work in flight.
+ * already existed. Both reserved slots are now real desks — `/books` under Money and
+ * `/bi` under Corporate — so no entry carries `reserved` today.
  */
 export const NAV: NavGroup[] = [
   {
@@ -116,7 +123,7 @@ export const NAV: NavGroup[] = [
       { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
       { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
-      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data", reserved: "bi" },
+      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data" },
     ],
   },
   {
@@ -131,9 +138,9 @@ export const NAV: NavGroup[] = [
  * Old paths that fold into a new home.
  *
  * Nothing is retired today: every desk in `NAV` is a page that existed before this
- * pass or the reserved Ask-the-book slot. The table stays so a future
- * consolidation declares its redirect in one place, and `lib/preserved.test.ts`
- * fails if a retired path stops resolving or a redirect points at nothing.
+ * pass. The table stays so a future consolidation declares its redirect in one place,
+ * and `lib/preserved.test.ts` fails if a retired path stops resolving or a redirect
+ * points at nothing.
  */
 export const REDIRECTS: { from: string; to: string; why: string }[] = []
 

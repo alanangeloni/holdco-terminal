@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { CompanyDialog, MarketplaceDialog } from "@/components/dialogs/editors"
+import { BiAskButton } from "@/components/bi/ask-button"
 import { AssetsDesk, AudienceDesk, PeopleDesk, WikiDesk, WorkDesk } from "@/components/desks/firm-desks"
 import { PayablesDesk, ReceivablesDesk, RevenueDesk, StatementsDesk, TreasuryDesk } from "@/components/desks/finance-desks"
 import { CorporateDesk, ScorecardDesk } from "@/components/desks/record-desks"
@@ -78,6 +79,7 @@ export function Cockpit({ id }: { id: string }) {
         }
         actions={
           <>
+            <BiAskButton question={`How is ${company.name} doing`} />
             <Link
               href={holdco ? `/holdings/${holdco.id}` : "/holdings"}
               className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber"

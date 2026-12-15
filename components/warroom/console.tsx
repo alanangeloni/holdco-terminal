@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "cn"
+import { openBiDesk } from "@/components/bi/open"
 import { KeyCap, StatusPip } from "@/components/warroom/kit"
 import { groupEntries, rankEntries, stepIndex, type ConsoleEntry } from "@/lib/console"
 import { todayISO } from "@/lib/format"
@@ -93,12 +94,14 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
         .flatMap((group) => group.items)
         .map((item) => ({ id: `go:${item.href}`, label: `Go to ${item.label}`, hint: item.code, keys: item.code, run: () => go(item.href) })),
       { id: "go:who", label: "Open the unit-status board", hint: "agents and people", run: () => go("/operations/who") },
+      // The analyst opens in place rather than navigating, so it works from any desk.
+      { id: "bi:ask", label: "Ask the BI analyst", hint: "charts, comparisons, citations", keys: "⇧⌘B", run: () => { onClose(); openBiDesk() } },
       ...(holdcoWide ? [{ id: "go:capital", label: "Allocate the next dollar", hint: "capital cockpit", run: () => go("/capital") }] : []),
       { id: "go:switch", label: "Switch operator", hint: "demo session", run: () => go("/switch") },
       { id: "go:styles", label: "Change the look", hint: "every style", run: () => go("/styles") },
     ]
     return list
-  }, [go, holdcoWide])
+  }, [go, holdcoWide, onClose])
 
   const entries = useMemo<(ConsoleEntry & { run: () => void })[]>(() => {
     const rows: (ConsoleEntry & { run: () => void })[] = []

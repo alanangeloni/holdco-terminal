@@ -15,6 +15,7 @@ import {
   VendorDialog,
 } from "@/components/dialogs/editors"
 import { Button } from "@/components/ui/button"
+import { BiAskButton } from "@/components/bi/ask-button"
 import { Empty, MiniActions, Num, PageHead, Panel, SpanToggle, StatementTable, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { projectRows } from "@/lib/grain"
 import { aging, balanceTotals, budgetPnl, derivePnl, statementAt, waterfall, windowPeriods } from "@/lib/metrics"
@@ -251,7 +252,12 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
           title="Statements"
           job="Read the closed month against the budget."
           lede="Closed months are the source of truth. 1M is daily and quarter is weekly; both add back to the month. Budget sits beside actuals."
-          actions={<SpanToggle value={span} onChange={setSpan} />}
+          actions={
+            <>
+              <BiAskButton question={company ? `Margin trend for ${company.name} last 12 months` : "Compare expenses YTD across the companies"} />
+              <SpanToggle value={span} onChange={setSpan} />
+            </>
+          }
         />
       )}
       <div className={embedded ? "grid gap-2" : "grid gap-2 p-2 lg:p-3"}>
