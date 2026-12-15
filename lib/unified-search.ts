@@ -14,7 +14,12 @@ import type { Book } from "./types"
  * returns the same order and a keyboard user's muscle memory is worth something.
  */
 
-export type HitKind = "desk" | "company" | "person" | "customer" | "invoice" | "vendor" | "deal" | "work" | "decision" | "document"
+/**
+ * `ask` is not a record on the book: it is the analyst, offered as a destination for
+ * whatever the operator typed. It ranks first when present, because someone who has
+ * typed a question wants it answered rather than filed.
+ */
+export type HitKind = "ask" | "desk" | "company" | "person" | "customer" | "invoice" | "vendor" | "deal" | "work" | "decision" | "document"
 
 export interface SearchHit {
   id: string
@@ -28,6 +33,7 @@ export interface SearchHit {
 }
 
 const CODE: Record<HitKind, string> = {
+  ask: "ASK",
   desk: "DESK",
   company: "UNIT",
   person: "PPL",
@@ -41,6 +47,7 @@ const CODE: Record<HitKind, string> = {
 }
 
 const GROUP: Record<HitKind, string> = {
+  ask: "Ask the book",
   desk: "Desks",
   company: "Companies",
   person: "People and agents",
@@ -142,14 +149,41 @@ function isSubsequence(haystack: string, needle: string) {
 }
 
 /** Desks first, because the fastest way somewhere is usually a desk. */
-const KIND_ORDER: HitKind[] = ["desk", "company", "person", "decision", "deal", "work", "customer", "invoice", "vendor", "document"]
+const KIND_ORDER: HitKind[] = ["ask", "desk", "company", "person", "decision", "deal", "work", "customer", "invoice", "vendor", "document"]
 
 export interface HitGroup {
   group: string
   hits: SearchHit[]
 }
 
-export function searchAll(index: SearchHit[], query: string, limit = 60): HitGroup[] {
+/**
+ * The analyst, offered for whatever was typed.
+ *
+ * "Ask BI: how did margin move" is a destination, not a record: it opens the desk
+ * with the question already in the box. The href carries the query so a bookmark or
+ * a new tab lands on the same question.
+ */
+export function askHitFor(query: string): SearchHit | null {
+  const question = query.trim()
+  if (question.length < 2) return null
+  return {
+    id: "ask:bi",
+    kind: "ask",
+    group: GROUP.ask,
+    code: CODE.ask,
+    label: `Ask BI: ${question}`,
+    hint: "a private analyst over your own data",
+    href: `/bi?q=${encodeURIComponent(question)}`,
+    haystack: `ask bi analyst question ${question}`.toLowerCase(),
+  }
+}
+
+/**
+ * Rank the index, then put any caller-supplied hits first. The palette passes the
+ * ask hit in this way, so it stays a result the keyboard can reach without the
+ * index having to know about the analyst.
+ */
+export function searchAll(index: SearchHit[], query: string, limit = 60, leading: SearchHit[] = []): HitGroup[] {
   const scored = index
     .map((candidate) => ({ candidate, score: scoreHit(candidate, query) }))
     .filter((entry) => entry.score >= 0)
@@ -164,7 +198,7 @@ export function searchAll(index: SearchHit[], query: string, limit = 60): HitGro
 
   const groups: HitGroup[] = []
   const byGroup = new Map<string, SearchHit[]>()
-  for (const candidate of scored) {
+  for (const candidate of [...leading, ...scored]) {
     const list = byGroup.get(candidate.group) ?? []
     list.push(candidate)
     byGroup.set(candidate.group, list)

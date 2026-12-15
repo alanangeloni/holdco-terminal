@@ -152,14 +152,27 @@ describe("every old route still resolves", () => {
     expect(broken.map((item) => item.href)).toEqual([])
   })
 
-  it("keeps both reserved slots in the nav, with a route behind each", () => {
+  it("keeps the Books slot reserved, with a route behind it", () => {
     const pages = new Set(["/", ...collectRoutes(APP)])
     const reserved = NAV.flatMap((group) => group.items).filter((item) => item.reserved)
-    expect(reserved.map((item) => item.reserved).sort()).toEqual(["bi", "books"])
+    expect(reserved.map((item) => item.reserved)).toEqual(["books"])
     for (const item of reserved) expect(pages.has(item.href)).toBe(true)
     // Books sits under Money, the slot the accounting pass was promised.
     const money = NAV.find((group) => group.id === "money")
     expect(money?.items.some((item) => item.href === "/books")).toBe(true)
+  })
+
+  it("keeps the analyst slot in the nav, now a real desk rather than a promise", () => {
+    // The BI pass delivered the slot this file used to guard as reserved. The guard
+    // stays, restated: the entry must still be there, under the same group, with a
+    // page behind it, and it must no longer be marked as in progress.
+    const pages = new Set(["/", ...collectRoutes(APP)])
+    const corporate = NAV.find((group) => group.id === "corporate")
+    const entry = corporate?.items.find((item) => item.href === "/bi")
+    expect(entry).toBeDefined()
+    expect(entry?.code).toBe("BI")
+    expect(entry?.reserved).toBeUndefined()
+    expect(pages.has("/bi")).toBe(true)
   })
 })
 
