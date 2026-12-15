@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { Panel, Tag, TermTable, Empty } from "@/components/terminal/kit"
+import { Panel, Tag, Empty } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, Kpis, Bar, Status } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { loadBooksContext } from "@/lib/books/page-data"
@@ -97,7 +98,7 @@ export default async function CompanyBooksPage({ params }: { params: Promise<{ c
 
       <div className="grid gap-3 xl:grid-cols-3">
         <Panel title="Balance sheet at the close" sub="Every line from the trial balance" flush>
-          <TermTable
+          <ServerTable
             rows={balanceRows}
             getKey={(row) => row.accountId}
             dense
@@ -112,7 +113,7 @@ export default async function CompanyBooksPage({ params }: { params: Promise<{ c
         </Panel>
 
         <Panel title="Receivables" sub={`${aging.rows.length} customers with a balance`} flush>
-          <TermTable
+          <ServerTable
             rows={aging.rows.slice(0, 6)}
             getKey={(row) => row.partyId}
             dense
@@ -133,7 +134,7 @@ export default async function CompanyBooksPage({ params }: { params: Promise<{ c
         </Panel>
 
         <Panel title="Payables" sub={`${payable.rows.length} vendors with a balance`} flush>
-          <TermTable
+          <ServerTable
             rows={payable.rows.slice(0, 6)}
             getKey={(row) => row.partyId}
             dense
@@ -165,7 +166,7 @@ export default async function CompanyBooksPage({ params }: { params: Promise<{ c
             </Link>
           }
         >
-          <TermTable
+          <ServerTable
             rows={journals}
             getKey={(row) => row.id}
             dense

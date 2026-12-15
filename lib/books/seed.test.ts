@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { resetBooks } from "@/lib/books/migrate"
 import { OWNER, principal } from "@/lib/books/testing"
-import { BOOKS_SEED_PERIOD, DEMOS, distribute, seedBooks } from "@/lib/books/seed"
-import { balanceSheet, booksOverview, cashFlowStatement, companySummaries, profitAndLoss, trialBalance } from "@/lib/books/query"
+import { BOOKS_SEED_PERIOD, DEMOS, distribute, inCents, seedBooks } from "@/lib/books/seed"
+import { apAging, arAging, balanceSheet, booksOverview, cashFlowStatement, companySummaries, profitAndLoss, trialBalance } from "@/lib/books/query"
 import { listCompanies } from "@/lib/books/repo"
 import { seed as seedBrowserBook } from "@/lib/seed"
 import { SEED_AS_OF } from "@/lib/types"
@@ -30,20 +30,22 @@ describe("demo seed", () => {
   it("reconciles every demo company's balance sheet to that company's statement", async () => {
     const browser = seedBrowserBook()
     for (const demo of DEMOS) {
-      const statement = browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)
-      expect(statement, `no statement for ${demo.companyId}`).toBeTruthy()
+      const raw = browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)
+      expect(raw, `no statement for ${demo.companyId}`).toBeTruthy()
+      // The book is in whole dollars; the ledger is in minor units.
+      const statement = inCents(raw!)
       const sheet = await balanceSheet(OWNER, { companyId: demo.companyId, asOf: periodEnd(BOOKS_SEED_PERIOD) })
       expect(sheet.balanced, `${demo.companyId} balance sheet does not balance`).toBe(true)
-      expect(sheet.assets, `${demo.companyId} assets`).toBe(statement!.cash + statement!.ar + statement!.inventory + statement!.otherAssets + statement!.fixedAssets + statement!.intangibles)
-      expect(sheet.liabilities, `${demo.companyId} liabilities`).toBe(statement!.ap + statement!.accrued + statement!.shortDebt + statement!.longDebt)
-      expect(sheet.equityTotal, `${demo.companyId} equity`).toBe(statement!.equity)
+      expect(sheet.assets, `${demo.companyId} assets`).toBe(statement.cash + statement.ar + statement.inventory + statement.otherAssets + statement.fixedAssets + statement.intangibles)
+      expect(sheet.liabilities, `${demo.companyId} liabilities`).toBe(statement.ap + statement.accrued + statement.shortDebt + statement.longDebt)
+      expect(sheet.equityTotal, `${demo.companyId} equity`).toBe(statement.equity)
     }
   })
 
   it("matches the seeded cash, receivable, and payable figures", async () => {
     const browser = seedBrowserBook()
     for (const demo of DEMOS) {
-      const statement = browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!
+      const statement = inCents(browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!)
       const sheet = await balanceSheet(OWNER, { companyId: demo.companyId, asOf: periodEnd(BOOKS_SEED_PERIOD) })
       const find = (subtype: string) => sheet.sections.flatMap((section) => section.lines).filter((line) => line.subtype === subtype).reduce((sum, line) => sum + line.amount, 0)
       expect(find("cash"), `${demo.companyId} cash`).toBe(statement.cash)
@@ -64,7 +66,7 @@ describe("demo seed", () => {
   it("reports the closing month's profit in the same shape as the statement", async () => {
     const browser = seedBrowserBook()
     for (const demo of DEMOS) {
-      const statement = browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!
+      const statement = inCents(browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!)
       const pnl = await profitAndLoss(OWNER, {
         companyId: demo.companyId,
         from: `${BOOKS_SEED_PERIOD}-01`,
@@ -97,6 +99,45 @@ describe("demo seed", () => {
     expect(overview.unreviewedBankTxns).toBeGreaterThan(0)
   })
 
+  it("scales the whole-dollar statements into minor units exactly once", async () => {
+    // The rest of the terminal formats these figures with no decimal places, so the
+    // seeded statements are dollars. If the ledger ever held dollars too, every Books
+    // figure would read a hundred times smaller than the desk beside it.
+    const browser = seedBrowserBook()
+    for (const demo of DEMOS) {
+      const dollars = browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!
+      const pnl = await profitAndLoss(OWNER, {
+        companyId: demo.companyId,
+        from: `${BOOKS_SEED_PERIOD}-01`,
+        to: periodEnd(BOOKS_SEED_PERIOD),
+        compare: "none",
+      })
+      expect(pnl.revenue, `${demo.companyId} revenue is the statement in cents`).toBe(dollars.revenue * 100)
+      expect(pnl.revenue / 100, `${demo.companyId} revenue in dollars`).toBe(dollars.revenue)
+    }
+  })
+
+  it("ages the documents to exactly the receivable on the balance sheet", async () => {
+    // A/R aging is read from the documents while the balance sheet is read from the
+    // ledger. If the two disagree, a customer is being chased for a figure the books
+    // do not carry — so this is asserted, not assumed.
+    const browser = seedBrowserBook()
+    for (const demo of DEMOS) {
+      const statement = inCents(browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!)
+      const aging = await arAging(OWNER, { companyId: demo.companyId, asOf: periodEnd(BOOKS_SEED_PERIOD) })
+      expect(aging.totals.total, `${demo.companyId} A/R aging versus the balance sheet`).toBe(statement.ar)
+    }
+  })
+
+  it("ages the bills to exactly the payable on the balance sheet", async () => {
+    const browser = seedBrowserBook()
+    for (const demo of DEMOS) {
+      const statement = inCents(browser.statements.find((row) => row.companyId === demo.companyId && row.period === SEED_AS_OF)!)
+      const aging = await apAging(OWNER, { companyId: demo.companyId, asOf: periodEnd(BOOKS_SEED_PERIOD) })
+      expect(aging.totals.total, `${demo.companyId} A/P aging versus the balance sheet`).toBe(statement.ap)
+    }
+  })
+
   it("marks every demo row as demo data", async () => {
     const companies = await listCompanies(OWNER)
     expect(companies.every((company) => company.isDemo)).toBe(true)
@@ -118,7 +159,7 @@ describe("member scope over the seeded books", () => {
     const elena = principal({ actorId: "hm_elena", companyIds: ["c_northglass"], name: "Elena Voss" })
     const sheet = await balanceSheet(elena, { asOf: periodEnd(BOOKS_SEED_PERIOD) })
     const browser = seedBrowserBook()
-    const northglass = browser.statements.find((row) => row.companyId === "c_northglass" && row.period === SEED_AS_OF)!
+    const northglass = inCents(browser.statements.find((row) => row.companyId === "c_northglass" && row.period === SEED_AS_OF)!)
     expect(sheet.assets).toBe(northglass.cash + northglass.ar + northglass.inventory + northglass.otherAssets + northglass.fixedAssets + northglass.intangibles)
     // And nothing from a company they are not in.
     const summary = await companySummaries(elena, { from: `${BOOKS_SEED_PERIOD}-01`, to: periodEnd(BOOKS_SEED_PERIOD) })

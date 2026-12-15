@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { Panel, Tag, TermTable, Empty } from "@/components/terminal/kit"
+import { Panel, Tag, Empty } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, StatementRows, Pct, Variance, Bar } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { PrintButton } from "@/components/books/print"
@@ -287,7 +288,7 @@ export default async function ReportsPage({
 
       {active === "trial" ? (
         <Panel title="Trial balance" sub={`As of ${to} · debits must equal credits`} flush>
-          <TermTable
+          <ServerTable
             rows={trial.rows}
             getKey={(row) => row.accountId}
             dense
@@ -334,7 +335,7 @@ export default async function ReportsPage({
             </div>
           }
         >
-          <TermTable
+          <ServerTable
             rows={gl.rows.slice(0, 200)}
             getKey={(row) => `${row.journalId}-${row.accountId}`}
             dense
@@ -376,7 +377,7 @@ export default async function ReportsPage({
       {active === "sales" ? (
         <div className="grid gap-3 xl:grid-cols-2">
           <Panel title="Sales by customer" sub={monthLabel(period)} flush>
-            <TermTable
+            <ServerTable
               rows={byCustomer}
               getKey={(row) => row.id}
               dense
@@ -397,7 +398,7 @@ export default async function ReportsPage({
             />
           </Panel>
           <Panel title="Sales by item" sub={monthLabel(period)} flush>
-            <TermTable
+            <ServerTable
               rows={byItem}
               getKey={(row) => row.id}
               dense
@@ -421,7 +422,7 @@ export default async function ReportsPage({
       {active === "spend" ? (
         <div className="grid gap-3 xl:grid-cols-2">
           <Panel title="Expense by vendor" sub={monthLabel(period)} flush>
-            <TermTable
+            <ServerTable
               rows={byVendor}
               getKey={(row) => row.id}
               dense
@@ -434,7 +435,7 @@ export default async function ReportsPage({
             />
           </Panel>
           <Panel title="Expense by category" sub="Straight off the posted ledger" flush>
-            <TermTable
+            <ServerTable
               rows={byCategory}
               getKey={(row) => row.id}
               dense
@@ -451,7 +452,7 @@ export default async function ReportsPage({
 
       {active === "budget" ? (
         <Panel title="Budget versus actual" sub={`${monthLabel(period)} · the plan beside what the ledger actually did`} flush>
-          <TermTable
+          <ServerTable
             rows={budget.rows}
             getKey={(row) => row.accountId}
             dense
@@ -480,7 +481,7 @@ export default async function ReportsPage({
       {active === "consolidated" ? (
         <>
           <Panel title="By company" sub={`${monthLabel(period)} · the same statements, read company by company`} flush>
-            <TermTable
+            <ServerTable
               rows={companies}
               getKey={(row) => row.companyId}
               dense
@@ -543,7 +544,7 @@ function AgingTable({
   partyLabel: string
 }) {
   return (
-    <TermTable
+    <ServerTable
       rows={report.rows}
       getKey={(row) => row.partyId}
       dense

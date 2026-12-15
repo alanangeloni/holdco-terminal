@@ -99,6 +99,45 @@ function statementFor(book: Book, companyId: string, period: string) {
 }
 
 /**
+ * The seeded statements are in whole dollars — every other desk renders them with a
+ * formatter that has no decimal places. Books stores minor units, so a figure read
+ * from the book is scaled by 100 on the way in. Without this the ledger would balance
+ * perfectly and still read a hundred times smaller than the desk beside it.
+ */
+const CENTS = 100
+
+const MONEY_FIELDS = [
+  "revenue",
+  "cogs",
+  "payroll",
+  "marketing",
+  "ga",
+  "otherOpex",
+  "interest",
+  "tax",
+  "cash",
+  "ar",
+  "inventory",
+  "otherAssets",
+  "fixedAssets",
+  "intangibles",
+  "ap",
+  "accrued",
+  "shortDebt",
+  "longDebt",
+  "equity",
+] as const satisfies readonly (keyof MonthlyStatement)[]
+
+export function inCents(statement: MonthlyStatement): MonthlyStatement {
+  const copy = { ...statement }
+  for (const field of MONEY_FIELDS) {
+    const value = statement[field]
+    if (typeof value === "number") (copy[field] as number) = Math.round(value * CENTS)
+  }
+  return copy
+}
+
+/**
  * The balance-sheet targets for a statement, in the signed form the ledger uses:
  * assets positive (debit), liabilities and equity negative (credit).
  *
@@ -277,9 +316,14 @@ export async function seedBooks(options: { force?: boolean } = {}) {
   const db = await getDb()
 
   for (const demo of DEMOS) {
-    const statement = statementFor(browser, demo.companyId, period)
-    const previous = statementFor(browser, demo.companyId, prior)
-    if (!statement || !previous) continue
+    const rawStatement = statementFor(browser, demo.companyId, period)
+    const rawPrevious = statementFor(browser, demo.companyId, prior)
+    const rawOpening = statementFor(browser, demo.companyId, shiftPeriod(period, -2))
+    if (!rawStatement || !rawPrevious) continue
+    // The seeded statements are in whole dollars; Books works in minor units.
+    const statement = inCents(rawStatement)
+    const previous = inCents(rawPrevious)
+    const opening = rawOpening ? inCents(rawOpening) : null
     const source = browser.companies.find((row) => row.id === demo.companyId)
     const existing = await db.select().from(booksCompanies).where(eq(booksCompanies.id, demo.companyId))
     if (!existing.length) {
@@ -323,19 +367,31 @@ export async function seedBooks(options: { force?: boolean } = {}) {
       return found
     }
 
-    // 1. The balance sheet at the prior close.
-    await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Opening balance sheet at ${prior} (demo)`)
+    /**
+     * 1. Open the balance sheet two months back, then post the month before the
+     * close in full. Without that month every comparison column on the reports would
+     * be a row of zeros, which is worse than no comparison at all.
+     */
+    if (opening) {
+      await trueUpToStatement(SYSTEM, demo.companyId, opening, id, `Opening balance sheet at ${shiftPeriod(period, -2)} (demo)`)
+      const openingCustomers = await ensureCustomers(demo.companyId, CUSTOMER_NAMES[demo.companyId] ?? [])
+      const openingVendors = await ensureVendors(demo.companyId, VENDOR_NAMES[demo.companyId] ?? [], byCode)
+      await postMonthActivity(SYSTEM, demo.companyId, previous, id)
+      await seedReceivables(demo.companyId, prior, previous, openingCustomers, id, secondaryRevenue(byCode, demo.revenue), opening.ar, true)
+      await seedPayables(demo.companyId, prior, previous, openingVendors, id, opening.ap, true)
+      await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Demo ledger reconciled to the ${prior} statement`)
+    } else {
+      await trueUpToStatement(SYSTEM, demo.companyId, previous, id, `Opening balance sheet at ${prior} (demo)`)
+    }
 
-    // 2. The closing month's profit and loss, line for line.
-    await postMonthActivity(SYSTEM, demo.companyId, statement, id)
-
-    // 3. Receivables and payables as documents that post their own journals.
+    // 2. The closing month, in the same shape as the month before it.
     const customers = await ensureCustomers(demo.companyId, CUSTOMER_NAMES[demo.companyId] ?? [])
     const vendors = await ensureVendors(demo.companyId, VENDOR_NAMES[demo.companyId] ?? [], byCode)
-    await seedReceivables(demo.companyId, period, statement, previous, customers, id, secondaryRevenue(byCode, demo.revenue))
-    await seedPayables(demo.companyId, period, statement, previous, vendors, id)
+    await postMonthActivity(SYSTEM, demo.companyId, statement, id)
+    await seedReceivables(demo.companyId, period, statement, customers, id, secondaryRevenue(byCode, demo.revenue), previous.ar, false)
+    await seedPayables(demo.companyId, period, statement, vendors, id, previous.ap, false)
 
-    // 4. One labeled true-up puts every remaining balance on the statement.
+    // 3. One labeled true-up puts every remaining balance on the statement.
     await trueUpToStatement(SYSTEM, demo.companyId, statement, id, `Demo ledger reconciled to the ${period} statement`)
 
     // 5. What makes it read like a business rather than a trial balance.
@@ -448,30 +504,39 @@ async function seedReceivables(
   companyId: string,
   period: string,
   statement: MonthlyStatement,
-  previous: MonthlyStatement,
   customers: { id: string }[],
   id: (code: string) => string,
   secondRevenue: string,
+  /**
+   * The receivable the ledger already holds when this month starts, and whether to
+   * carry it in as documents.
+   *
+   * Only the first month does: a later month already has those documents on the books
+   * from the pass before it, and posting a second set would double the aging without
+   * moving the ledger.
+   */
+  openingAr: number,
+  createOpening: boolean,
 ) {
   const priorPeriod = shiftPeriod(period, -1)
   const priorEnd = periodEnd(priorPeriod)
   const currentEnd = periodEnd(period)
   if (!customers.length) return
 
-  const shares = distribute(previous.ar, customers.map((_, index) => customers.length - index))
+  const shares = distribute(openingAr, customers.map((_, index) => customers.length - index))
   const overdue = [78, 52, 31, 12, -4, -18]
-  const openingIds = new Map<string, string>()
-  for (const [index, customer] of customers.entries()) {
-    if (shares[index] <= 0) continue
-    const documentId = await openingInvoice(
-      companyId,
-      customer.id,
-      `INV-${priorPeriod.replace("-", "")}-${String(index + 1).padStart(3, "0")}`,
-      addDays(priorEnd, -30),
-      addDays(priorEnd, overdue[index % overdue.length]),
-      shares[index],
-    )
-    openingIds.set(customer.id, documentId)
+  if (createOpening) {
+    for (const [index, customer] of customers.entries()) {
+      if (shares[index] <= 0) continue
+      await openingInvoice(
+        companyId,
+        customer.id,
+        `INV-${priorPeriod.replace("-", "")}-${String(index + 1).padStart(3, "0")}`,
+        addDays(priorEnd, -30),
+        addDays(priorEnd, overdue[index % overdue.length]),
+        shares[index],
+      )
+    }
   }
 
   // The month's sales, in full: the sum of these invoices is the statement's revenue.
@@ -494,42 +559,53 @@ async function seedReceivables(
     })
   }
 
-  // The collections: what it takes to land A/R on the statement's own figure.
-  const collections = previous.ar + statement.revenue - statement.ar
+  /**
+   * The collections, sized from what the documents actually say is open.
+   *
+   * Computing them from the statement's change alone is not enough: if any earlier
+   * application fell short, the difference would leave the aging and the balance
+   * sheet telling different stories. Reading the open total back off the documents
+   * makes this self-correcting — whatever is open, collect exactly the part that has
+   * to go for A/R to land on the statement's figure.
+   */
+  const db = await getDb()
+  const openTotal = async () => {
+    const rows = await db.select().from(booksInvoices).where(eq(booksInvoices.companyId, companyId))
+    return rows
+      .filter((row) => row.status !== "void" && row.status !== "draft")
+      .reduce((sum, row) => sum + Number(row.total) - Number(row.amountPaid) - Number(row.creditTotal), 0)
+  }
+  const collections = (await openTotal()) - statement.ar
   if (collections <= 0) return
-  const openingTotal = [...openingIds.values()].length ? previous.ar : 0
+
   let remaining = collections
-  const perCustomer = openingTotal > 0 ? distribute(collections, customers.map((_, index) => shares[index] || 1)) : []
   for (const [index, customer] of customers.entries()) {
     if (remaining <= 0) break
-    const amount = Math.min(perCustomer[index] ?? 0, remaining)
-    if (amount <= 0) continue
-    // Collections go against the opening balance first, then against this month's
-    // invoices; a customer pays oldest first, which is how the aging reads.
-    let left = amount
-    const db = await getDb()
     const mine = (await db.select().from(booksInvoices).where(eq(booksInvoices.companyId, companyId)))
-      .filter((row) => row.customerId === customer.id && row.status !== "void" && Number(row.amountPaid) < Number(row.total))
+      .filter((row) => row.customerId === customer.id && row.status !== "void" && row.status !== "draft")
+      .filter((row) => Number(row.total) - Number(row.amountPaid) - Number(row.creditTotal) > 0)
       .sort((a, b) => a.issueDate.localeCompare(b.issueDate))
     const applications: { invoiceId: string; amount: number }[] = []
+    let left = remaining
     for (const invoice of mine) {
       if (left <= 0) break
       const open = Number(invoice.total) - Number(invoice.amountPaid) - Number(invoice.creditTotal)
-      if (open <= 0) continue
       const take = Math.min(open, left)
+      if (take <= 0) continue
       applications.push({ invoiceId: invoice.id, amount: take })
       left -= take
     }
-    if (!applications.length) continue
+    const applied = remaining - left
+    if (applied <= 0) continue
     await recordPayment(SYSTEM, companyId, {
       customerId: customer.id,
       date: addDays(currentEnd, -(4 + (index % 9))),
       method: index % 2 === 0 ? "ach" : "check",
-      reference: `DEP-${index + 1}`,
-      amount: amount - left,
+      reference: `DEP-${period.replace("-", "")}-${index + 1}`,
+      amount: applied,
       applications,
     })
-    remaining -= amount - left
+    remaining -= applied
   }
   void id
 }
@@ -543,28 +619,31 @@ async function seedPayables(
   companyId: string,
   period: string,
   statement: MonthlyStatement,
-  previous: MonthlyStatement,
   vendors: { id: string; code: string }[],
   id: (code: string) => string,
+  openingAp: number,
+  createOpening: boolean,
 ) {
   const priorPeriod = shiftPeriod(period, -1)
   const priorEnd = periodEnd(priorPeriod)
   const currentEnd = periodEnd(period)
   if (!vendors.length) return
 
-  const shares = distribute(previous.ap, vendors.map((_, index) => vendors.length - index))
+  const shares = distribute(openingAp, vendors.map((_, index) => vendors.length - index))
   const overdue = [55, 28, 9, -6]
-  for (const [index, vendor] of vendors.entries()) {
-    if (shares[index] <= 0) continue
-    await openingBill(
-      companyId,
-      vendor.id,
-      `BILL-${priorPeriod.replace("-", "")}-${String(index + 1).padStart(3, "0")}`,
-      addDays(priorEnd, -25),
-      addDays(priorEnd, overdue[index % overdue.length]),
-      shares[index],
-      id(vendor.code),
-    )
+  if (createOpening) {
+    for (const [index, vendor] of vendors.entries()) {
+      if (shares[index] <= 0) continue
+      await openingBill(
+        companyId,
+        vendor.id,
+        `BILL-${priorPeriod.replace("-", "")}-${String(index + 1).padStart(3, "0")}`,
+        addDays(priorEnd, -25),
+        addDays(priorEnd, overdue[index % overdue.length]),
+        shares[index],
+        id(vendor.code),
+      )
+    }
   }
 
   // The month's direct cost, in full, spread over the two cost-of-revenue accounts
@@ -585,34 +664,45 @@ async function seedPayables(
   void direct
   void labor
 
-  const payments = previous.ap + statement.cogs - statement.ap
-  if (payments <= 0) return
-  const perVendor = distribute(payments, vendors.map((_, index) => shares[index] || 1))
+  /**
+   * The payments, sized from what the bills actually say is open — the mirror of the
+   * collections above, and self-correcting for the same reason.
+   */
   const db = await getDb()
+  const openTotal = async () => {
+    const rows = await db.select().from(booksBills).where(eq(booksBills.companyId, companyId))
+    return rows.filter((row) => row.status !== "void" && row.status !== "draft").reduce((sum, row) => sum + Number(row.total) - Number(row.amountPaid), 0)
+  }
+  const payments = (await openTotal()) - statement.ap
+  if (payments <= 0) return
+
+  let remaining = payments
   for (const [index, vendor] of vendors.entries()) {
-    const amount = perVendor[index] ?? 0
-    if (amount <= 0) continue
+    if (remaining <= 0) break
     const mine = (await db.select().from(booksBills).where(eq(booksBills.companyId, companyId)))
-      .filter((row) => row.vendorId === vendor.id && row.status !== "void" && Number(row.amountPaid) < Number(row.total))
+      .filter((row) => row.vendorId === vendor.id && row.status !== "void" && row.status !== "draft")
+      .filter((row) => Number(row.total) - Number(row.amountPaid) > 0)
       .sort((a, b) => a.issueDate.localeCompare(b.issueDate))
     const applications: { billId: string; amount: number }[] = []
-    let left = amount
+    let left = remaining
     for (const bill of mine) {
       if (left <= 0) break
       const open = Number(bill.total) - Number(bill.amountPaid)
-      if (open <= 0) continue
       const take = Math.min(open, left)
+      if (take <= 0) continue
       applications.push({ billId: bill.id, amount: take })
       left -= take
     }
-    if (!applications.length) continue
+    const paid = remaining - left
+    if (paid <= 0) continue
     await payBills(SYSTEM, companyId, {
       vendorId: vendor.id,
       date: addDays(currentEnd, -(3 + (index % 10))),
       method: "ach",
-      reference: `ACH-${index + 1}`,
+      reference: `ACH-${period.replace("-", "")}-${index + 1}`,
       applications,
     })
+    remaining -= paid
   }
 }
 

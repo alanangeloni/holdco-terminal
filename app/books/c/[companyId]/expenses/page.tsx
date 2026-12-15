@@ -1,4 +1,5 @@
-import { Panel, Tag, TermTable, Empty } from "@/components/terminal/kit"
+import { Panel, Tag, Empty } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, Kpis, Status, Qty } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
@@ -153,7 +154,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
       </div>
 
       <Panel title="Bills" sub="A voided bill keeps its lines and leaves the payable" flush>
-        <TermTable
+        <ServerTable
           rows={bills}
           getKey={(row) => row.id}
           dense
@@ -189,7 +190,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Expenses with a receipt" sub="Stored locally under .data/books-receipts" flush>
-          <TermTable
+          <ServerTable
             rows={withReceipt}
             getKey={(row) => row.id}
             dense
@@ -215,7 +216,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
           />
         </Panel>
         <Panel title="Spend by vendor" sub="Billed in this month" flush>
-          <TermTable
+          <ServerTable
             rows={byVendor.slice(0, 8)}
             getKey={(row) => row.id}
             dense
@@ -231,7 +232,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
 
       <div className="grid gap-3 xl:grid-cols-3">
         <Panel title="Purchase orders" sub="A PO is a promise, not a posting" flush>
-          <TermTable
+          <ServerTable
             rows={orders}
             getKey={(row) => row.id}
             dense
@@ -245,7 +246,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
           />
         </Panel>
         <Panel title="1099 working list" sub={`Paid in ${(period || to).slice(0, 4)}. A list for a preparer, not a filing.`} flush>
-          <TermTable
+          <ServerTable
             rows={nine99.rows}
             getKey={(row) => row.vendorId}
             dense
@@ -267,7 +268,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
           />
         </Panel>
         <Panel title="Inventory at FIFO" sub="Tracked items and what their layers are worth" flush>
-          <TermTable
+          <ServerTable
             rows={tracked}
             getKey={(row) => row.itemId}
             dense
@@ -284,7 +285,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Fixed assets" sub="Straight line. A run charges one month and never twice." flush>
-          <TermTable
+          <ServerTable
             rows={assets}
             getKey={(row) => row.id}
             dense
@@ -299,7 +300,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
           />
         </Panel>
         <Panel title="Time and projects" sub={projectRow?.project ? `${projectRow.project.name} · ${(projectRow.minutes / 60).toFixed(1)} hours` : "No project yet"} flush>
-          <TermTable
+          <ServerTable
             rows={time.slice(0, 10)}
             getKey={(row) => row.id}
             dense

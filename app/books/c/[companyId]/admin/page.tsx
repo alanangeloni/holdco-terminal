@@ -1,4 +1,5 @@
-import { Panel, Tag, TermTable } from "@/components/terminal/kit"
+import { Panel, Tag } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, ComingSoon, Kpis, Status } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
@@ -222,7 +223,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Roles" sub="A Books role sits on top of the company wall. Closing a period needs an approver." flush>
-          <TermTable
+          <ServerTable
             rows={roles}
             getKey={(row) => row.id}
             dense
@@ -258,7 +259,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
         </Panel>
 
         <Panel title="Recurring templates" sub="A run creates the document and moves the next date forward" flush>
-          <TermTable
+          <ServerTable
             rows={recurring}
             getKey={(row) => row.id}
             dense
@@ -290,7 +291,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
 
       <div className="grid gap-3 xl:grid-cols-3">
         <Panel title="Chart of accounts" sub={`${accounts.length} accounts`} flush>
-          <TermTable
+          <ServerTable
             rows={accounts}
             getKey={(row) => row.id}
             dense
@@ -341,7 +342,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
           </div>
         </Panel>
         <Panel title="Fixed assets" sub="Straight line, cost less salvage over the life" flush>
-          <TermTable
+          <ServerTable
             rows={assets}
             getKey={(row) => row.id}
             dense
@@ -358,7 +359,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Projects and time" sub={projects.length ? `${projects.length} projects` : "No projects"} flush>
-          <TermTable
+          <ServerTable
             rows={time.slice(0, 12)}
             getKey={(row) => row.id}
             dense
@@ -373,7 +374,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
           />
         </Panel>
         <Panel title="Inventory" sub="FIFO layers and their remaining value" flush>
-          <TermTable
+          <ServerTable
             rows={tracked}
             getKey={(row) => row.itemId}
             dense
@@ -389,7 +390,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
       </div>
 
       <Panel title="Audit trail" sub="Every change to these books, newest first" flush>
-        <TermTable
+        <ServerTable
           rows={audit}
           getKey={(row) => row.id}
           dense

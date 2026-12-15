@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { PageHead, Panel, Tag, TermTable, Empty, type Column } from "@/components/terminal/kit"
+import { PageHead, Panel, Tag, Empty, type Column } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, Compact, Kpis } from "@/components/books/kit"
 import { BooksWall } from "@/components/books/chrome"
 import { loadBooksContext } from "@/lib/books/page-data"
@@ -115,7 +116,7 @@ export default async function BooksHome() {
         />
 
         <Panel title={context.holdcoWide ? "Every company, side by side" : "Your companies"} sub="Read from the posted ledger at the close. A consolidated figure is the sum of these rows." flush>
-          <TermTable
+          <ServerTable
             rows={summaries}
             columns={columns}
             empty="No company has postings in this period."
@@ -155,7 +156,7 @@ export default async function BooksHome() {
 
         <div className="grid gap-3 xl:grid-cols-2">
           <Panel title="Receivables aging" sub={`As of ${asOf} · what customers still owe, bucketed by days past due`} flush>
-            <TermTable
+            <ServerTable
               rows={aging.rows}
               getKey={(row) => row.partyId}
               dense
@@ -183,7 +184,7 @@ export default async function BooksHome() {
             />
           </Panel>
           <Panel title="Payables aging" sub={`As of ${asOf} · what the companies still owe, bucketed by days past due`} flush>
-            <TermTable
+            <ServerTable
               rows={payable.rows}
               getKey={(row) => row.partyId}
               dense

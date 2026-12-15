@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { Panel, Tag, TermTable, Empty } from "@/components/terminal/kit"
+import { Panel, Tag, Empty } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, Kpis, Status } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect, LineRows } from "@/components/books/forms"
@@ -122,7 +123,7 @@ export default async function LedgerPage({
 
       <div className="grid gap-3 xl:grid-cols-[1.5fr_1fr]">
         <Panel title="Trial balance" sub={`As of ${asOf} · every account with activity`} flush>
-          <TermTable
+          <ServerTable
             rows={trial.rows.filter((row) => Boolean(focusAccount) ? row.accountId === focusAccount : true)}
             getKey={(row) => row.accountId}
             dense
@@ -149,7 +150,7 @@ export default async function LedgerPage({
         </Panel>
 
         <Panel title="Period calendar" sub="Newest first. A closed month is locked." flush>
-          <TermTable
+          <ServerTable
             rows={periodRows}
             getKey={(row) => `${row.companyId}-${row.period}`}
             dense
@@ -257,7 +258,7 @@ export default async function LedgerPage({
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Chart of accounts" sub={`${accounts.length} accounts`} flush>
-          <TermTable
+          <ServerTable
             rows={accounts}
             getKey={(row) => row.id}
             dense
@@ -272,7 +273,7 @@ export default async function LedgerPage({
           />
         </Panel>
         <Panel title="Audit trail" sub="Every posting, void, close, and change, newest first" flush>
-          <TermTable
+          <ServerTable
             rows={audit}
             getKey={(row) => row.id}
             dense

@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { Panel, Tag, TermTable, Empty } from "@/components/terminal/kit"
+import { Panel, Tag, Empty } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, Kpis, Qty, Status, Bar } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect, LineRows } from "@/components/books/forms"
@@ -136,7 +137,7 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
       </div>
 
       <Panel title="Invoices" sub="Newest first. Open one to print it, or void it with a reason that stays on the record." flush>
-        <TermTable
+        <ServerTable
           rows={invoices}
           getKey={(row) => row.id}
           dense
@@ -196,7 +197,7 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
           </div>
         </Panel>
         <Panel title="Sales by item" sub="Revenue lines, ranked" flush>
-          <TermTable
+          <ServerTable
             rows={byItem.slice(0, 10)}
             getKey={(row) => row.id}
             dense
@@ -212,7 +213,7 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Estimates" sub="A quote becomes an invoice without retyping a line" flush>
-          <TermTable
+          <ServerTable
             rows={estimates}
             getKey={(row) => row.id}
             dense
@@ -226,7 +227,7 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
           />
         </Panel>
         <Panel title="Items" sub="Products and services with their own revenue account" flush>
-          <TermTable
+          <ServerTable
             rows={items}
             getKey={(row) => row.id}
             dense

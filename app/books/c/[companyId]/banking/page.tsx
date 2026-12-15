@@ -1,4 +1,5 @@
-import { Panel, Tag, TermTable, Empty } from "@/components/terminal/kit"
+import { Panel, Tag, Empty } from "@/components/terminal/kit"
+import { ServerTable } from "@/components/books/table"
 import { Cash, Kpis } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
@@ -233,7 +234,7 @@ export default async function BankingPage({
                   </ActionForm>
                 )}
               </div>
-              <TermTable
+              <ServerTable
                 rows={reconciliation.transactions}
                 getKey={(row) => row.id}
                 dense
@@ -286,7 +287,7 @@ export default async function BankingPage({
 
         <div className="flex flex-col gap-3">
           <Panel title="Rules" sub="A rule fills in an account on the way in" flush>
-            <TermTable
+            <ServerTable
               rows={rules}
               getKey={(row) => row.id}
               dense
@@ -304,7 +305,7 @@ export default async function BankingPage({
             />
           </Panel>
           <Panel title="Reconciliations" sub="Closed statements stay locked" flush>
-            <TermTable
+            <ServerTable
               rows={reconciliations}
               getKey={(row) => row.id}
               dense
@@ -317,7 +318,7 @@ export default async function BankingPage({
             />
           </Panel>
           <Panel title="Handled" sub={`${handled.length} lines already decided`} flush>
-            <TermTable
+            <ServerTable
               rows={handled.slice(0, 8)}
               getKey={(row) => row.id}
               dense
@@ -334,7 +335,7 @@ export default async function BankingPage({
       </div>
 
       <Panel title="Transfers" sub="Between your own accounts, so no income and no expense" flush>
-        <TermTable
+        <ServerTable
           rows={transfers}
           getKey={(row) => row.id}
           dense
