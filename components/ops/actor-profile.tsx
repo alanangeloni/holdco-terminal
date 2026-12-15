@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Empty, Meter, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
+import { CostAndAllocation } from "@/components/ops/cost-panel"
 import { ActivityRow, ActorBadge, ActorStatusTag, CompanyTag, PlatformTag, PriorityTag, TaskStatusTag, completedWithin, dueLabel, isOverdue, isStale, relativeTime } from "@/components/ops/ui"
 import { api, useOpsActivity, useOpsRoster, useOpsTasks } from "@/lib/ops/client"
 import { companyName } from "@/lib/ops/companies"
@@ -178,6 +179,8 @@ export function ActorProfile({ actorId }: { actorId: string }) {
             )}
           </Panel>
         </div>
+
+        <CostAndAllocation actorId={actorId} />
 
         <div className="grid gap-2 xl:grid-cols-[1.4fr_1fr]">
           <Panel title="Completed work" sub="Newest first, with the company it closed on." bodyClassName="p-0">

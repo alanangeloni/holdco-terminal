@@ -3,21 +3,15 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { Menu, Search, TerminalSquare, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { SearchPalette } from "@/components/shell/search-all"
+import { UndoToast } from "@/components/shell/undo-toast"
 import { OperatorConsole } from "@/components/warroom/console"
 import { SoundToggle } from "@/components/warroom/sound-toggle"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
 import {
   Select,
   SelectContent,
@@ -90,7 +84,6 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   const [operator, setOperator] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [clock, setClock] = useState("")
-  const router = useRouter()
   const pathname = usePathname()
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
@@ -117,12 +110,19 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
+      // Cmd/Ctrl-K is the search palette everywhere, so it is the search palette here.
       if ((event.metaKey || event.ctrlKey) && key === "k") {
+        event.preventDefault()
+        setPalette((open) => !open)
+        return
+      }
+      // Cmd/Ctrl-J is the operator console: desks, tasks and the allocation actions.
+      if ((event.metaKey || event.ctrlKey) && key === "j") {
         event.preventDefault()
         setOperator((open) => !open)
         return
       }
-      // A bare "/" is the old quick search; it now opens the same console.
+      // A bare "/" still opens the console, as it always did.
       if (key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const target = event.target as HTMLElement | null
         const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
@@ -224,18 +224,26 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
             type="button"
             onClick={() => setOperator(true)}
             aria-label="Open the operator console"
-            aria-keyshortcuts="Control+K"
-            title="Operator console (Ctrl K)"
+            aria-keyshortcuts="Control+J"
+            title="Operator console (Ctrl J)"
             className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
           >
             <TerminalSquare className="size-3" />
             <span className="hidden sm:inline">Console</span>
+            <KeyCap>⌘J</KeyCap>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPalette(true)}
+            aria-label="Search everything"
+            aria-keyshortcuts="Control+K"
+            title="Search everything (Ctrl K)"
+            className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
+          >
+            <Search className="size-3" />
+            <span className="hidden sm:inline">Search</span>
             <KeyCap>⌘K</KeyCap>
           </button>
-          <Button variant="outline" size="sm" onClick={() => setPalette(true)}>
-            <Search />
-            <span className="hidden sm:inline">Search</span>
-          </Button>
           <SoundToggle />
           <Link
             href="/switch"
@@ -321,63 +329,8 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
         </SheetContent>
       </Sheet>
 
-      <CommandDialog open={palette} onOpenChange={setPalette} title="Jump" description="Search the portfolio">
-        <CommandInput placeholder="Company, person, customer, invoice, page…" />
-        <CommandList>
-          <CommandEmpty>Nothing matches.</CommandEmpty>
-          <CommandGroup heading="Desks">
-            {navFor(holdcoWide).flatMap((group) => group.items).map((item) => (
-              <CommandItem key={item.href} onSelect={() => { setPalette(false); router.push(item.href) }}>
-                <span className="font-mono text-[10px] text-amber">{item.code}</span>
-                {item.label}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Companies">
-            {book.companies.map((company) => (
-              <CommandItem key={company.id} onSelect={() => { setPalette(false); router.push(`/companies/${company.id}`) }}>
-                {company.name}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="People and agents">
-            {book.people.map((person) => (
-              <CommandItem key={person.id} onSelect={() => { setPalette(false); router.push(holdcoWide ? "/people" : "/operations/team") }}>
-                {person.name}
-                <span className="text-muted-foreground">{person.kind}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Customers">
-            {book.customers.map((customer) => (
-              <CommandItem key={customer.id} onSelect={() => { setPalette(false); router.push(`/companies/${customer.companyId}?tab=receivables`) }}>
-                {customer.name}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Invoices">
-            {book.invoices.map((invoice) => (
-              <CommandItem key={invoice.id} onSelect={() => { setPalette(false); router.push(`/companies/${invoice.companyId}?tab=receivables`) }}>
-                {invoice.number}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Vendors">
-            {book.vendors.map((vendor) => (
-              <CommandItem key={vendor.id} onSelect={() => { setPalette(false); router.push(`/companies/${vendor.companyId}?tab=payables`) }}>
-                {vendor.name}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          <CommandGroup heading="Wiki">
-            {book.pages.map((page) => (
-              <CommandItem key={page.id} onSelect={() => { setPalette(false); router.push(`/companies/${page.companyId}?tab=wiki`) }}>
-                {page.title}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-      </CommandDialog>
+      {palette ? <SearchPalette onClose={() => setPalette(false)} /> : null}
+      <UndoToast />
     </div>
   )
 }

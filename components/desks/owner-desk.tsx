@@ -149,11 +149,28 @@ export function OwnerDesk() {
               </div>
             ) : <Empty>No consolidated month.</Empty>}
           </Panel>
-          <Panel title="Concentration" sub="One name on each side of the P&L.">
-            <div className="grid gap-2 text-xs">
-              <div>Largest customer {topCustomer.name} is {pct(topCustomer.share)} of revenue.</div>
-              <div>Largest vendor {topVendor.name} is {pct(topVendor.share)} of cost.</div>
+          <Panel
+            title="Concentration"
+            sub="A reference. Customer's math is where concentration is read in full."
+            action={
+              <Link href="/demand" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+                Customer&rsquo;s math
+              </Link>
+            }
+          >
+            <div className="grid gap-1 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Largest customer</span>
+                <span className="font-mono tabular-nums">{pct(topCustomer.share)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Largest vendor</span>
+                <span className="font-mono tabular-nums">{pct(topVendor.share)}</span>
+              </div>
             </div>
+            <p className="mt-1.5 border-t border-border pt-1.5 text-[10.5px] text-muted-foreground">
+              The names, the ranked list and the share bars live on Customer&rsquo;s math.
+            </p>
           </Panel>
           <Panel title="Maturity wall" sub="Outstanding balance grouped by the year it matures.">
             {wall.length === 0 ? <Empty>No debt.</Empty> : <TermHBar data={wall} color={palette[4]} />}

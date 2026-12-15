@@ -2,68 +2,140 @@ export interface NavItem {
   href: string
   code: string
   label: string
+  /** One line a newcomer can act on. Shown in the rail tooltip and the search palette. */
+  hint?: string
+  /** A desk a parallel pass still owns: the entry exists, the page says "in progress". */
+  reserved?: "bi"
 }
 
-export const NAV: { group: string; items: NavItem[] }[] = [
+export type NavGroupId = "command" | "portfolio" | "money" | "operations" | "people" | "corporate" | "look"
+
+export interface NavGroup {
+  id: NavGroupId
+  group: string
+  blurb: string
+  items: NavItem[]
+}
+
+/**
+ * THE navigation config. This is the only place a desk is listed.
+ *
+ * The rail, the mobile sheet, the Ctrl+K console, the search palette, the
+ * breadcrumb trail and the page-scope table all read from this file, so a desk
+ * cannot appear in one place and be missing from another. To add a desk: add an
+ * entry here and set its scope in `PAGE_SCOPE` in `lib/ops/access.ts`.
+ *
+ * The grouping follows the job the operator is doing, not the table the data
+ * happens to live in:
+ *
+ *   Command   - what changed, what needs me, what is due
+ *   Portfolio - the companies as a portfolio: structure, pipeline, new bets
+ *   Money     - the books, the cash, the budget, the next dollar
+ *   Operations- the work, the assets behind it, the traffic
+ *   People    - the roster, the goals, the hiring, the command center
+ *   Corporate - the record: dates, risks, minutes, documents, board pack
+ *
+ * Nothing was removed to create this grouping: every href here is a page that
+ * already existed. `/books` landed here as a reserved slot and is now the Books
+ * desk; `/bi` is still a placeholder for work in flight.
+ */
+export const NAV: NavGroup[] = [
   {
-    group: "Picture",
+    id: "command",
+    group: "Command",
+    blurb: "The read on the close, and the queue in front of you.",
     items: [
-      { href: "/", code: "CMD", label: "Command" },
-      { href: "/owner", code: "OWN", label: "Owner's math" },
-      { href: "/demand", code: "DMD", label: "Customer's math" },
-      { href: "/week", code: "WK", label: "My week" },
-      { href: "/capital", code: "CAP", label: "Capital" },
-      { href: "/ideas", code: "ORI", label: "Origination" },
-      { href: "/holdings", code: "HLD", label: "Holdings" },
-      { href: "/alerts", code: "ALR", label: "Alerts" },
+      { href: "/", code: "CMD", label: "War room", hint: "The situation room over the close" },
+      { href: "/brief", code: "BRF", label: "Daily brief", hint: "What changed, what needs you, what is due" },
+      { href: "/alerts", code: "ALR", label: "Alerts", hint: "Everything that crossed a line" },
+      { href: "/notifications", code: "NTF", label: "Notifications", hint: "Unread signals across the book" },
+      { href: "/week", code: "WK", label: "My week", hint: "What lands before Friday" },
     ],
   },
   {
-    group: "Books",
+    id: "portfolio",
+    group: "Portfolio",
+    blurb: "The companies as a portfolio, not as tables.",
     items: [
-      { href: "/financials", code: "P&L", label: "Statements" },
-      { href: "/books", code: "BKS", label: "Books" },
-      { href: "/customers", code: "CUS", label: "Customers" },
-      { href: "/vendors", code: "VEN", label: "Vendors" },
-      { href: "/treasury", code: "CSH", label: "Treasury" },
+      { href: "/holdings", code: "HLD", label: "Holdings", hint: "Who owns whom, and the rollup" },
+      { href: "/ideas", code: "ORI", label: "Origination", hint: "Bets under research, and the ones that were killed" },
+      { href: "/demand", code: "DMD", label: "Customer's math", hint: "Concentration, retention, and the close memo" },
     ],
   },
   {
-    group: "Market",
-    items: [{ href: "/audience", code: "WEB", label: "Audience" }],
-  },
-  {
-    group: "Firm",
+    id: "money",
+    group: "Money",
+    blurb: "The books, the cash, the budget, and the next dollar.",
     items: [
-      { href: "/people", code: "PPL", label: "People" },
-      { href: "/assets", code: "AST", label: "Assets" },
-      { href: "/work", code: "WRK", label: "Work" },
-      { href: "/wiki", code: "DOC", label: "Wiki" },
+      { href: "/financials", code: "P&L", label: "Statements", hint: "The closed month against the budget" },
+      { href: "/treasury", code: "CSH", label: "Treasury", hint: "Cash, debt, loans, runway" },
+      { href: "/owner", code: "OWN", label: "Owner's math", hint: "Owner earnings on capital employed" },
+      { href: "/capital", code: "CAP", label: "Capital", hint: "Allocate the next dollar" },
+      { href: "/scenarios", code: "SCN", label: "Scenarios", hint: "Labeled what-ifs over the closed month" },
+      { href: "/customers", code: "CUS", label: "Customers", hint: "Invoices, aging, and who owes what" },
+      { href: "/vendors", code: "VEN", label: "Vendors", hint: "Bills, aging, and the cost mix" },
+      { href: "/books", code: "BKS", label: "Books", hint: "The double-entry ledger, period close and reports" },
     ],
   },
   {
-    group: "Command center",
+    id: "operations",
+    group: "Operations",
+    blurb: "The work, the assets behind it, and the traffic.",
     items: [
-      { href: "/operations/who", code: "WHO", label: "Who is on what" },
-      { href: "/operations/tasks", code: "TSK", label: "Tasks" },
-      { href: "/operations/collab", code: "CHN", label: "Channels" },
-      { href: "/operations/team", code: "TEA", label: "Roster" },
-      { href: "/operations/activity", code: "ACT", label: "Activity" },
+      { href: "/work", code: "WRK", label: "Work", hint: "The board of everything in flight" },
+      { href: "/routines", code: "RTN", label: "Routines", hint: "The recurring work the book depends on" },
+      { href: "/assets", code: "AST", label: "Assets", hint: "What the companies own besides cash" },
+      { href: "/audience", code: "WEB", label: "Audience", hint: "Traffic, channel mix, and social" },
+      { href: "/audit", code: "LOG", label: "Audit log", hint: "Every write the book recorded" },
     ],
   },
   {
-    group: "Record",
+    id: "people",
+    group: "People & Agents",
+    blurb: "Who is on the book, what they owe, and what they are on.",
     items: [
-      { href: "/corporate", code: "COR", label: "Corporate" },
-      { href: "/scorecard", code: "SCR", label: "Scorecard" },
-      { href: "/reports", code: "RPT", label: "Board pack" },
+      { href: "/operations/who", code: "WHO", label: "Unit board", hint: "Everyone and their current mission" },
+      { href: "/operations/tasks", code: "TSK", label: "Tasks", hint: "The board and the list" },
+      { href: "/operations/collab", code: "CHN", label: "Channels", hint: "Company and holdco rooms" },
+      { href: "/operations/team", code: "TEA", label: "Roster", hint: "Memberships, roles, agent tokens" },
+      { href: "/operations/activity", code: "ACT", label: "Activity", hint: "The global feed" },
+      { href: "/people", code: "PPL", label: "People economics", hint: "Cost, allocation and open roles, linked to each profile" },
+      { href: "/goals", code: "OKR", label: "Goals", hint: "Objectives, key results, and the work behind them" },
+      { href: "/hiring", code: "HIR", label: "Hiring", hint: "Open roles and the candidates against them" },
+      { href: "/scorecard", code: "SCR", label: "Scorecard", hint: "Inputs, outputs, and the gap to target" },
+      { href: "/kpis", code: "KPI", label: "KPI definitions", hint: "Targets, sources, and alert thresholds" },
     ],
   },
   {
+    id: "corporate",
+    group: "Corporate",
+    blurb: "The record that survives the month.",
+    items: [
+      { href: "/corporate", code: "COR", label: "Corporate", hint: "Officers, cap table, filings, risks" },
+      { href: "/meetings", code: "MTG", label: "Meetings & decisions", hint: "What was decided, and when it gets reviewed" },
+      { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
+      { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
+      { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
+      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data", reserved: "bi" },
+    ],
+  },
+  {
+    id: "look",
     group: "Look",
-    items: [{ href: "/styles", code: "STL", label: "Styles" }],
+    blurb: "The skin, not the substance.",
+    items: [{ href: "/styles", code: "STL", label: "Styles", hint: "War Room and every other look" }],
   },
 ]
+
+/**
+ * Old paths that fold into a new home.
+ *
+ * Nothing is retired today: every desk in `NAV` is a page that existed before this
+ * pass or the reserved Ask-the-book slot. The table stays so a future
+ * consolidation declares its redirect in one place, and `lib/preserved.test.ts`
+ * fails if a retired path stops resolving or a redirect points at nothing.
+ */
+export const REDIRECTS: { from: string; to: string; why: string }[] = []
 
 export function navActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/"
@@ -82,12 +154,55 @@ const HOLDCO_ONLY = new Set([
   "/holdings",
   "/treasury",
   "/reports",
+  "/scenarios",
 ])
 
-export function navFor(holdcoWide: boolean) {
+export function navFor(holdcoWide: boolean): NavGroup[] {
   if (holdcoWide) return NAV
   return NAV.map((group) => ({
     ...group,
     items: group.items.filter((item) => !HOLDCO_ONLY.has(item.href)),
   })).filter((group) => group.items.length > 0)
+}
+
+/** Flat desk list, for the console, the palette and the breadcrumbs. */
+export function allNavItems(holdcoWide: boolean) {
+  return navFor(holdcoWide).flatMap((group) => group.items.map((item) => ({ ...item, group: group.group, groupId: group.id })))
+}
+
+export interface Crumb {
+  href: string
+  label: string
+}
+
+/** The breadcrumb trail for a path, derived from the same config. */
+export function crumbsFor(pathname: string): Crumb[] {
+  const trail: Crumb[] = [{ href: "/", label: "Command" }]
+  if (pathname === "/") return trail
+  if (pathname.startsWith("/companies/")) {
+    trail.push({ href: "/holdings", label: "Holdings" }, { href: pathname, label: "Company" })
+    return trail
+  }
+  if (pathname.startsWith("/holdings/")) {
+    trail.push({ href: "/holdings", label: "Holdings" }, { href: pathname, label: "Rollup" })
+    return trail
+  }
+  if (pathname.startsWith("/operations/team/")) {
+    trail.push({ href: "/operations/team", label: "Roster" }, { href: pathname, label: "Profile" })
+    return trail
+  }
+  if (pathname.startsWith("/operations/tasks/")) {
+    trail.push({ href: "/operations/tasks", label: "Tasks" }, { href: pathname, label: "Task" })
+    return trail
+  }
+  const match = allNavItems(true)
+    .filter((item) => item.href !== "/" && (pathname === item.href || pathname.startsWith(`${item.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0]
+  if (match) {
+    if (match.groupId !== "command") trail.push({ href: match.href, label: match.group })
+    trail.push({ href: match.href, label: match.label })
+    return trail
+  }
+  trail.push({ href: pathname, label: pathname.replace(/^\//, "").replace(/-/g, " ") || "Desk" })
+  return trail
 }

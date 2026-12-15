@@ -2,14 +2,22 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { seed } from "../lib/seed"
+import { NAV, REDIRECTS, allNavItems, navFor } from "./nav"
 
 /**
  * Preservation guard. `lib/preserved-baseline.json` was captured from `origin/main`
  * before any of this work landed. It holds every route and every leaf value in the
  * seeded book. This test fails if a route, table, field, or seed value disappears.
  *
- * The one allowed change is the demo holdco rename, and the baseline already carries
- * the new name, so the comparison is exact.
+ * `lib/display-baseline.json` was captured the same way and holds every label the
+ * desks printed as a named fact: the stat labels, the panel titles, the table
+ * column headers and the readout labels. This pass was allowed to consolidate a
+ * duplicate *display*, so the rule is not "the same table still exists on the same
+ * page" but the stronger, easier-to-check one: every one of those labels is still
+ * rendered somewhere in the app.
+ *
+ * The one allowed change to the book is the demo holdco rename, and the baseline
+ * already carries the new name, so the comparison is exact.
  */
 
 const APP = join(process.cwd(), "app")
@@ -18,6 +26,12 @@ const baseline = JSON.parse(readFileSync(join(process.cwd(), "lib/preserved-base
   sourceCommit: string
   routes: string[]
   book: Record<string, unknown>
+}
+
+const display = JSON.parse(readFileSync(join(process.cwd(), "lib/display-baseline.json"), "utf8")) as {
+  capturedFrom: string
+  allLabels: string[]
+  routes: Record<string, string[]>
 }
 
 function collectRoutes(dir: string, base = ""): string[] {
@@ -48,6 +62,21 @@ function flatten(value: unknown, path = "", out: Record<string, unknown> = {}) {
   }
   out[path] = value
   return out
+}
+
+/** Every tsx/ts file under `components` and `app`, read once. */
+function componentText() {
+  const files: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      if (statSync(full).isDirectory()) walk(full)
+      else if (/\.(tsx|ts)$/.test(entry)) files.push(full)
+    }
+  }
+  walk(join(process.cwd(), "components"))
+  walk(APP)
+  return files.map((file) => readFileSync(file, "utf8")).join("\n")
 }
 
 describe("nothing is removed", () => {
@@ -100,3 +129,127 @@ describe("nothing is removed", () => {
     }
   })
 })
+
+describe("every old route still resolves", () => {
+  it("serves a page for every baseline route that was not redirected", () => {
+    const pages = new Set(["/", ...collectRoutes(APP)])
+    const redirected = new Set(REDIRECTS.map((row) => row.from))
+    const unresolved = baseline.routes.filter((route) => !pages.has(route) && !redirected.has(route))
+    expect(unresolved).toEqual([])
+  })
+
+  it("points every redirect at a route that exists", () => {
+    const pages = new Set(["/", ...collectRoutes(APP)])
+    for (const row of REDIRECTS) {
+      expect(pages.has(row.to), `${row.from} -> ${row.to}`).toBe(true)
+      expect(row.why.length).toBeGreaterThan(10)
+    }
+  })
+
+  it("lists every nav target as a real page", () => {
+    const pages = new Set(["/", ...collectRoutes(APP)])
+    const broken = NAV.flatMap((group) => group.items).filter((item) => !pages.has(item.href))
+    expect(broken.map((item) => item.href)).toEqual([])
+  })
+
+  it("keeps the reserved Ask-the-book slot in the nav, with a route behind it", () => {
+    const pages = new Set(["/", ...collectRoutes(APP)])
+    const reserved = NAV.flatMap((group) => group.items).filter((item) => item.reserved)
+    expect(reserved.map((item) => item.reserved)).toEqual(["bi"])
+    for (const item of reserved) expect(pages.has(item.href)).toBe(true)
+    // Books sits under Money, the slot the accounting pass was promised, and it is no
+    // longer reserved: the desk behind it is built.
+    const money = NAV.find((group) => group.id === "money")
+    const books = money?.items.filter((item) => item.href === "/books") ?? []
+    expect(books.length).toBe(1)
+    expect(books[0].reserved).toBeUndefined()
+  })
+})
+
+describe("every displayed metric is still displayed somewhere", () => {
+  const text = componentText()
+
+  it("still prints every label the desks printed at the branch point", () => {
+    const missing = display.allLabels.filter((label) => !text.includes(label))
+    expect(missing).toEqual([])
+  })
+
+  it("still prints the labels that were unique to a consolidated panel", () => {
+    // These are the labels a duplicate display could plausibly have taken with it
+    // when its table was folded into a compact reference. They are checked by name
+    // so a future dedupe cannot quietly drop one.
+    for (const label of ["Inputs the team controls", "Outputs that follow", "Customer concentration", "Largest customer", "Largest vendor"]) {
+      expect(text.includes(label), label).toBe(true)
+    }
+  })
+
+  it("keeps every collection a desk can render", () => {
+    const book = seed() as unknown as Record<string, unknown>
+    for (const key of [
+      "statements",
+      "customers",
+      "invoices",
+      "vendors",
+      "bills",
+      "deals",
+      "bankAccounts",
+      "debt",
+      "loans",
+      "assets",
+      "people",
+      "allocations",
+      "roles",
+      "work",
+      "pages",
+      "kpis",
+      "objectives",
+      "events",
+      "risks",
+      "capTable",
+      "posts",
+      "costLines",
+      "memos",
+      "checks",
+    ]) {
+      expect(Array.isArray(book[key]), key).toBe(true)
+      expect((book[key] as unknown[]).length, key).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe("the navigation config is the only place a desk is listed", () => {
+  it("has no duplicate href across groups", () => {
+    const hrefs = NAV.flatMap((group) => group.items.map((item) => item.href))
+    expect(hrefs.length).toBe(new Set(hrefs).size)
+  })
+
+  it("gives every desk a code, a label and a hint", () => {
+    for (const item of allNavItems(true)) {
+      expect(item.code.length, item.href).toBeGreaterThanOrEqual(2)
+      expect(item.label.length, item.href).toBeGreaterThan(2)
+      expect(item.hint?.length ?? 0, item.href).toBeGreaterThan(8)
+    }
+  })
+
+  it("still hides the holdco-only desks from a company member", () => {
+    const wide = allNavItems(true).map((item) => item.href)
+    const narrow = new Set(allNavItems(false).map((item) => item.href))
+    for (const href of ["/owner", "/treasury", "/capital", "/reports", "/holdings", "/scenarios"]) {
+      expect(wide, href).toContain(href)
+      expect(narrow.has(href), href).toBe(false)
+    }
+    // ...and leaves the company desks in place.
+    for (const href of ["/", "/financials", "/customers", "/operations/who", "/work"]) {
+      expect(narrow.has(href), href).toBe(true)
+    }
+    // Books is a company desk now: a member opens their own companies read-only. The
+    // consolidated rollup inside it is refused on the server, not by a hidden nav slot.
+    expect(narrow.has("/books")).toBe(true)
+  })
+
+  it("keeps navFor stable for both scopes", () => {
+    expect(navFor(true)).toBe(NAV)
+    expect(navFor(false).every((group) => group.items.length > 0)).toBe(true)
+  })
+})
+

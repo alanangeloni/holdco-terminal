@@ -91,10 +91,10 @@ export function TeamPage() {
   return (
     <div>
       <PageHead
-        kicker="Command center"
-        title="Roster and members"
-        job="One roster for the people and the agents, with the companies each one may see."
-        lede="A company member only reaches the companies on their list. Owners and admins reach the whole holding company. Every agent gets its own token, stored hashed and shown once."
+        kicker="People & Agents"
+        title="People & Agents"
+        job="The roster: one identity record for every person and agent, with the companies each one may see."
+        lede="This is the canonical record — name, title, platform, access role, companies, status, check-ins, tasks and tokens — and the one the walls and the agent API resolve against. Cost and allocation live on People economics and appear on each profile."
         actions={
           canManage ? (
             <Button size="sm" onClick={() => setCreating(true)}>
@@ -130,7 +130,7 @@ export function TeamPage() {
           {error ? <span className="font-mono text-[10px] text-down">{error}</span> : null}
         </div>
 
-        <Panel title={`${rows.length} on the roster`} sub="Select a row for the profile, or use edit to change the companies and the role." bodyClassName="p-0">
+        <Panel title="Roster and members" sub={`${rows.length} on the roster. Select a row for the profile, or use edit to change the companies and the role.`} bodyClassName="p-0">
           <TermTable
             rows={rows}
             getKey={(row) => row.id}

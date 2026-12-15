@@ -120,10 +120,6 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/corporate": "company",
   "/scorecard": "company",
   "/reports": "holdco",
-  // Books is reachable by everyone: the ledger behind it is pruned to the session's
-  // companies, and every consolidated or cross-company view inside it checks for a
-  // holdco-wide principal on the server before it reads a row.
-  "/books": "company",
   "/styles": "open",
   "/operations/team": "company",
   "/operations/who": "company",
@@ -131,6 +127,26 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/operations/activity": "company",
   "/operations/collab": "company",
   "/operations/settings": "holdco",
+  // The new desks all read the scoped book, so a member sees only their own
+  // companies on them and the wall is carried by `filterBook` rather than by the
+  // page gate.
+  "/brief": "company",
+  "/notifications": "company",
+  "/meetings": "company",
+  "/routines": "company",
+  "/audit": "company",
+  "/kpis": "company",
+  "/documents": "company",
+  "/scenarios": "holdco",
+  "/goals": "company",
+  "/hiring": "company",
+  // Books is reachable by every session: a member opens their own companies' books
+  // read-only, and every write inside checks the Books role on the server. A
+  // consolidated or cross-company view is refused to a member by
+  // `assertConsolidated` in `lib/books/access.ts` rather than by this page gate,
+  // because the gate cannot tell a company page from the rollup.
+  "/books": "company",
+  "/bi": "company",
 }
 
 export function pageScopeFor(pathname: string): PageScope {

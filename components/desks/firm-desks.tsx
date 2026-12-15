@@ -176,10 +176,10 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
     <div>
       {embedded ? null : (
         <PageHead
-          kicker="Firm"
-          title="People and agents"
-          job="See who is on the book and what an open role adds."
-          lede="Allocation is the assignment. Home company is where they sit."
+          kicker="People & Agents"
+          title="People economics"
+          job="What the people and agents on the book cost, and where their time is allocated."
+          lede="Identity, access, tokens and work live on the roster. This desk keeps the economics and links each row to its profile."
           actions={
             <Button size="sm" onClick={() => setOpen(true)}>
               Add person or agent
@@ -228,10 +228,19 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
             </div>
           ))}
         </Panel>
-        <Panel title="Roster" sub="Allocation is the assignment; home company is where they sit." bodyClassName="p-0">
+        <Panel
+          title="Roster"
+          sub="Economics only: cost, allocation and home company. Identity, access and work live on the roster profile this links to."
+          bodyClassName="p-0"
+          action={
+            <Link href="/operations/team" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
+              Roster
+            </Link>
+          }
+        >
           <TermTable
             rows={people}
-            empty="Nobody on this roster yet."
+            empty="Nobody on this register yet."
             getKey={(row) => row.id}
             dense
             maxHeight={420}
@@ -239,12 +248,22 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
               {
                 key: "name",
                 header: "Name",
-                render: (row) => (
-                  <span className="flex items-center gap-1.5 whitespace-nowrap">
-                    <Tag tone={row.kind === "agent" ? "info" : "warn"}>{row.kind === "agent" ? "AG" : "HM"}</Tag>
-                    {row.name}
-                  </span>
-                ),
+                render: (row) =>
+                  row.actorId ? (
+                    <Link href={`/operations/team/${row.actorId}`} className="flex items-center gap-1.5 whitespace-nowrap hover:text-amber">
+                      <Tag tone={row.kind === "agent" ? "info" : "warn"}>{row.kind === "agent" ? "AG" : "HM"}</Tag>
+                      <span className="truncate">{row.name}</span>
+                      <span className="font-mono text-[9px] text-amber/70" title="Linked to its roster profile">
+                        ↗
+                      </span>
+                    </Link>
+                  ) : (
+                    <span className="flex items-center gap-1.5 whitespace-nowrap" title="No roster identity matched this name exactly">
+                      <Tag tone={row.kind === "agent" ? "info" : "warn"}>{row.kind === "agent" ? "AG" : "HM"}</Tag>
+                      <span className="truncate">{row.name}</span>
+                      <span className="font-mono text-[9px] text-muted-foreground">unlinked</span>
+                    </span>
+                  ),
               },
               { key: "role", header: "Role", render: (row) => <span className="text-muted-foreground">{row.role}</span> },
               {
@@ -263,8 +282,9 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
                   </span>
                 ),
               },
+              { key: "home", header: "Home", render: (row) => <span className="text-muted-foreground">{book.companies.find((company) => company.id === row.homeCompanyId)?.name ?? "—"}</span> },
               { key: "reports", header: "Reports to", render: (row) => <span className="text-muted-foreground">{book.people.find((person) => person.id === row.reportsToId)?.name ?? "—"}</span> },
-              { key: "cost", header: "Annual cost", align: "right", render: (row) => <Num value={row.annualCost} /> },
+              { key: "cost", header: "Annual cost", align: "right", sort: (row) => row.annualCost, render: (row) => <Num value={row.annualCost} /> },
               { key: "runs", header: "Runs / mo", align: "right", render: (row) => (row.kind === "agent" ? `${row.runtime} · ${row.monthlyRuns}` : "—") },
               { key: "act", header: "", align: "right", render: (row) => <MiniActions onDelete={() => setConfirm(row.id)} /> },
             ]}
