@@ -1,0 +1,318 @@
+"use client"
+
+import type { ReactElement } from "react"
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
+import { compactMoney, monthTick, pct } from "@/lib/format"
+import { CHART_FALLBACK, useChartTheme, type ChartTheme } from "./theme"
+
+/**
+ * The charts themselves.
+ *
+ * This module is the only place the charting library is imported, and it is only
+ * ever reached through `components/charts/charts.tsx`, which loads it lazily. A
+ * desk that renders a table on first paint therefore ships no chart code at all;
+ * the chart arrives a moment later in its own chunk. Every export, prop and
+ * default in here is identical to what the eager version exposed, so no desk had
+ * to change to get the split.
+ */
+
+export function ChartBox({
+  height = "h-56",
+  empty,
+  children,
+  emptyLabel = "No closed months in this window. Enter a statement to draw the chart.",
+}: {
+  height?: string
+  empty?: boolean
+  children: ReactElement
+  emptyLabel?: string
+}) {
+  if (empty) return <p className="px-2 py-8 text-sm text-muted-foreground">{emptyLabel}</p>
+  return (
+    <div className={height}>
+      <ResponsiveContainer width="100%" height="100%">
+        {children}
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+function useTheme() {
+  return useChartTheme()
+}
+
+function useAxisTick() {
+  const theme = useTheme()
+  return { fill: theme.muted, fontSize: 10, fontFamily: theme.font }
+}
+
+function Grid({ orientation = "horizontal" }: { orientation?: "horizontal" | "vertical" }) {
+  const theme = useTheme()
+  return (
+    <CartesianGrid
+      stroke={theme.border}
+      strokeDasharray="2 4"
+      vertical={orientation === "vertical"}
+      horizontal={orientation === "horizontal"}
+    />
+  )
+}
+
+function useTip() {
+  const theme = useTheme()
+  return {
+    contentStyle: {
+      background: theme.card,
+      border: `1px solid ${theme.border}`,
+      borderRadius: theme.radius,
+      fontSize: 11,
+      color: theme.foreground,
+      fontFamily: theme.font,
+      padding: "4px 8px",
+      boxShadow: "0 6px 18px rgba(0,0,0,0.35)",
+    },
+    labelStyle: { color: theme.amber, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase" as const },
+    itemStyle: { color: theme.foreground, fontVariantNumeric: "tabular-nums" },
+    cursor: { fill: "transparent", stroke: theme.border, strokeDasharray: "2 3" },
+  }
+}
+
+function X({ dataKey = "period" }: { dataKey?: string }) {
+  const theme = useTheme()
+  const axisTick = useAxisTick()
+  return (
+    <XAxis
+      dataKey={dataKey}
+      tick={axisTick}
+      axisLine={{ stroke: theme.border }}
+      tickLine={false}
+      minTickGap={20}
+      tickFormatter={(value) => (String(value).includes("-") ? monthTick(String(value)) : String(value))}
+      interval="preserveStartEnd"
+    />
+  )
+}
+
+function Y({ money = true, percent = false }: { money?: boolean; percent?: boolean }) {
+  const axisTick = useAxisTick()
+  return (
+    <YAxis
+      tick={axisTick}
+      axisLine={false}
+      tickLine={false}
+      width={52}
+      tickFormatter={(value) => (percent ? pct(Number(value), 0) : money ? compactMoney(Number(value)) : String(value))}
+    />
+  )
+}
+
+function legendStyle(theme: ChartTheme) {
+  return {
+    fontSize: 10,
+    color: theme.muted,
+    fontFamily: theme.font,
+    textTransform: "uppercase" as const,
+    letterSpacing: "0.08em",
+  }
+}
+
+export interface Series {
+  key: string
+  name: string
+  color: string
+}
+
+export function TermLine({
+  data,
+  series,
+  height,
+  dual = false,
+  zeroLine = false,
+}: {
+  data: Record<string, string | number>[]
+  series: Series[]
+  height?: string
+  dual?: boolean
+  zeroLine?: boolean
+}) {
+  const theme = useTheme()
+  const axisTick = useAxisTick()
+  const tipStyle = useTip()
+  return (
+    <ChartBox height={height} empty={!data.length}>
+      <LineChart data={data} margin={{ top: 10, right: dual ? 4 : 8, left: 0, bottom: 0 }}>
+        <Grid />
+        <X />
+        <Y />
+        {zeroLine ? <ReferenceLine y={0} stroke={theme.border} /> : null}
+        {dual ? (
+          <YAxis yAxisId="right" orientation="right" tick={axisTick} axisLine={false} tickLine={false} width={48} tickFormatter={(value) => compactMoney(Number(value))} />
+        ) : null}
+        <Tooltip {...tipStyle} formatter={(value) => compactMoney(Number(value))} />
+        <Legend verticalAlign="top" height={22} iconType="plainline" wrapperStyle={legendStyle(theme)} />
+        {series.map((item, index) => (
+          <Line
+            key={item.key}
+            yAxisId={dual && index > 0 ? "right" : 0}
+            type={theme.curve}
+            dataKey={item.key}
+            name={item.name}
+            stroke={item.color}
+            strokeWidth={1.6}
+            dot={false}
+            activeDot={{ r: 2.5, strokeWidth: 0, fill: item.color }}
+          />
+        ))}
+      </LineChart>
+    </ChartBox>
+  )
+}
+
+export function TermArea({ data, dataKey, name, color, height }: { data: Record<string, string | number>[]; dataKey: string; name: string; color?: string; height?: string }) {
+  const theme = useTheme()
+  const tipStyle = useTip()
+  const stroke = color ?? theme.palette[0]
+  return (
+    <ChartBox height={height} empty={!data.length}>
+      <AreaChart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+        <Grid />
+        <X />
+        <Y />
+        <Tooltip {...tipStyle} formatter={(value) => compactMoney(Number(value))} />
+        <Area type={theme.curve} dataKey={dataKey} name={name} stroke={stroke} fill={stroke} fillOpacity={0.18} strokeWidth={1.6} />
+      </AreaChart>
+    </ChartBox>
+  )
+}
+
+export function TermBars({ data, series, height }: { data: Record<string, string | number>[]; series: Series[]; height?: string }) {
+  const theme = useTheme()
+  const tipStyle = useTip()
+  return (
+    <ChartBox height={height} empty={!data.length}>
+      <BarChart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+        <Grid />
+        <X />
+        <Y />
+        <Tooltip {...tipStyle} formatter={(value) => compactMoney(Number(value))} />
+        <Legend verticalAlign="top" height={22} iconType="square" wrapperStyle={legendStyle(theme)} />
+        {series.map((item) => (
+          <Bar key={item.key} dataKey={item.key} name={item.name} fill={item.color} maxBarSize={18} />
+        ))}
+      </BarChart>
+    </ChartBox>
+  )
+}
+
+export function TermStacked({ data, series, height, area = false }: { data: Record<string, string | number>[]; series: Series[]; height?: string; area?: boolean }) {
+  const theme = useTheme()
+  const tipStyle = useTip()
+  const Chart = area ? AreaChart : BarChart
+  return (
+    <ChartBox height={height} empty={!data.length}>
+      <Chart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+        <Grid />
+        <X />
+        <Y />
+        <Tooltip {...tipStyle} formatter={(value) => compactMoney(Number(value))} />
+        <Legend verticalAlign="top" height={22} iconType="square" wrapperStyle={legendStyle(theme)} />
+        {series.map((item) =>
+          area ? (
+            <Area key={item.key} type={theme.curve} dataKey={item.key} name={item.name} stackId="a" stroke={item.color} fill={item.color} fillOpacity={0.75} />
+          ) : (
+            <Bar key={item.key} dataKey={item.key} name={item.name} stackId="a" fill={item.color} maxBarSize={22} />
+          ),
+        )}
+      </Chart>
+    </ChartBox>
+  )
+}
+
+export function TermHBar({ data, color, height = "h-56", moneyAxis = true }: { data: { name: string; value: number }[]; color?: string; height?: string; moneyAxis?: boolean }) {
+  const theme = useTheme()
+  const axisTick = useAxisTick()
+  const tipStyle = useTip()
+  const fill = color ?? theme.palette[0]
+  return (
+    <ChartBox height={height} empty={!data.length}>
+      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 14, left: 6, bottom: 0 }}>
+        <Grid orientation="vertical" />
+        <XAxis type="number" tick={axisTick} axisLine={{ stroke: theme.border }} tickLine={false} tickFormatter={(value) => (moneyAxis ? compactMoney(Number(value)) : String(value))} />
+        <YAxis type="category" dataKey="name" tick={axisTick} axisLine={false} tickLine={false} width={112} />
+        <Tooltip {...tipStyle} formatter={(value) => (moneyAxis ? compactMoney(Number(value)) : String(value))} />
+        <Bar dataKey="value" fill={fill} maxBarSize={13} />
+      </BarChart>
+    </ChartBox>
+  )
+}
+
+export function TermWaterfall({ data }: { data: { name: string; base: number; rise: number; fall: number }[] }) {
+  const theme = useTheme()
+  const tipStyle = useTip()
+  return (
+    <ChartBox empty={!data.length}>
+      <BarChart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+        <Grid />
+        <X dataKey="name" />
+        <Y />
+        <Tooltip {...tipStyle} formatter={(value, name) => (name === "base" ? [null, null] : [compactMoney(Number(value)), name])} />
+        <Bar dataKey="base" stackId="a" fill="transparent" legendType="none" />
+        <Bar dataKey="rise" name="Up" stackId="a" fill={theme.up} maxBarSize={26} />
+        <Bar dataKey="fall" name="Down" stackId="a" fill={theme.down} maxBarSize={26} />
+      </BarChart>
+    </ChartBox>
+  )
+}
+
+export function TermCombo({ data }: { data: { period: string; revenue: number; grossMargin: number }[] }) {
+  const theme = useTheme()
+  const axisTick = useAxisTick()
+  const tipStyle = useTip()
+  return (
+    <ChartBox empty={!data.length}>
+      <ComposedChart data={data} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+        <Grid />
+        <X />
+        <Y />
+        <YAxis yAxisId="right" orientation="right" tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(value) => pct(Number(value), 0)} />
+        <Tooltip {...tipStyle} />
+        <Legend verticalAlign="top" height={22} iconType="square" wrapperStyle={legendStyle(theme)} />
+        <Bar yAxisId={0} dataKey="revenue" name="Revenue" fill={theme.palette[0]} maxBarSize={18} />
+        <Line yAxisId="right" type={theme.curve} dataKey="grossMargin" name="Gross margin" stroke={theme.palette[1]} strokeWidth={1.6} dot={false} />
+      </ComposedChart>
+    </ChartBox>
+  )
+}
+
+/** Unchanged on purpose: the sparkline keeps its own behaviour. */
+export function Spark({ data, color }: { data: number[]; color?: string }) {
+  const theme = useTheme()
+  const rows = data.map((value, index) => ({ index, value }))
+  if (!rows.length) return <span className="text-muted-foreground">—</span>
+  return (
+    <div className="h-7 w-24">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={rows}>
+          <Line type={theme.curve} dataKey="value" stroke={color ?? theme.palette[0]} strokeWidth={1.3} dot={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+export { CHART_FALLBACK }
