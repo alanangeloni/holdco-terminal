@@ -8,6 +8,7 @@ import { Empty, Meter, PageHead, Panel, Stat, StatStrip, Tag } from "@/component
 import { monthLabel, pct } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
+import { live } from "@/lib/archive"
 
 /**
  * Goals and key results.
@@ -27,7 +28,7 @@ export function GoalsDesk() {
   const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
 
   const objectives = useMemo(
-    () => [...book.objectives].sort((a, b) => a.quarter.localeCompare(b.quarter) || a.title.localeCompare(b.title)),
+    () => [...live(book.objectives)].sort((a, b) => a.quarter.localeCompare(b.quarter) || a.title.localeCompare(b.title)),
     [book.objectives],
   )
   const average = objectives.length ? objectives.reduce((sum, row) => sum + row.progress, 0) / objectives.length : 0

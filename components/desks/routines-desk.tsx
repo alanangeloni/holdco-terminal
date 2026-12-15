@@ -10,6 +10,7 @@ import { monthLabel, todayISO } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import type { Cadence } from "@/lib/types"
+import { live } from "@/lib/archive"
 
 const CADENCES: Cadence[] = ["daily", "weekly", "monthly", "quarterly"]
 
@@ -35,7 +36,7 @@ export function RoutinesDesk() {
 
   const rows = useMemo(
     () =>
-      [...book.routines]
+      [...live(book.routines)]
         .map((routine) => ({ routine, status: routineStatus(routine.nextDue, today), gap: daysApart(routine.nextDue, today) }))
         .sort((a, b) => b.gap - a.gap),
     [book.routines, today],

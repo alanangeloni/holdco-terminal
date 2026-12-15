@@ -7,7 +7,6 @@ import { BiAskButton } from "@/components/bi/ask-button"
 import { ChartBullet, ChartLine, ChartWaterfall } from "@/components/desks/overview-charts"
 import { RecordSheet } from "@/components/editing/record-sheet"
 import { EditButton } from "@/components/editing/record-sheet"
-import { Button } from "@/components/ui/button"
 import { Spark } from "@/components/charts/charts"
 import { Empty, Meter, Num, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { derivePnl, statementAt, waterfall } from "@/lib/metrics"
@@ -90,18 +89,18 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <BiAskButton question={`How is ${company.name} doing this close?`} />
-            <Button size="sm" variant="outline" onClick={() => setSheet({ kind: "work", record: null })}>
-              Add task
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setSheet({ kind: "meetings", record: null })}>
-              Log decision
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setSheet({ kind: "kpis", record: null })}>
-              Add KPI
-            </Button>
-            <Button size="sm" onClick={() => setSheet({ kind: "companies", record: { ...company } })}>
-              Edit profile
-            </Button>
+            <EditButton collection="work" companyId={company.id} size="sm" variant="outline" label="Add task" onClick={() => setSheet({ kind: "work", record: null })} />
+            <EditButton collection="meetings" companyId={company.id} size="sm" variant="outline" label="Log decision" onClick={() => setSheet({ kind: "meetings", record: null })} />
+            <EditButton collection="kpis" companyId={company.id} size="sm" variant="outline" label="Add KPI" onClick={() => setSheet({ kind: "kpis", record: null })} />
+            {/* The profile is a holdco write, so the control does not exist for a
+                member: the wall is enforced on the server and reflected here. */}
+            <EditButton
+              collection="companies"
+              size="sm"
+              variant="default"
+              label="Edit profile"
+              onClick={() => setSheet({ kind: "companies", record: { ...company } })}
+            />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 font-mono text-[10px]">

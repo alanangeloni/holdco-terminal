@@ -17,6 +17,7 @@ import { useScopedBook } from "@/lib/scope"
 import type { ConsolidationMode, Span } from "@/lib/types"
 import { holdcoCompanies, seriesFor, snapshotFor } from "@/lib/view"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { live } from "@/lib/archive"
 
 export function CorporateDesk({ companyId, embedded = false }: { companyId?: string; embedded?: boolean }) {
   const book = useScopedBook()
@@ -25,8 +26,8 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
   const [sheet, setSheet] = useState<{ collection: "events" | "risks"; record: Record<string, unknown> } | null>(null)
   const companies = book.companies.filter((company) => !companyId || company.id === companyId)
   const ids = new Set(companies.map((company) => company.id))
-  const events = book.events.filter((event) => ids.has(event.companyId)).sort((a, b) => a.due.localeCompare(b.due))
-  const risks = book.risks.filter((risk) => ids.has(risk.companyId))
+  const events = live(book.events).filter((event) => ids.has(event.companyId)).sort((a, b) => a.due.localeCompare(b.due))
+  const risks = live(book.risks).filter((risk) => ids.has(risk.companyId))
   const caps = book.capTable.filter((row) => ids.has(row.companyId))
   const officers = companies.flatMap((company) => company.officers.map((officer) => ({ company, officer })))
   const openRisks = risks.filter((risk) => risk.status !== "closed")
@@ -187,8 +188,8 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
 export function ScorecardDesk({ companyId, embedded = false }: { companyId?: string; embedded?: boolean }) {
   const book = useScopedBook()
   const [open, setOpen] = useState(false)
-  const kpis = book.kpis.filter((kpi) => !companyId || kpi.companyId === companyId)
-  const objectives = book.objectives.filter((objective) => !companyId || objective.companyId === companyId)
+  const kpis = live(book.kpis).filter((kpi) => !companyId || kpi.companyId === companyId)
+  const objectives = live(book.objectives).filter((objective) => !companyId || objective.companyId === companyId)
   const missed = kpis.filter((kpi) => kpiMiss(kpi.direction, kpi.actual, kpi.target))
   return (
     <div>

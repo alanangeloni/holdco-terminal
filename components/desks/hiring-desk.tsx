@@ -8,6 +8,7 @@ import { monthLabel } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import type { CandidateStage } from "@/lib/types"
+import { live } from "@/lib/archive"
 
 const STAGES: CandidateStage[] = ["sourced", "screen", "interview", "offer", "hired", "passed"]
 
@@ -37,11 +38,11 @@ export function HiringDesk() {
   const [sheet, setSheet] = useState<{ collection: "candidates" | "roles"; record: Record<string, unknown> | null } | null>(null)
 
   const candidates = useMemo(
-    () => [...book.candidates].filter((row) => stage === "all" || row.stage === stage).sort((a, b) => b.updated.localeCompare(a.updated)),
+    () => [...live(book.candidates)].filter((row) => stage === "all" || row.stage === stage).sort((a, b) => b.updated.localeCompare(a.updated)),
     [book.candidates, stage],
   )
-  const openRoles = book.roles.filter((role) => role.status !== "filled")
-  const inFlight = book.candidates.filter((row) => row.stage !== "passed" && row.stage !== "hired")
+  const openRoles = live(book.roles).filter((role) => role.status !== "filled")
+  const inFlight = live(book.candidates).filter((row) => row.stage !== "passed" && row.stage !== "hired")
 
   const submit = () => {
     if (!name.trim() || !roleId) return

@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from "react"
 import { usePortfolio, captureUndo, snapshotData } from "@/lib/store"
 import { requestWrite } from "@/lib/ops/edit-client"
-import { EDITABLE, ruleFor, type WriteKind } from "@/lib/ops/edit"
+import { ARCHIVABLE, EDITABLE, ruleFor, type WriteKind } from "@/lib/ops/edit"
 
 /**
  * Applying a write.
@@ -341,26 +341,6 @@ function useAppliers(): Record<string, Applier> {
     } as Record<string, Applier>
   }, [state])
 }
-
-/** The collections whose rows carry an archive flag this interface can set. */
-const ARCHIVABLE = new Set([
-  "work",
-  "objectives",
-  "kpis",
-  "kpiDefs",
-  "routines",
-  "candidates",
-  "roles",
-  "deals",
-  "customers",
-  "vendors",
-  "assets",
-  "risks",
-  "documents",
-  "people",
-  "invoices",
-  "bills",
-])
 
 export function useRecordWrite(collection: string) {
   const apply = useAppliers()

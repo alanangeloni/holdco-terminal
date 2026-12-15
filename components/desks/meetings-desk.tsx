@@ -12,6 +12,7 @@ import { monthLabel, todayISO } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import type { DecisionStatus, MeetingKind } from "@/lib/types"
+import { live } from "@/lib/archive"
 
 const KIND_LABEL: Record<MeetingKind, string> = {
   board: "Board",
@@ -49,7 +50,7 @@ export function MeetingsDesk() {
   const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
 
   const meetings = useMemo(
-    () => [...book.meetings].sort((a, b) => b.at.localeCompare(a.at) || a.title.localeCompare(b.title)),
+    () => [...live(book.meetings)].sort((a, b) => b.at.localeCompare(a.at) || a.title.localeCompare(b.title)),
     [book.meetings],
   )
   const selected = meetings.find((row) => row.id === picked) ?? meetings[0] ?? null

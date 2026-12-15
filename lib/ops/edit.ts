@@ -365,6 +365,33 @@ export const EDITABLE: Record<string, CollectionRule> = {
   },
 }
 
+/**
+ * The collections whose rows carry an archive flag.
+ *
+ * Archiving is the default way to retire a row: it keeps the record, keeps every
+ * calculation that reads it unchanged, and hides it from the desk's own list. A
+ * collection that is not here is one where "archive" would have no meaning — a
+ * statement month, an invoice, a company profile — and so has no archive action.
+ */
+export const ARCHIVABLE = new Set([
+  "work",
+  "objectives",
+  "kpis",
+  "kpiDefs",
+  "routines",
+  "candidates",
+  "roles",
+  "deals",
+  "customers",
+  "vendors",
+  "assets",
+  "risks",
+  "documents",
+  "people",
+  "invoices",
+  "bills",
+])
+
 /** The collections a member may never write, whatever their company. */
 export const HOLDCO_ONLY_COLLECTIONS = Object.values(EDITABLE)
   .filter((rule) => rule.holdcoOnly)

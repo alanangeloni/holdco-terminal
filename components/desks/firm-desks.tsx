@@ -17,6 +17,7 @@ import { useScopedBook } from "@/lib/scope"
 import type { Asset, AssetCategory, Span, WorkStatus } from "@/lib/types"
 import { PLATFORMS } from "@/lib/types"
 import { seriesFor, snapshotFor } from "@/lib/view"
+import { live } from "@/lib/archive"
 
 const CHANNEL_SLOTS = [
   { key: "Organic", name: "Organic", slot: 1 },
@@ -166,13 +167,13 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
   const [confirm, setConfirm] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
   const views = useSavedViews("/people")
-  const people = book.people.filter((person) => {
+  const people = live(book.people).filter((person) => {
     if (kind !== "all" && person.kind !== kind) return false
     if (!companyId) return true
     return book.allocations.some((row) => row.personId === person.id && row.companyId === companyId && row.percent > 0) || person.homeCompanyId === companyId
   })
   const doing = book.work.filter((item) => item.status === "doing" && (!companyId || item.companyId === companyId))
-  const openRoles = book.roles.filter((role) => role.status !== "filled" && (!companyId || role.companyId === companyId))
+  const openRoles = live(book.roles).filter((role) => role.status !== "filled" && (!companyId || role.companyId === companyId))
   const annual = people.reduce((sum, person) => sum + person.annualCost, 0)
   const agentRuns = people.filter((person) => person.kind === "agent").reduce((sum, person) => sum + person.monthlyRuns, 0)
 
@@ -374,13 +375,13 @@ export function AssetsDesk({ companyId, embedded = false }: { companyId?: string
   const [confirm, setConfirm] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
   const views = useSavedViews("/assets")
-  const assets = book.assets.filter((asset) => (!companyId || asset.companyId === companyId) && (category === "all" || asset.category === category))
+  const assets = live(book.assets).filter((asset) => (!companyId || asset.companyId === companyId) && (category === "all" || asset.category === category))
   const bars = CATEGORIES.map((item) => ({
     name: item.replace("_", " "),
     value: assets.filter((asset) => asset.category === item).reduce((sum, asset) => sum + asset.bookValue, 0),
   })).filter((item) => item.value > 0)
   const total = assets.reduce((sum, asset) => sum + asset.bookValue, 0)
-  const all = book.assets.filter((asset) => !companyId || asset.companyId === companyId)
+  const all = live(book.assets).filter((asset) => !companyId || asset.companyId === companyId)
   const ranked = [...all].sort((left, right) => right.bookValue - left.bookValue)
 
   return (
@@ -501,7 +502,7 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
   const remove = usePortfolio((state) => state.deleteWork)
   const [open, setOpen] = useState(false)
   const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
-  const items = book.work.filter((item) => !companyId || item.companyId === companyId)
+  const items = live(book.work).filter((item) => !companyId || item.companyId === companyId)
   const blocked = items.filter((item) => item.status === "blocked")
   const overdue = items.filter((item) => item.status !== "done" && item.due && item.due < todayISO())
   return (

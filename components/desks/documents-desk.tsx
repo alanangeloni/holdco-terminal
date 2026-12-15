@@ -9,6 +9,7 @@ import { monthLabel, todayISO } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import type { DocumentKind } from "@/lib/types"
+import { live } from "@/lib/archive"
 
 const KINDS: DocumentKind[] = ["contract", "board", "financials", "policy", "legal", "other"]
 
@@ -44,7 +45,7 @@ export function DocumentsDesk() {
 
   const docs = useMemo(
     () =>
-      [...book.documents]
+      [...live(book.documents)]
         .filter((row) => kind === "all" || row.kind === kind)
         .sort((a, b) => b.added.localeCompare(a.added)),
     [book.documents, kind],

@@ -190,6 +190,7 @@ export interface ProductLine {
 
 export interface Customer {
   id: string
+  archived?: boolean
   companyId: string
   name: string
   segment: string
@@ -198,6 +199,7 @@ export interface Customer {
 
 export interface Invoice {
   id: string
+  archived?: boolean
   companyId: string
   customerId: string
   number: string
@@ -209,6 +211,7 @@ export interface Invoice {
 
 export interface Vendor {
   id: string
+  archived?: boolean
   companyId: string
   name: string
   category: string
@@ -216,6 +219,7 @@ export interface Vendor {
 
 export interface Bill {
   id: string
+  archived?: boolean
   companyId: string
   vendorId: string
   number: string
@@ -228,6 +232,7 @@ export interface Bill {
 
 export interface Deal {
   id: string
+  archived?: boolean
   companyId: string
   name: string
   customerName: string
@@ -270,6 +275,7 @@ export interface IntercompanyLoan {
 
 export interface Asset {
   id: string
+  archived?: boolean
   companyId: string
   name: string
   category: AssetCategory
@@ -281,6 +287,7 @@ export interface Asset {
 
 export interface PersonOrAgent {
   id: string
+  archived?: boolean
   name: string
   kind: WorkerKind
   role: string
@@ -307,6 +314,7 @@ export interface Allocation {
 
 export interface OpenRole {
   id: string
+  archived?: boolean
   companyId: string
   title: string
   status: RoleStatus
@@ -314,6 +322,8 @@ export interface OpenRole {
 
 export interface WorkItem {
   id: string
+  /** Set by the archive action. Archived rows stay on the book and leave the list. */
+  archived?: boolean
   companyId: string
   assigneeId: string | null
   status: WorkStatus
@@ -340,6 +350,7 @@ export interface WikiPage {
 
 export interface Kpi {
   id: string
+  archived?: boolean
   companyId: string
   name: string
   unit: string
@@ -351,6 +362,7 @@ export interface Kpi {
 
 export interface Objective {
   id: string
+  archived?: boolean
   companyId: string
   quarter: string
   title: string
@@ -370,6 +382,7 @@ export interface CorporateEvent {
 
 export interface Risk {
   id: string
+  archived?: boolean
   companyId: string
   title: string
   severity: number
@@ -469,6 +482,7 @@ export type DocumentKind = "contract" | "board" | "financials" | "policy" | "leg
 
 export interface DataRoomFile {
   id: string
+  archived?: boolean
   companyId: string
   name: string
   kind: DocumentKind
@@ -481,6 +495,7 @@ export interface DataRoomFile {
 
 export interface KpiDefinition {
   id: string
+  archived?: boolean
   companyId: string
   /** The KPI row this definition governs, matched by name within the company. */
   name: string
@@ -535,6 +550,7 @@ export type CandidateStage = "sourced" | "screen" | "interview" | "offer" | "hir
 
 export interface Candidate {
   id: string
+  archived?: boolean
   roleId: string
   name: string
   stage: CandidateStage
@@ -547,6 +563,7 @@ export type Cadence = "daily" | "weekly" | "monthly" | "quarterly"
 
 export interface Routine {
   id: string
+  archived?: boolean
   companyId: string
   title: string
   cadence: Cadence

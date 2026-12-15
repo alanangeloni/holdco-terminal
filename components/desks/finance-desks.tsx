@@ -27,6 +27,7 @@ import { usePortfolio } from "@/lib/store"
 import { useScopedBook } from "@/lib/scope"
 import type { Span } from "@/lib/types"
 import { companySeries, seriesFor } from "@/lib/view"
+import { live } from "@/lib/archive"
 
 function useSpan() {
   const [span, setSpan] = useState<Span>("12M")
@@ -457,6 +458,8 @@ export function RevenueDesk({ companyId, embedded = false }: { companyId?: strin
   const companies = book.companies.filter((company) => !companyId || company.id === companyId)
   const ids = new Set(companies.map((company) => company.id))
   const periods = windowPeriods([...new Set(book.statements.map((statement) => statement.period))], book.asOf, span)
+  // A product line is part of the revenue history rather than a list row, so it is
+  // never archived: the trend has to keep reading it.
   const lines = book.productLines.filter((line) => ids.has(line.companyId))
   const stacked = projectRows(
     periods.map((period) => {
@@ -542,7 +545,7 @@ export function RevenueDesk({ companyId, embedded = false }: { companyId?: strin
           </Panel>
           <Panel title="Deals" bodyClassName="p-0">
             <TermTable
-              rows={book.deals.filter((deal) => ids.has(deal.companyId))}
+              rows={live(book.deals).filter((deal) => ids.has(deal.companyId))}
               getKey={(row) => row.id}
               empty="No deals yet."
               dense
@@ -666,7 +669,7 @@ export function ReceivablesDesk({ companyId, embedded = false }: { companyId?: s
         </Panel>
         <Panel title="Invoices" sub="Drafts and paid rows stay in the register even when they are off the aging chart." bodyClassName="p-0">
           <TermTable
-            rows={invoices}
+            rows={live(invoices)}
             empty="No invoices yet. Add a customer, then an invoice."
             getKey={(row) => row.id}
             dense
@@ -702,7 +705,7 @@ export function ReceivablesDesk({ companyId, embedded = false }: { companyId?: s
         </Panel>
         <Panel title="Customers" bodyClassName="p-0">
           <TermTable
-            rows={book.customers.filter((customer) => !companyId || customer.companyId === companyId)}
+            rows={live(book.customers).filter((customer) => !companyId || customer.companyId === companyId)}
             empty="No customers yet."
             getKey={(row) => row.id}
             dense
@@ -831,7 +834,7 @@ export function PayablesDesk({ companyId, embedded = false }: { companyId?: stri
         </div>
         <Panel title="Bills" bodyClassName="p-0">
           <TermTable
-            rows={bills}
+            rows={live(bills)}
             empty="No bills yet."
             getKey={(row) => row.id}
             dense
@@ -867,7 +870,7 @@ export function PayablesDesk({ companyId, embedded = false }: { companyId?: stri
         </Panel>
         <Panel title="Vendors" bodyClassName="p-0">
           <TermTable
-            rows={book.vendors.filter((vendor) => !companyId || vendor.companyId === companyId)}
+            rows={live(book.vendors).filter((vendor) => !companyId || vendor.companyId === companyId)}
             empty="No vendors yet."
             getKey={(row) => row.id}
             dense

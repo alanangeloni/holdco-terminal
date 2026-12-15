@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { ruleFor, type FieldRule } from "@/lib/ops/edit"
+import { ARCHIVABLE, ruleFor, type FieldRule } from "@/lib/ops/edit"
 import { useEditForm } from "@/lib/ops/edit-client"
 import { useRecordWrite } from "./use-record-write"
 import { useCanWrite } from "@/lib/ops/edit-client"
@@ -95,7 +95,7 @@ function RecordSheetBody({
   onArchived,
 }: RecordSheetProps) {
   const rule = ruleFor(collection)
-  const { archive } = useRecordWrite(collection)
+  const { create, update, archive } = useRecordWrite(collection)
   const access = useCanWrite(collection, companyId ?? null)
   const initial = useMemo(() => ({ ...(record ?? {}), ...(companyId ? { companyId } : {}) }), [record, companyId])
   const { fields: allFields, values, set, issueFor, busy, error, submit, setError } = useEditForm(rule, initial)
@@ -118,6 +118,14 @@ function RecordSheetBody({
   const noun = singular ?? rule.noun.replace(/^(a|an) /, "")
   const computed = (rule.computed ?? []).filter((key) => record && record[key] !== undefined)
 
+  /**
+   * Save is two steps on purpose: ask the server first, and only then write.
+   *
+   * `submit` runs the same validation the server runs and returns the cleaned
+   * values the server approved. `create`/`update` then hand those values to the
+   * store action, which is what writes the row — so the audit line, the activity
+   * note and the undo slot all fire exactly as they do for a seeded write.
+   */
   const save = async () => {
     setSaveError(null)
     if (needsCompany && !targetCompany) {
@@ -128,7 +136,15 @@ function RecordSheetBody({
       ? await submit({ collection, kind: "update", id: String(record?.id), companyId: targetCompany })
       : await submit({ collection, kind: "create", companyId: targetCompany })
     if (!answer.ok) return
-    onSaved?.(editing ? String(record?.id) : undefined)
+    // The company is a property of the row, not a field of the form, so it is added
+    // to the values the applier receives rather than asked for twice.
+    const values = targetCompany ? { ...answer.values, companyId: targetCompany } : answer.values
+    const outcome = editing ? await update(String(record?.id), values, targetCompany) : await create(values, targetCompany)
+    if (!outcome.ok) {
+      setSaveError(outcome.error ?? `That ${noun} could not be saved.`)
+      return
+    }
+    onSaved?.(editing ? String(record?.id) : outcome.id)
     onOpenChange(false)
   }
 
@@ -307,7 +323,7 @@ function RecordSheetBody({
 
           <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2.5">
             <div>
-              {editing ? (
+              {editing && ARCHIVABLE.has(collection) ? (
                 <Button type="button" size="sm" variant="ghost" className="text-down" onClick={() => void remove()} disabled={busy}>
                   Archive
                 </Button>
@@ -332,8 +348,10 @@ function RecordSheetBody({
  * The button that opens a sheet.
  *
  * Kept separate so a desk writes one line per editable thing and the permission
- * check is impossible to forget: the button does not render at all when the session
- * may not write the collection.
+ * check is impossible to forget. The button always holds its place — a toolbar that
+ * loses a control for one reader is worse than one that disables it — but a reader
+ * who may not write the collection gets a disabled control that says why, and the
+ * server refuses the write anyway if one is forced.
  */
 export function EditButton({
   collection,
@@ -353,13 +371,16 @@ export function EditButton({
   className?: string
 }) {
   const access = useCanWrite(collection, companyId ?? null)
-  if (access.loading || !access.allowed) return null
+  const blocked = !access.loading && !access.allowed
   return (
     <Button
       type="button"
       size={size}
       variant={variant}
       className={className}
+      disabled={blocked}
+      aria-disabled={blocked}
+      title={blocked ? "This account can read this record but not change it." : undefined}
       onClick={(event) => {
         event.stopPropagation()
         onClick(event)

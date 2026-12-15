@@ -10,6 +10,7 @@ import { monthLabel, pct } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import { useSavedViews } from "@/lib/views-hook"
+import { live } from "@/lib/archive"
 
 /**
  * KPI definitions.
@@ -29,7 +30,7 @@ export function KpisDesk() {
   const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
   const views = useSavedViews("/kpis")
 
-  const board = useMemo(() => kpiBoard(book), [book])
+  const board = useMemo(() => kpiBoard({ ...book, kpis: live(book.kpis), kpiDefs: live(book.kpiDefs) }), [book])
   const alerting = board.filter((row) => row.alerts)
   const undefinedRows = board.filter((row) => !row.definition)
 
