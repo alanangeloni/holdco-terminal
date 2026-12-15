@@ -83,6 +83,8 @@ export async function loadBooksContext(options: { companyId?: string | null; con
    * had let them in.
    */
   if (requested && !companies.some((row) => row.id === requested)) {
+    // Deliberately unnamed. The company is outside the wall, so its name is not looked
+    // up here either — the refusal is complete, and the copy says so plainly.
     return { ...empty, principal, signedIn: true, holdcoWide, companies, reason: "walled" }
   }
   /**

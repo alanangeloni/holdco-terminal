@@ -74,10 +74,12 @@ describe("Books page context and the wall", () => {
     const context = await loadBooksContext({ companyId: "c_helio" })
     expect(context.allowed).toBe(false)
     expect(context.reason).toBe("walled")
-    // Nothing from the refused company is in the context.
+    // Nothing from the refused company is in the context — not even its name, so the
+    // refusal cannot be rendered with an internal id in the copy.
     expect(context.company).toBeNull()
     expect(context.overview).toBeNull()
     expect(context.companyId).toBeNull()
+    expect(JSON.stringify(context)).not.toContain("c_helio")
   })
 
   it("refuses a member the consolidated rollup", async () => {

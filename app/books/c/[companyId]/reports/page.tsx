@@ -108,8 +108,8 @@ export default async function ReportsPage({
       section="Reports"
       activeHref={`${base}?report=${active}`}
       title={`${consolidated ? "Consolidated" : context.company?.name ?? "Books"} · reports`}
-      job={`${monthLabel(period)}${comparison ? ` against ${monthLabel(prior)}` : ""}. Every figure is read from the posted ledger.`}
-      lede="The same computation backs the screen, the CSV, and the print. A comparison column is the identical statement over the prior period, never an estimate."
+      job={`${monthLabel(period)}${comparison && active !== "consolidated" ? ` against ${monthLabel(prior)}` : ""}. Every figure is read from the posted ledger.`}
+      lede="The same computation backs the screen, the CSV, and the print. Where a comparison column appears, it is the identical statement over the prior period — never an estimate."
       actions={
         <>
           <PrintButton label="Print / PDF" />
@@ -133,16 +133,19 @@ export default async function ReportsPage({
             {row.label}
           </Link>
         ))}
-        <Link
-          href={query({ compare: comparison ? "off" : "prior" })}
-          className={
-            comparison
-              ? "border border-steel/60 px-2 py-1 font-mono text-[10px] tracking-wider text-steel uppercase"
-              : "border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase"
-          }
-        >
-          {comparison ? `vs ${monthLabel(prior)}` : "no comparison"}
-        </Link>
+        {/* The by-company table has no prior-period column, so the comparison toggle is pointless there. */}
+        {active === "consolidated" ? null : (
+          <Link
+            href={query({ compare: comparison ? "off" : "prior" })}
+            className={
+              comparison
+                ? "border border-steel/60 px-2 py-1 font-mono text-[10px] tracking-wider text-steel uppercase"
+                : "border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase"
+            }
+          >
+            {comparison ? `vs ${monthLabel(prior)}` : "no comparison"}
+          </Link>
+        )}
       </div>
 
       {active === "pnl" ? (

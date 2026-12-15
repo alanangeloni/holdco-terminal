@@ -13,7 +13,7 @@ export default async function CompanyBooksPage({ params }: { params: Promise<{ c
   const { companyId } = await params
   const consolidated = companyId === "consolidated"
   const context = await loadBooksContext(consolidated ? { consolidated: true } : { companyId })
-  if (!context.allowed) return <BooksWall reason={context.reason} companyName={consolidated ? undefined : companyId} />
+  if (!context.allowed) return <BooksWall reason={context.reason} companyName={context.company?.name} />
   if (!context.period) {
     return <Empty>These books have no posted journal yet.</Empty>
   }

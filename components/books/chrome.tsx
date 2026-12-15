@@ -119,6 +119,9 @@ function CompanyPill({ href, label, title, active }: { href: string; label: stri
  * switcher; it never renders a figure, so a walled page leaks nothing.
  */
 export function BooksWall({ reason, companyName }: { reason: "signed-out" | "walled" | null; companyName?: string }) {
+  // Only ever a real company name, never an internal id: a wall that prints `c_helio`
+  // reads like a leak of the very thing it is refusing to show.
+  const readable = companyName && !/^[a-z]{1,3}_/.test(companyName) ? companyName : null
   return (
     <div className="flex min-h-full items-start justify-center p-6">
       <div className="w-full max-w-xl border border-border bg-card">
@@ -130,7 +133,7 @@ export function BooksWall({ reason, companyName }: { reason: "signed-out" | "wal
           {reason === "walled" ? (
             <>
               <p className="text-muted-foreground">
-                {companyName ? `${companyName} is not on your membership list, so` : "No company is assigned to this account, so"} the ledger, the documents, and every
+                {readable ? `${readable} is not on your membership list, so` : "This company is not on your membership list, so"} the ledger, the documents, and every
                 report behind them are never sent to this browser.
               </p>
               <p className="text-muted-foreground">Switch to a holdco owner or admin, or to a member of that company. The wall hides; it never deletes.</p>
