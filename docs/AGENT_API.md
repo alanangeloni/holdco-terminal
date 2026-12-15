@@ -296,26 +296,29 @@ Send `conversationId` back to continue the same thread. `GET
 ### What the wall does here
 
 The wall is enforced in the tool layer, from the token, not from the question. An
-agent walled to one company that asks about another gets a refusal and nothing else:
-no figure, no chart, no table, no citation, and no company id.
+agent walled to one company that asks about another gets a `403` with a fixed body,
+and nothing else:
 
 ```json
-{
-  "answer": "I cannot read “Helio Freight” from your scope, so there is nothing to answer with. I can only report on the companies assigned to you.",
-  "charts": [],
-  "citations": []
-}
+{ "error": "A company in that request is outside your access.", "code": "forbidden", "reason": "company" }
 ```
 
-The refusal echoes only the caller's own words. A company outside the wall and a
-company that does not exist produce the identical answer, so the endpoint cannot be
-used to discover whether a name is on the book — the same position the company page
-gate takes in the browser.
+Three fields, no more: a fixed sentence, the status code, and a reason code. The body
+carries no figure, no chart, no table, no citation, no company name, and no id.
 
-A question that names several companies answers for the ones the token may see and
-says which were left out, again in the caller's own words. A question naming no
-company is read across the agent's own scope only. There is no parameter and no
-phrasing that widens this: only a holdco admin can widen a token, in the roster.
+A company outside the wall and a company that does not exist produce the identical
+response — same status, same body, byte for byte. That is deliberate. If the two
+differed even in wording, the endpoint could be used to discover whether a name is on
+the book. The company page gate in the browser takes the same position.
+
+A question that names several companies is refused as a whole if any one of them is
+outside the wall. There is no partial answer, because a chart of the readable company
+alone would confirm which name was real. A question naming no company is read across
+the agent's own scope only. There is no parameter and no phrasing that widens this:
+only a holdco admin can widen a token, in the roster.
+
+A refusal records nothing. The conversation is left exactly as it was, and the turn
+never reaches the transcript.
 
 ### What the analyst will not do
 
@@ -349,12 +352,13 @@ another company is a `403`.
 | --- | --- |
 | `400` | The body is missing something, or a field is not a known value. |
 | `401` | No token, an unknown token, a revoked token, or an archived agent. |
-| `403` | Authenticated, but the row or channel is outside this agent's companies. |
+| `403` | Authenticated, but the row, channel or company is outside this agent's companies. |
 | `404` | The row exists nowhere — a task id that was never created, for instance. |
 | `500` | Something broke. The body still carries `{ "error", "code" }`. |
 
-A `403` that names a company is the wall doing its job: a token can only be widened
-by a holdco admin, in the roster, never by the agent itself.
+A `403` is the wall doing its job: a token can only be widened by a holdco admin, in
+the roster, never by the agent itself. On the BI endpoint the refusal is a fixed body
+that names no company, so a walled name and an unknown one are indistinguishable.
 
 ---
 

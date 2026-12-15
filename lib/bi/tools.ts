@@ -4,11 +4,11 @@ import type { Book, Company } from "@/lib/types"
 import { weightedPipeline } from "@/lib/additions"
 import { headcount } from "@/lib/view"
 import { chartTable, slug, validateChartSpec, ChartSpecError } from "./chart-spec"
+import { BiWallError, isBiWallError } from "./access"
 import { findCompany, type BiContext } from "./context"
 import { findMetric, formatMetric, getMetric, listMetrics, metricHref, type MetricDefinition } from "./metrics"
 import { colorFor } from "./palette"
 import { periodRangeLabel, resolvePoint, resolveWindow } from "./periods"
-import { joinQuoted } from "./text"
 import type { ChartSpec, ChartSeries, Citation, ResultTable, ToolResult } from "./types"
 
 /**
@@ -103,57 +103,40 @@ function citationFor(
 
 export interface Resolved {
   companies: Company[]
-  /**
-   * Names the caller typed that could not be read. Their own words, echoed back so
-   * the desk can say plainly which part of the request it could not answer. It never
-   * distinguishes "no such company" from "not yours", so the desk cannot be used to
-   * discover whether another company exists on the book.
-   */
-  missingCompanies: string[]
-  /**
-   * `true` when the caller named companies and none could be read. A tool must then
-   * answer with a refusal rather than falling back to the caller's whole scope, which
-   * would answer a question about someone else's company with the caller's own.
-   */
-  noneReadable: boolean
 }
 
 /**
- * Turn requested names into companies the caller may see.
+ * Turn requested names into companies the caller may see, or refuse.
  *
- * A name the caller typed but may not read comes back in `missingCompanies` rather
- * than being dropped, so a request for someone else's company is refused instead of
- * quietly answered about the caller's own. No id, name, or figure the caller did not
- * already supply ever leaves this function.
+ * A name the caller cannot resolve — because it is not on the book, or because it is
+ * outside their wall — throws the same fixed `BiWallError`. Nothing about the name is
+ * echoed, carried, or listed, so the refusal says nothing the caller did not supply
+ * and cannot be used to discover whether a company exists.
+ *
+ * A request that names no company resolves to the caller's whole scope, which may be
+ * empty. That is not a refusal: an empty scope is answered as "nothing to read",
+ * because the caller asked about no one in particular.
  */
 export function resolveCompanies(context: BiContext, requested: string[] | undefined): Resolved {
   const wanted = (requested ?? []).map((name) => name.trim()).filter(Boolean)
-  if (wanted.length === 0) return { companies: context.companies, missingCompanies: [], noneReadable: false }
+  if (wanted.length === 0) return { companies: context.companies }
 
   const companies: Company[] = []
-  const missingCompanies: string[] = []
   for (const name of wanted) {
     const own = findCompany(context, name)
-    if (own) {
-      if (!companies.some((company) => company.id === own.id)) companies.push(own)
-      continue
-    }
-    missingCompanies.push(name)
+    // Indistinguishable on purpose: an unknown name and a walled name look the same.
+    if (!own) throw new BiWallError()
+    if (!companies.some((company) => company.id === own.id)) companies.push(own)
   }
-  return { companies, missingCompanies, noneReadable: companies.length === 0 }
+  return { companies }
 }
 
-/** The one message a tool gives when it cannot read any company it was asked for. */
-function nothingVisible(resolved: Resolved): ToolResult {
-  if (resolved.missingCompanies.length === 0) {
-    return { ok: false, summary: "There are no companies in your scope to read.", error: "no_company" }
-  }
-  const quoted = joinQuoted(resolved.missingCompanies)
+/** A caller with no companies at all has an empty book, not a wall. */
+export function emptyScope(): ToolResult {
   return {
     ok: false,
-    summary: `I cannot read ${quoted} from your scope, so there is nothing to answer with. I can only report on the companies assigned to you.`,
-    missing: resolved.missingCompanies,
-    error: "no_company",
+    summary: "No companies are assigned to you, so there is nothing on the book to read yet.",
+    error: "empty_scope",
   }
 }
 
@@ -185,7 +168,7 @@ function seriesResult(context: BiContext, input: SeriesInput): ToolResult {
     }
   }
   const resolved = resolveCompanies(context, input.companies)
-  if (resolved.companies.length === 0) return nothingVisible(resolved)
+  if (resolved.companies.length === 0) return emptyScope()
   const window = resolveWindow(context, input.period)
   if (window.periods.length === 0) {
     return {
@@ -232,7 +215,7 @@ function seriesResult(context: BiContext, input: SeriesInput): ToolResult {
     chart,
     table: chartTable(chart),
     citations,
-    missing: [...resolved.missingCompanies, ...gaps.map((name) => `${name}: no ${metric.label} in this window`)],
+    missing: gaps.map((name) => `${name}: no ${metric.label} in this window`),
   }
 }
 
@@ -321,7 +304,7 @@ function compareResult(context: BiContext, input: CompareInput): ToolResult {
     return { ok: false, summary: `There is no metric called “${input.metric}” in the book.`, error: "unknown_metric" }
   }
   const resolved = resolveCompanies(context, input.companies)
-  if (resolved.companies.length === 0) return nothingVisible(resolved)
+  if (resolved.companies.length === 0) return emptyScope()
   const window = resolveWindow(context, input.period)
   const periods = metric.pointInTime ? [resolvePoint(context, input.period)] : window.periods
   if (periods.length === 0) return { ok: false, summary: `The book has no closed month in ${window.label}.`, error: "no_period" }
@@ -396,7 +379,6 @@ function compareResult(context: BiContext, input: CompareInput): ToolResult {
     chart,
     table,
     citations,
-    missing: resolved.missingCompanies,
   }
 }
 
@@ -460,7 +442,7 @@ const metricTool: ToolDefinition<MetricInput> = {
     const metric = findMetric(input.metric)
     if (!metric) return { ok: false, summary: `There is no metric called “${input.metric}” in the book.`, error: "unknown_metric" }
     const resolved = resolveCompanies(context, [input.company])
-    if (resolved.companies.length === 0) return nothingVisible(resolved)
+    if (resolved.companies.length === 0) return emptyScope()
     const company = resolved.companies[0]
     const period = resolvePoint(context, input.period)
     const value = metric.read(context, company, period)
@@ -529,7 +511,7 @@ const alertsTool: ToolDefinition<{ company?: string }> = {
     let alerts = context.alerts
     if (input.company) {
       const resolved = resolveCompanies(context, [input.company])
-      if (resolved.companies.length === 0) return nothingVisible(resolved)
+      if (resolved.companies.length === 0) return emptyScope()
       alerts = alerts.filter((alert) => alert.companyId === resolved.companies[0].id)
     }
     const table: ResultTable = {
@@ -566,7 +548,7 @@ const kpisTool: ToolDefinition<{ company?: string }> = {
     let kpis = context.kpis
     if (input.company) {
       const resolved = resolveCompanies(context, [input.company])
-      if (resolved.companies.length === 0) return nothingVisible(resolved)
+      if (resolved.companies.length === 0) return emptyScope()
       kpis = kpis.filter((kpi) => kpi.companyId === resolved.companies[0].id)
     }
     const nameOf = (id: string) => context.companies.find((company) => company.id === id)?.name ?? "Company"
@@ -612,7 +594,7 @@ const workTool: ToolDefinition<{ company?: string }> = {
     let work = wholeBook().work.filter((item) => scope.has(item.companyId))
     if (input.company) {
       const resolved = resolveCompanies(context, [input.company])
-      if (resolved.companies.length === 0) return nothingVisible(resolved)
+      if (resolved.companies.length === 0) return emptyScope()
       work = work.filter((item) => item.companyId === resolved.companies[0].id)
     }
     const nameOf = (id: string) => context.companies.find((company) => company.id === id)?.name ?? "Company"
@@ -649,10 +631,8 @@ const peopleTool: ToolDefinition<{ company?: string }> = {
   },
   run: (context, input) => {
     const book = wholeBook()
-    const companyIds = input.company ? resolveCompanies(context, [input.company]).companies.map((company) => company.id) : context.companies.map((company) => company.id)
-    if (companyIds.length === 0) {
-      return nothingVisible(resolveCompanies(context, input.company ? [input.company] : []))
-    }
+    const companyIds = resolveCompanies(context, input.company ? [input.company] : undefined).companies.map((company) => company.id)
+    if (companyIds.length === 0) return emptyScope()
     const set = new Set(companyIds)
     const names = new Map(context.companies.map((company) => [company.id, company.name]))
     const people = book.people
@@ -702,7 +682,7 @@ const pipelineTool: ToolDefinition<{ company?: string }> = {
     const metric = getMetric("pipeline")
     if (!metric) return { ok: false, summary: "The pipeline metric is not registered.", error: "unknown_metric" }
     const resolved = resolveCompanies(context, input.company ? [input.company] : undefined)
-    if (resolved.companies.length === 0) return nothingVisible(resolved)
+    if (resolved.companies.length === 0) return emptyScope()
     // The book is narrowed once here so the weighted figure can only ever come
     // from deals on companies the caller may read.
     const scoped = {
@@ -730,7 +710,6 @@ const pipelineTool: ToolDefinition<{ company?: string }> = {
       data: { rows: rows.map((row) => ({ companyId: row.company.id, value: row.value })) },
       table,
       citations,
-      missing: resolved.missingCompanies,
       }
   },
 }
@@ -747,9 +726,7 @@ const runwayTool: ToolDefinition<{ companies?: string[] }> = {
     const cash = getMetric("cash")
     if (!runway || !cash) return { ok: false, summary: "Cash and runway are not registered.", error: "unknown_metric" }
     const resolved = resolveCompanies(context, input.companies)
-    if (resolved.companies.length === 0) {
-      return nothingVisible(resolved)
-    }
+    if (resolved.companies.length === 0) return emptyScope()
     const rows = resolved.companies.map((company) => ({
       company,
       cash: cash.read(context, company, context.asOf),
@@ -788,7 +765,6 @@ const runwayTool: ToolDefinition<{ companies?: string[] }> = {
       data: { rows: rows.map((row) => ({ companyId: row.company.id, cash: row.cash, runway: row.runway })) },
       table,
       citations,
-      missing: resolved.missingCompanies,
       }
   },
 }
@@ -801,9 +777,7 @@ const headcountTool: ToolDefinition<{ companies?: string[] }> = {
     const metric = getMetric("headcount")
     if (!metric) return { ok: false, summary: "Headcount is not registered.", error: "unknown_metric" }
     const resolved = resolveCompanies(context, input.companies)
-    if (resolved.companies.length === 0) {
-      return nothingVisible(resolved)
-    }
+    if (resolved.companies.length === 0) return emptyScope()
     const scoped = {
       ...wholeBook(),
       companies: context.companies,
@@ -837,7 +811,6 @@ const headcountTool: ToolDefinition<{ companies?: string[] }> = {
       data: { total, rows: rows.map((row) => ({ companyId: row.company.id, value: row.value })) },
       table,
       citations,
-      missing: resolved.missingCompanies,
       }
   },
 }
@@ -863,7 +836,7 @@ const snapshotTool: ToolDefinition<{ company: string; period?: string }> = {
   },
   run: (context, input) => {
     const resolved = resolveCompanies(context, [input.company])
-    if (resolved.companies.length === 0) return nothingVisible(resolved)
+    if (resolved.companies.length === 0) return emptyScope()
     const company = resolved.companies[0]
     const metrics = SNAPSHOT_METRICS.map((id) => getMetric(id)).filter((metric): metric is MetricDefinition => Boolean(metric))
     if (metrics.length === 0) return { ok: false, summary: "The snapshot metrics are not registered.", error: "unknown_metric" }
@@ -990,7 +963,14 @@ export function __resetToolsForTests() {
   cachedSeed = null
 }
 
-/** Run a tool by name. The tool layer, never the model, decides what is readable. */
+/**
+ * Run a tool by name. The tool layer, never the model, decides what is readable.
+ *
+ * A `BiWallError` is rethrown rather than folded into a failed-tool result. The
+ * caller must treat a refused company as the end of the request — answering it with
+ * the fixed refusal — because a result the model could read would let it probe one
+ * name after another inside a single turn.
+ */
 export function runTool(name: string, context: BiContext, input: unknown): ToolResult & { name: string } {
   const tool = TOOL_INDEX.get(name)
   if (!tool) return { name, ok: false, summary: `There is no tool called ${name}.`, error: "unknown_tool" }
@@ -998,6 +978,7 @@ export function runTool(name: string, context: BiContext, input: unknown): ToolR
     const result = tool.run(context, input ?? {})
     return { ...result, name }
   } catch (error) {
+    if (isBiWallError(error)) throw error
     const message = error instanceof Error ? error.message : "The tool failed."
     return { name, ok: false, summary: `The ${name} tool failed: ${message}`, error: "tool_failed" }
   }

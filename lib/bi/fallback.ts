@@ -2,7 +2,6 @@ import { monthLabel } from "@/lib/format"
 import { normaliseName, type BiContext } from "./context"
 import { findMetric, findMetrics, listMetrics, type MetricDefinition } from "./metrics"
 import { resolveWindow } from "./periods"
-import { joinQuoted } from "./text"
 import { runTool } from "./tools"
 import type { BiEvent, ChartSpec, ToolResult } from "./types"
 
@@ -141,13 +140,9 @@ function containsName(haystack: string, name: string) {
  * The companies a question names.
  *
  * A clause that names a company the caller may read contributes that company. A
- * clause that names anything else is passed through exactly as the caller typed it,
- * so the tool layer can refuse it.
- *
- * Passing it through matters. Dropping an unreadable name would leave the same
- * question to be answered about the caller's own companies, which substitutes an
- * answer instead of refusing one. A refusal is the honest outcome, and it is also
- * what stops the desk confirming whether an unreadable name exists on the book.
+ * clause that looks like a name but resolves to nothing is passed through as the
+ * caller typed it, so the tool layer refuses it rather than answering about someone
+ * the caller did not ask for.
  */
 function extractCompanies(question: string, context: BiContext) {
   const found: string[] = []
@@ -170,7 +165,10 @@ function extractCompanies(question: string, context: BiContext) {
       continue
     }
     const phrase = capitalisedPhrase(clause)
-    if (phrase) push(phrase)
+    // "Plot Revenue" is a verb and a metric, not a company. A phrase that resolves to
+    // a registered metric is never treated as a name, so the heuristic cannot turn a
+    // plain question into a refusal.
+    if (phrase && !findMetric(phrase)) push(phrase)
   }
   return found
 }
@@ -307,33 +305,27 @@ export function helpText(context: BiContext) {
   ].join(" ")
 }
 
-/** Run the parsed intent and assemble an answer. */
+/**
+ * Run the parsed intent and assemble an answer.
+ *
+ * A `BiWallError` is deliberately not caught here. A refused company must surface at
+ * the route as a `403` with the fixed refusal body, not as a `200` carrying an
+ * apologetic answer — the status has to say what happened, and a body the caller could
+ * read as an answer would blur it.
+ */
 export function answerFallback(question: string, context: BiContext): FallbackAnswer {
   const intent = parseFallback(question, context)
   if (!intent) return { text: helpText(context), results: [], charts: [], tables: [], citations: [], missing: [] }
 
   const result = runTool(intent.tool, context, intent.input)
-  const missing = result.missing ?? []
-  /**
-   * Some of the companies named could not be read, but the answer stands for the
-   * ones that could. The notice says which part of the request is missing, in the
-   * caller's own words, without confirming whether an unreadable name exists.
-   */
-  const unreadable = result.ok ? missing : []
-  const notice = unreadable.length
-    ? `I could not read ${joinQuoted(unreadable.map((name) => name.split(": ")[0]))}, so ${
-        unreadable.length === 1 ? "it is" : "they are"
-      } not in this answer. Everything below covers the companies in your scope.`
-    : undefined
-
   return {
     text: result.summary,
     results: [result],
     charts: result.chart ? [result.chart] : [],
     tables: result.table ? [result.table] : [],
     citations: result.citations ?? [],
-    missing,
-    notice: [notice, intent.note].filter(Boolean).join(" ") || undefined,
+    missing: result.missing ?? [],
+    notice: intent.note,
   }
 }
 

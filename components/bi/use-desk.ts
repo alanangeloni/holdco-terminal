@@ -19,6 +19,12 @@ export interface DeskTurn {
   events: BiEvent[]
   mode: "model" | "fallback"
   pending?: boolean
+  /**
+   * The turn was refused at the wall. The desk shows the fixed sentence as a
+   * deliberate state rather than a failure, because a refusal is the correct answer
+   * to a question about a company the caller may not read.
+   */
+  refused?: boolean
 }
 
 export interface DeskContext {
@@ -95,6 +101,17 @@ export function useBiDesk() {
           body: JSON.stringify({ question: trimmed, conversationId, context: context ?? null }),
           signal: controller.signal,
         })
+        if (response.status === 403) {
+          // A wall refusal: the fixed sentence, shown as a state, with no chart.
+          const detail = (await response.json().catch(() => ({}))) as { error?: string; reason?: string }
+          patch((turn) => ({
+            ...turn,
+            pending: false,
+            refused: true,
+            body: typeof detail.error === "string" ? detail.error : "That request is outside your access.",
+          }))
+          return
+        }
         if (!response.ok || !response.body) {
           const detail = await response.json().catch(() => ({}))
           throw new Error(typeof (detail as { error?: string }).error === "string" ? (detail as { error: string }).error : `The analyst answered ${response.status}.`)

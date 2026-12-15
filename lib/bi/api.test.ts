@@ -9,6 +9,8 @@ import { createAgentToken } from "@/lib/ops/repo"
 import { SEED_ACTOR_IDS, seedOps } from "@/lib/ops/seed"
 import { SESSION_COOKIE, startSession } from "@/lib/db/session"
 import type { Principal } from "@/lib/ops/access"
+import { COMPANY_WALL, COMPANY_WALL_MESSAGE } from "@/lib/bi/access"
+import { listConversations } from "@/lib/bi/store"
 import type { BiEvent, ChartSpec } from "@/lib/bi/types"
 
 /**
@@ -95,8 +97,8 @@ describe("the agent BI catalogue", () => {
   })
 })
 
-describe("an agent asking about another company gets nothing", () => {
-  it("answers a refusal with no figures", async () => {
+describe("an agent asking about another company is refused with a 403", () => {
+  it("answers the fixed refusal body and nothing else", async () => {
     const token = await tokenFor(SEED_ACTOR_IDS.ledgerAgent)
     const response = await agentBiPost(
       agentRequest("/api/agent/bi", token, {
@@ -104,18 +106,15 @@ describe("an agent asking about another company gets nothing", () => {
         body: JSON.stringify({ question: "Plot revenue for Helio Freight" }),
       }),
     )
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(403)
     const body = await response.json()
-    expect(body.answer).toMatch(/cannot read/i)
-    expect(body.charts).toEqual([])
-    expect(body.tables ?? []).toEqual([])
-    expect(body.citations).toEqual([])
-    // No id, figure, or company from the book: only the caller's own words.
+    // Exactly three fields: the fixed sentence, the code, and the reason.
+    expect(body).toEqual({ error: COMPANY_WALL_MESSAGE, code: "forbidden", reason: COMPANY_WALL })
     expect(JSON.stringify(body)).not.toContain("c_helio")
     expect(JSON.stringify(body)).not.toMatch(/\$[0-9]/)
   })
 
-  it("refuses a lookup of another company's cash", async () => {
+  it("refuses a lookup of another company's cash the same way", async () => {
     const token = await tokenFor(SEED_ACTOR_IDS.ledgerAgent)
     const response = await agentBiPost(
       agentRequest("/api/agent/bi", token, {
@@ -123,12 +122,43 @@ describe("an agent asking about another company gets nothing", () => {
         body: JSON.stringify({ question: "What is cash for Kite & Co" }),
       }),
     )
-    const body = await response.json()
-    expect(body.citations).toEqual([])
-    expect(body.tables ?? []).toEqual([])
-    expect(body.charts ?? []).toEqual([])
-    expect(JSON.stringify(body)).not.toContain("c_kite")
-    expect(JSON.stringify(body)).not.toMatch(/\$[0-9]/)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: COMPANY_WALL_MESSAGE, code: "forbidden", reason: COMPANY_WALL })
+  })
+
+  it("cannot tell a walled company from one that is not on the book", async () => {
+    const token = await tokenFor(SEED_ACTOR_IDS.ledgerAgent)
+    const ask = async (question: string) => {
+      const response = await agentBiPost(
+        agentRequest("/api/agent/bi", token, { method: "POST", body: JSON.stringify({ question }) }),
+      )
+      return { status: response.status, body: await response.json() }
+    }
+    const walled = await ask("Plot revenue for Helio Freight")
+    const absent = await ask("Plot revenue for Fictional Holdings")
+    expect(walled).toEqual(absent)
+    expect(walled.status).toBe(403)
+  })
+
+  it("records nothing when it refuses", async () => {
+    const token = await tokenFor(SEED_ACTOR_IDS.ledgerAgent)
+    const before = await agentBiGet(agentRequest("/api/agent/bi", token))
+    const beforeBody = await before.json()
+    expect(beforeBody.scope.companyIds).toEqual(["c_northglass"])
+
+    await agentBiPost(
+      agentRequest("/api/agent/bi", token, { method: "POST", body: JSON.stringify({ question: "Plot revenue for Helio Freight" }) }),
+    )
+    // A refusal leaves no conversation behind to replay.
+    const conversations = await listConversations({
+      actorId: SEED_ACTOR_IDS.ledgerAgent,
+      name: "x",
+      kind: "agent",
+      role: "member",
+      companyIds: ["c_northglass"],
+      via: "token",
+    })
+    expect(conversations.filter((conversation) => conversation.title.includes("Helio"))).toEqual([])
   })
 
   it("answers about its own company with a citation to the page", async () => {
@@ -249,7 +279,7 @@ describe("the browser desk needs a session", () => {
 })
 
 describe("a member's desk is walled in the browser too", () => {
-  it("answers only about the member's company", async () => {
+  it("answers a 403 with the fixed refusal body", async () => {
     const cookie = await sessionCookie(SEED_ACTOR_IDS.northglassLead)
     const response = await chatPost(
       browserRequest("/api/bi/chat", cookie, {
@@ -257,13 +287,9 @@ describe("a member's desk is walled in the browser too", () => {
         body: JSON.stringify({ question: "Plot revenue for Helio Freight" }),
       }),
     )
-    const events = await readEvents(response)
-    // A total refusal is the answer, so it arrives as text rather than a chart.
-    const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join(" ")
-    expect(text).toMatch(/cannot read/i)
-    expect(events.some((event) => event.type === "chart")).toBe(false)
-    expect(events.some((event) => event.type === "citations")).toBe(false)
-    expect(JSON.stringify(events)).not.toContain("c_helio")
+    // The status carries the refusal, so nothing is streamed and no chart is drawn.
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: COMPANY_WALL_MESSAGE, code: "forbidden", reason: COMPANY_WALL })
   })
 
   it("plots only their own company for a scope-wide question", async () => {

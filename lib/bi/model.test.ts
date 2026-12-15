@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { resetDb } from "@/lib/db/client"
 import { seedOps } from "@/lib/ops/seed"
 import type { Principal } from "@/lib/ops/access"
+import { COMPANY_WALL_MESSAGE } from "./access"
 import { ask } from "./agent"
 import { callModel, DEFAULT_MODEL, modelLabel, readModelConfig, redact, systemPrompt, toolSchemas, ModelError } from "./model"
 import { listMessages } from "./store"
@@ -177,7 +178,7 @@ describe("the loop with a stub gateway", () => {
     expect(String(init.body)).not.toContain("sk-or-v1-testkeyvalue")
   })
 
-  it("cannot be talked into a company outside the wall, whatever the model asks for", async () => {
+  it("stops the turn when the model asks for a company outside the wall", async () => {
     process.env.OPENROUTER_API_KEY = "sk-or-v1-testkeyvalue"
     const member: Principal = { actorId: "hm_elena", name: "Elena", kind: "human", role: "member", companyIds: ["c_northglass"], via: "session" }
     let call = 0
@@ -215,10 +216,15 @@ describe("the loop with a stub gateway", () => {
       }),
     )
 
-    const result = await ask({ principal: member, question: "Plot revenue for Helio Freight" })
-    expect(result.charts).toEqual([])
-    expect(result.citations).toEqual([])
-    expect(JSON.stringify(result.events)).not.toMatch(/Helio/)
+    // The wall is thrown, not folded into a tool result: a result the model could
+    // read would let it probe one name after another inside a single turn.
+    await expect(ask({ principal: member, question: "Plot revenue for Helio Freight" })).rejects.toMatchObject({
+      status: 403,
+      code: "forbidden",
+      message: COMPANY_WALL_MESSAGE,
+    })
+    // Only the first call was made: there was no second round to retry with.
+    expect((fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(1)
   })
 
   it("falls back to basic mode when the model answers an error", async () => {

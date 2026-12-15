@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest"
+import { COMPANY_WALL, COMPANY_WALL_MESSAGE, isBiWallError, type BiWallError } from "./access"
 import type { Principal } from "@/lib/ops/access"
 import { buildContext } from "./context"
 import { answerFallback, fallbackEvents, helpText, parseFallback } from "./fallback"
 import { suggestionsFor } from "./suggestions"
+
+
+/**
+ * A question against a walled company must throw the fixed refusal. The status code
+ * and the sentence are all a caller ever sees; nothing about the company comes back.
+ */
+function expectRefused(question: string, context: ReturnType<typeof buildContext>) {
+  let thrown: unknown
+  try {
+    answerFallback(question, context)
+  } catch (error) {
+    thrown = error
+  }
+  expect(isBiWallError(thrown)).toBe(true)
+  const error = thrown as BiWallError
+  expect(error.status).toBe(403)
+  expect(error.reason).toBe(COMPANY_WALL)
+  expect(error.message).toBe(COMPANY_WALL_MESSAGE)
+  return error
+}
 
 /**
  * The basic-mode parser.
@@ -143,15 +164,10 @@ describe("summary intents", () => {
     expect(intent?.input.company).toBe("Northglass Systems")
   })
 
-  it("sends a walled snapshot question to the tool so the refusal is the tool's own", () => {
+  it("sends a walled snapshot question to the tool, which refuses it", () => {
     const context = buildContext(member)
-    const intent = parseFallback("How is Helio Freight doing", context)
-    expect(intent?.tool).toBe("company_snapshot")
-    const answer = answerFallback("How is Helio Freight doing", context)
-    expect(answer.charts).toEqual([])
-    expect(answer.tables).toEqual([])
-    expect(answer.citations).toEqual([])
-    expect(answer.text).toMatch(/cannot read/i)
+    expect(parseFallback("How is Helio Freight doing", context)?.tool).toBe("company_snapshot")
+    expectRefused("How is Helio Freight doing", context)
   })
 })
 
@@ -174,19 +190,15 @@ describe("the parser fails honestly", () => {
 
 describe("basic mode respects the wall", () => {
   it("refuses a company the member cannot see", () => {
-    const context = buildContext(member)
-    const answer = answerFallback("plot revenue for Helio Freight", context)
-    expect(answer.charts).toEqual([])
-    expect(answer.tables).toEqual([])
-    expect(answer.citations).toEqual([])
-    expect(answer.text).toMatch(/cannot read/i)
+    expectRefused("plot revenue for Helio Freight", buildContext(member))
   })
 
   it("cannot tell a walled company from one that does not exist", () => {
     const context = buildContext(member)
-    const walled = answerFallback("plot revenue for Helio Freight", context)
-    const absent = answerFallback("plot revenue for Fictional Holdings", context)
-    expect(walled.text.replace("Helio Freight", "X")).toBe(absent.text.replace("Fictional Holdings", "X"))
+    const walled = expectRefused("plot revenue for Helio Freight", context)
+    const absent = expectRefused("plot revenue for Fictional Holdings", context)
+    expect(walled.message).toBe(absent.message)
+    expect(walled.reason).toBe(absent.reason)
   })
 
   it("still answers about the member's own company", () => {
@@ -196,12 +208,10 @@ describe("basic mode respects the wall", () => {
     expect(answer.charts[0].series.map((row) => row.name)).toEqual(["Northglass Systems"])
   })
 
-  it("answers the readable part and flags the walled part", () => {
-    const context = buildContext(member)
-    const answer = answerFallback("plot revenue for Northglass Systems and Helio Freight", context)
-    expect(answer.charts).toHaveLength(1)
-    expect(answer.charts[0].series.map((row) => row.companyId)).toEqual(["c_northglass"])
-    expect(answer.notice).toMatch(/could not read/i)
+  it("refuses the whole request when one name is walled", () => {
+    // No partial answer: a chart of the readable company alone would confirm which
+    // name was real.
+    expectRefused("plot revenue for Northglass Systems and Helio Freight", buildContext(member))
   })
 
   it("never adds another company to a scope-wide plot for a member", () => {
@@ -224,10 +234,9 @@ describe("the event envelope", () => {
     expect(types.indexOf("text")).toBeLessThan(types.indexOf("chart"))
   })
 
-  it("carries a notice when part of a request was walled off", () => {
-    const context = buildContext(member)
-    const events = fallbackEvents(answerFallback("plot revenue for Northglass Systems and Helio Freight", context))
-    expect(events.some((event) => event.type === "notice")).toBe(true)
+  it("is never reached for a refused request, because nothing is emitted", () => {
+    // The wall throws before an answer exists, so there is no envelope to send.
+    expectRefused("plot revenue for Helio Freight", buildContext(member))
   })
 })
 

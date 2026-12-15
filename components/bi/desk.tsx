@@ -456,6 +456,25 @@ function TurnView({
   const chartTitles = new Set(charts.map((chart) => chart.title))
   const standaloneTables = tables.filter((table) => !chartTitles.has(table.title))
 
+  // A wall refusal is the correct answer to a question about a company the caller may
+  // not read, so it is shown as a deliberate state with the fixed sentence and no
+  // figure — not as a failure with a stack of detail behind it.
+  if (turn.refused) {
+    return (
+      <div className="border border-amber/50 bg-amber/[0.06] px-2 py-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[9px] tracking-[0.18em] text-amber uppercase">BI</span>
+          <span className="border border-amber/50 px-1.5 py-px font-mono text-[9px] tracking-[0.1em] text-amber uppercase">Access wall</span>
+        </div>
+        <div className="mt-1 text-[12px] leading-relaxed">{turn.body}</div>
+        <div className="mt-1 font-mono text-[9.5px] text-muted-foreground">
+          The wall is enforced from your account, not from the question. A holdco owner or admin sees the wider book; ask one of them, or
+          rephrase about a company in your scope.
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-1.5">
       <div className="border border-border bg-card px-2 py-1.5">

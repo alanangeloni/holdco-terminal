@@ -1,4 +1,5 @@
 import type { Principal } from "@/lib/ops/access"
+import { isBiWallError } from "./access"
 import { buildContext, type BiContext } from "./context"
 import { answerFallback, fallbackEvents } from "./fallback"
 import { callModel, ModelError, readModelConfig, redact, systemPrompt, type ChatMessage } from "./model"
@@ -36,6 +37,13 @@ export interface AskResult {
   citations: Citation[]
 }
 
+/**
+ * An answer resolved before the conversation exists. The wall must be able to refuse
+ * a request without creating a conversation, so the id is attached only once the
+ * answer stands.
+ */
+type PendingAnswer = Omit<AskResult, "conversationId"> & { conversationId: string | null }
+
 const MAX_ROUNDS = 5
 
 export function availableMode() {
@@ -64,29 +72,35 @@ function contextHint(input: AskInput, context: BiContext) {
 }
 
 /**
- * The analyst's single entry point. It records the question, resolves an answer —
- * with the model when a key is configured, from the deterministic parser otherwise —
- * records the answer once, and returns it.
+ * The analyst's single entry point. It resolves an answer — with the model when a key
+ * is configured, from the deterministic parser otherwise — records the turn once, and
+ * returns it.
  *
- * Persistence happens here rather than in each route so a model failure cannot
- * write the assistant turn twice, and the caller's question is always kept even
- * when the model is unreachable.
+ * A `BiWallError` propagates to the caller, which answers `403`. Nothing is recorded
+ * in that case: a refused request leaves no half conversation behind, and nothing
+ * about the company reaches the transcript. The conversation is created only after the
+ * request has been answered, so a refusal creates none.
  */
 export async function ask(input: AskInput): Promise<AskResult> {
   const question = input.question.trim()
   const context = buildContext(input.principal)
-  const { id: conversationId } = await ensureConversation(input.principal, input.conversationId, question)
-  await appendMessage(input.principal, { conversationId, role: "user", body: question })
-
   const config = readModelConfig()
-  const result = config ? await answerWithFallback(input, context, config, conversationId, question) : basicAnswer(input, context, conversationId, question)
 
-  await appendMessage(input.principal, { conversationId, role: "assistant", body: result.text, events: result.events, mode: result.mode })
-  return result
+  const result = config
+    ? await answerWithFallback(input, context, config, null, question)
+    : basicAnswer(input, context, null, question)
+
+  const { id: conversationId } = await ensureConversation(input.principal, input.conversationId, question)
+  const events: BiEvent[] = result.events.map((event) =>
+    event.type === "meta" ? { ...event, conversationId } : event,
+  )
+  await appendMessage(input.principal, { conversationId, role: "user", body: question })
+  await appendMessage(input.principal, { conversationId, role: "assistant", body: result.text, events, mode: result.mode })
+  return { ...result, conversationId, events }
 }
 
 /** The no-key path: the parser over the same tools. */
-function basicAnswer(input: AskInput, context: BiContext, conversationId: string, question: string): AskResult {
+function basicAnswer(input: AskInput, context: BiContext, conversationId: string | null, question: string): PendingAnswer {
   const answer = answerFallback(question, context)
   return {
     mode: "fallback",
@@ -103,17 +117,21 @@ function basicAnswer(input: AskInput, context: BiContext, conversationId: string
 /**
  * The model path, with the parser behind it. A dead gateway must never leave the
  * desk empty, so a failure answers in basic mode and says why.
+ *
+ * A wall is the exception: it is rethrown rather than retried in basic mode, because
+ * retrying would look at another set of names for the same refused request.
  */
 async function answerWithFallback(
   input: AskInput,
   context: BiContext,
   config: NonNullable<ReturnType<typeof readModelConfig>>,
-  conversationId: string,
+  conversationId: string | null,
   question: string,
-): Promise<AskResult> {
+): Promise<PendingAnswer> {
   try {
     return await askWithModel(input, context, config.model, conversationId, question)
   } catch (error) {
+    if (isBiWallError(error)) throw error
     const message = error instanceof ModelError ? error.message : error instanceof Error ? error.message : "The model call failed."
     const answer = answerFallback(question, context)
     return {
@@ -138,9 +156,9 @@ async function askWithModel(
   input: AskInput,
   context: BiContext,
   model: string,
-  conversationId: string,
+  conversationId: string | null,
   question: string,
-): Promise<AskResult> {
+): Promise<PendingAnswer> {
   const config = readModelConfig()
   if (!config) throw new ModelError("No model key is configured.")
 
