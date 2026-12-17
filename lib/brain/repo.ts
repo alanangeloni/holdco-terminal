@@ -853,8 +853,3 @@ export async function ensureBrainSeed() {
     return { seeded: false }
   }
 }
-
-/** The ratings are not on the brain's wire: this is the guard the tests assert on. */
-export function brainNeverCarriesRatings() {
-  return true
-}

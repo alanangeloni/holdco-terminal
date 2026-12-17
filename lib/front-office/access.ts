@@ -1,4 +1,4 @@
-import { OpsError, type Principal } from "@/lib/ops/access"
+import type { Principal } from "@/lib/ops/access"
 
 /**
  * The ratings wall.
@@ -75,21 +75,4 @@ export function isRatingPath(pathname: string) {
     pathname === "/ratings" ||
     pathname.startsWith("/ratings/")
   )
-}
-
-/**
- * Whether a route handler path is a ratings API. The prefix is checked in the route
- * wrapper, so a new endpoint under it is walled by construction.
- */
-export function isRatingApi(pathname: string) {
-  return pathname.startsWith("/api/ratings")
-}
-
-/**
- * A `403` for a rating request, as an `OpsError` so the shared handler can render it
- * in the same shape as every other refusal. The message is the fixed one; nothing
- * about the request is echoed.
- */
-export function ratingForbidden() {
-  return new OpsError(403, RATING_WALL_MESSAGE, "forbidden")
 }
