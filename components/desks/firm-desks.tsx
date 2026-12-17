@@ -4,17 +4,20 @@ import Link from "next/link"
 import { useState } from "react"
 import { TermHBar, TermLine, TermStacked, usePalette } from "@/components/charts/charts"
 import { AssetDialog, ConfirmDialog, PersonDialog, PostDialog, WikiDialog, WorkDialog } from "@/components/dialogs/editors"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
+import { useSavedViews } from "@/lib/views-hook"
 import { Button } from "@/components/ui/button"
-import { BarList, Empty, FilterChip, MiniActions, Num, PageHead, Panel, SegTabs, SpanToggle, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
+import { BarList, Empty, FilterChip, Num, PageHead, Panel, SegTabs, SpanToggle, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { audienceYield } from "@/lib/additions"
 import { pct, todayISO } from "@/lib/format"
 import { projectRows } from "@/lib/grain"
 import { shiftPeriod, statementAt, windowPeriods } from "@/lib/metrics"
 import { usePortfolio } from "@/lib/store"
 import { useScopedBook } from "@/lib/scope"
-import type { AssetCategory, Span, WorkStatus } from "@/lib/types"
+import type { Asset, AssetCategory, Span, WorkStatus } from "@/lib/types"
 import { PLATFORMS } from "@/lib/types"
 import { seriesFor, snapshotFor } from "@/lib/view"
+import { live } from "@/lib/archive"
 
 const CHANNEL_SLOTS = [
   { key: "Organic", name: "Organic", slot: 1 },
@@ -162,13 +165,15 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
   const [kind, setKind] = useState<"all" | "person" | "agent">("all")
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
-  const people = book.people.filter((person) => {
+  const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
+  const views = useSavedViews("/people")
+  const people = live(book.people).filter((person) => {
     if (kind !== "all" && person.kind !== kind) return false
     if (!companyId) return true
     return book.allocations.some((row) => row.personId === person.id && row.companyId === companyId && row.percent > 0) || person.homeCompanyId === companyId
   })
   const doing = book.work.filter((item) => item.status === "doing" && (!companyId || item.companyId === companyId))
-  const openRoles = book.roles.filter((role) => role.status !== "filled" && (!companyId || role.companyId === companyId))
+  const openRoles = live(book.roles).filter((role) => role.status !== "filled" && (!companyId || role.companyId === companyId))
   const annual = people.reduce((sum, person) => sum + person.annualCost, 0)
   const agentRuns = people.filter((person) => person.kind === "agent").reduce((sum, person) => sum + person.monthlyRuns, 0)
 
@@ -286,7 +291,25 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
               { key: "reports", header: "Reports to", render: (row) => <span className="text-muted-foreground">{book.people.find((person) => person.id === row.reportsToId)?.name ?? "—"}</span> },
               { key: "cost", header: "Annual cost", align: "right", sort: (row) => row.annualCost, render: (row) => <Num value={row.annualCost} /> },
               { key: "runs", header: "Runs / mo", align: "right", render: (row) => (row.kind === "agent" ? `${row.runtime} · ${row.monthlyRuns}` : "—") },
-              { key: "act", header: "", align: "right", render: (row) => <MiniActions onDelete={() => setConfirm(row.id)} /> },
+              {
+                key: "act",
+                header: "",
+                align: "right",
+                csv: false,
+                render: (row) => (
+                  <span className="flex items-center justify-end gap-1">
+                    <EditButton collection="people" companyId={row.homeCompanyId} label="Edit" onClick={() => setSheet({ ...row })} />
+                    <Button size="xs" variant="ghost" className="text-down" onClick={() => setConfirm(row.id)}>
+                      Del
+                    </Button>
+                  </span>
+                ),
+              },
+            ]}
+            views={views}
+            filters={[
+              { label: "People", test: (row) => row.kind === "person" },
+              { label: "Agents", test: (row) => row.kind === "agent" },
             ]}
           />
         </Panel>
@@ -325,6 +348,18 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
         </p>
       </div>
       {open ? <PersonDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection="people"
+          record={sheet}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular="person or agent"
+          description="The economics of a person or an agent. Identity, access and tokens live on the roster."
+          order={["name", "kind", "role", "status", "annualCost", "reportsToId"]}
+        />
+      ) : null}
       <ConfirmDialog open={Boolean(confirm)} title="Remove this person?" body="Allocations go with them. Work they owned becomes unassigned." onOpenChange={() => setConfirm(null)} onConfirm={() => confirm && remove(confirm)} />
     </div>
   )
@@ -338,13 +373,15 @@ export function AssetsDesk({ companyId, embedded = false }: { companyId?: string
   const [open, setOpen] = useState(false)
   const [category, setCategory] = useState<string>("all")
   const [confirm, setConfirm] = useState<string | null>(null)
-  const assets = book.assets.filter((asset) => (!companyId || asset.companyId === companyId) && (category === "all" || asset.category === category))
+  const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
+  const views = useSavedViews("/assets")
+  const assets = live(book.assets).filter((asset) => (!companyId || asset.companyId === companyId) && (category === "all" || asset.category === category))
   const bars = CATEGORIES.map((item) => ({
     name: item.replace("_", " "),
     value: assets.filter((asset) => asset.category === item).reduce((sum, asset) => sum + asset.bookValue, 0),
   })).filter((item) => item.value > 0)
   const total = assets.reduce((sum, asset) => sum + asset.bookValue, 0)
-  const all = book.assets.filter((asset) => !companyId || asset.companyId === companyId)
+  const all = live(book.assets).filter((asset) => !companyId || asset.companyId === companyId)
   const ranked = [...all].sort((left, right) => right.bookValue - left.bookValue)
 
   return (
@@ -414,11 +451,37 @@ export function AssetsDesk({ companyId, embedded = false }: { companyId?: string
               { key: "loc", header: "Where", render: (row) => row.location },
               { key: "notes", header: "Note", render: (row) => <span className="block max-w-[18rem] truncate text-muted-foreground">{row.notes}</span> },
               { key: "val", header: "Book", align: "right", render: (row) => <Num value={row.bookValue} /> },
-              { key: "act", header: "", align: "right", render: (row) => <MiniActions onDelete={() => setConfirm(row.id)} /> },
+              {
+                key: "act",
+                header: "",
+                align: "right",
+                csv: false,
+                render: (row) => (
+                  <span className="flex items-center justify-end gap-1">
+                    <EditButton collection="assets" companyId={row.companyId} label="Edit" onClick={() => setSheet({ ...row })} />
+                    <Button size="xs" variant="ghost" className="text-down" onClick={() => setConfirm(row.id)}>
+                      Del
+                    </Button>
+                  </span>
+                ),
+              },
             ]}
+            views={views}
+            filters={CATEGORIES.map((item) => ({ label: item.replace("_", " "), test: (row: Asset) => row.category === item }))}
           />
         </Panel>
       </div>
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection="assets"
+          record={sheet}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular="asset"
+          order={["name", "category", "bookValue", "acquired", "location", "notes"]}
+        />
+      ) : null}
       {open ? <AssetDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
       <ConfirmDialog open={Boolean(confirm)} title="Remove this asset?" body="The book value leaves the register." onOpenChange={() => setConfirm(null)} onConfirm={() => confirm && remove(confirm)} />
     </div>
@@ -438,7 +501,8 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
   const move = usePortfolio((state) => state.moveWork)
   const remove = usePortfolio((state) => state.deleteWork)
   const [open, setOpen] = useState(false)
-  const items = book.work.filter((item) => !companyId || item.companyId === companyId)
+  const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
+  const items = live(book.work).filter((item) => !companyId || item.companyId === companyId)
   const blocked = items.filter((item) => item.status === "blocked")
   const overdue = items.filter((item) => item.status !== "done" && item.due && item.due < todayISO())
   return (
@@ -517,6 +581,7 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
                               Forward
                             </Button>
                           ) : null}
+                          <EditButton collection="work" companyId={item.companyId} label="Edit" onClick={() => setSheet({ ...item })} />
                           <Button size="xs" variant="ghost" className="text-down" onClick={() => remove(item.id)}>
                             Del
                           </Button>
@@ -531,6 +596,18 @@ export function WorkDesk({ companyId, embedded = false }: { companyId?: string; 
         </div>
       </div>
       {open ? <WorkDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
+      {sheet ? (
+        <RecordSheet
+          open
+          onOpenChange={() => setSheet(null)}
+          collection="work"
+          record={sheet}
+          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+          singular="work item"
+          options={{ assigneeId: book.people.filter((person) => person.status === "active").map((person) => ({ value: person.id, label: `${person.name} · ${person.kind}` })) }}
+          order={["title", "assigneeId", "status", "due", "priority", "notes", "nextNote", "stuckNote", "doneNote"]}
+        />
+      ) : null}
     </div>
   )
 }

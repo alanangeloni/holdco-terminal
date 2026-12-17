@@ -18,7 +18,11 @@ import { cn } from "cn"
  *  - CSV export of what is currently shown, not of the raw input;
  *  - an empty state that says what to do next;
  *  - on a narrow screen the table keeps its sticky first column and scrolls
- *    inside its own box, so a phone never scrolls the page sideways.
+ *    inside its own box, so a phone never scrolls the page sideways, and every
+ *    column marked collapsible folds into the first cell as a labelled pair
+ *    rather than being reachable only by a sideways swipe;
+ *  - a saved view is a name, a filter, a query and a sort, applied from a picker
+ *    at the top of the table and stored with the desk's own saved views.
  */
 export interface TableColumn<T> {
   key: string
@@ -26,6 +30,13 @@ export interface TableColumn<T> {
   align?: "left" | "right"
   width?: string
   className?: string
+  /**
+   * Fold this column into the first cell below `collapseAt`. A table with eight
+   * columns on a phone is unreadable however well it scrolls, so the columns that
+   * carry detail rather than identity collapse into a labelled list under the row.
+   * Defaults to true for every column but the first.
+   */
+  collapse?: boolean
   /** A sort key. Without one the column does not sort. */
   sort?: (row: T) => number | string
   /** A plain value for the CSV. Falls back to the sort key, then blank. */
@@ -42,6 +53,17 @@ export interface TableFilter<T> {
   test: (row: T) => boolean
   /** How many rows pass, shown on the chip. Optional. */
   count?: number
+}
+
+/** A view the reader can save, apply and remove. Stored by the desk, not the table. */
+export interface SavedTableView {
+  id: string
+  name: string
+  query: string
+  /** The filter chip that was on when it was saved. */
+  filter?: string | null
+  /** The sort, as `key:dir`, or null for the table's own order. */
+  sort?: string | null
 }
 
 export interface SharedTableProps<T> {
@@ -66,6 +88,14 @@ export interface SharedTableProps<T> {
   toolbar?: ReactNode
   /** Default sort, applied until the reader picks a column. */
   initialSort?: { key: string; dir: "asc" | "desc" }
+  /** Saved views for this desk: save the current one, apply another, remove one. */
+  views?: {
+    saved: SavedTableView[]
+    onSave: (view: { name: string; query: string; filter?: string | null; sort?: string | null }) => void
+    onDelete: (id: string) => void
+  }
+  /** Below this width the collapsible columns fold into the first cell. */
+  collapseAt?: number
 }
 
 function csvOf<T>(rows: T[], columns: TableColumn<T>[]) {
@@ -112,6 +142,8 @@ export function SharedTable<T>({
   filters,
   toolbar,
   initialSort,
+  views,
+  collapseAt = 640,
 }: SharedTableProps<T>) {
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(initialSort ?? null)
   const [query, setQuery] = useState("")
@@ -119,7 +151,30 @@ export function SharedTable<T>({
   const [cursor, setCursor] = useState(0)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewport, setViewport] = useState(maxHeight ?? 480)
+  const [width, setWidth] = useState(collapseAt + 1)
+  const [naming, setNaming] = useState(false)
+  const [renaming, setRenaming] = useState<SavedTableView | null>(null)
+  const [viewName, setViewName] = useState("")
   const scroller = useRef<HTMLDivElement | null>(null)
+  const shell = useRef<HTMLDivElement | null>(null)
+
+  /**
+   * The table's own width, so the column collapse is decided by the room the table
+   * actually has rather than by the viewport: a table inside a two-column desk is
+   * narrow on a desktop.
+   */
+  useEffect(() => {
+    const element = shell.current
+    if (!element || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver((entries) => {
+      const next = entries[0]?.contentRect.width
+      if (next && Math.abs(next - width) > 12) setWidth(next)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [width])
+
+  const collapsed = width < collapseAt
 
   const filtered = useMemo(() => {
     let out = rows
@@ -205,10 +260,42 @@ export function SharedTable<T>({
     else if (top + height > element.scrollTop + element.clientHeight) element.scrollTop = top + height - element.clientHeight
   }, [activeCursor, height, virtual])
 
-  const hasToolbar = Boolean(toolbar || exportName || search || (filters && filters.length))
+  /**
+   * Which columns are drawn.
+   *
+   * On a narrow table the identity column stays and the detail columns fold under
+   * it, so the reader never has to swipe sideways to find a number. A column can
+   * opt out with `collapse: false` when it is the second thing the reader needs.
+   */
+  const shown = useMemo(
+    () => (collapsed ? columns.filter((column, index) => index === 0 || column.collapse === false) : columns),
+    [collapsed, columns],
+  )
+  const folded = useMemo(
+    () => (collapsed ? columns.filter((column, index) => index > 0 && column.collapse !== false) : []),
+    [collapsed, columns],
+  )
+
+  const sortLabel = sort ? `${sort.key}:${sort.dir}` : null
+  const currentView = views?.saved.find(
+    (view) => view.query === query && (view.filter ?? null) === (activeFilter ?? null) && (view.sort ?? null) === (sortLabel ?? null),
+  )
+
+  const applyView = (view: SavedTableView) => {
+    setQuery(view.query)
+    setActiveFilter(view.filter ?? null)
+    if (view.sort) {
+      const [key, dir] = view.sort.split(":")
+      setSort({ key, dir: dir === "asc" ? "asc" : "desc" })
+    } else {
+      setSort(initialSort ?? null)
+    }
+  }
+
+  const hasToolbar = Boolean(toolbar || exportName || search || (filters && filters.length) || views)
 
   return (
-    <div>
+    <div ref={shell}>
       {hasToolbar ? (
         <div className="mb-1 flex flex-wrap items-center gap-1">
           {toolbar}
@@ -236,11 +323,110 @@ export function SharedTable<T>({
               {filter.count !== undefined ? <span className="ml-1 opacity-70">{filter.count}</span> : null}
             </button>
           ))}
+          {views ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {views.saved.length ? (
+                <select
+                  value={currentView?.id ?? ""}
+                  onChange={(event) => {
+                    const view = views.saved.find((row) => row.id === event.target.value)
+                    if (view) applyView(view)
+                  }}
+                  aria-label="Saved views"
+                  className="h-7 border border-border bg-background px-1 font-mono text-[10px] tracking-wider uppercase"
+                >
+                  <option value="">Saved views</option>
+                  {views.saved.map((view) => (
+                    <option key={view.id} value={view.id}>
+                      {view.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              {renaming || naming ? (
+                <form
+                  className="flex items-center gap-1"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const name = viewName.trim()
+                    if (!name) return
+                    if (renaming) {
+                      // A rename is a save under the new name and a removal of the old,
+                      // so the desk keeps one row per view rather than two.
+                      views.onSave({ name, query: renaming.query, filter: renaming.filter ?? null, sort: renaming.sort ?? null })
+                      views.onDelete(renaming.id)
+                      setRenaming(null)
+                    } else {
+                      views.onSave({ name, query, filter: activeFilter ?? null, sort: sortLabel ?? null })
+                      setNaming(false)
+                    }
+                    setViewName("")
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={viewName}
+                    onChange={(event) => setViewName(event.target.value)}
+                    placeholder={renaming ? "New name" : "Name this view"}
+                    aria-label={renaming ? "Rename this view" : "Name this view"}
+                    className="h-7 w-36 border border-border bg-background px-2 font-mono text-[10px] outline-none focus:border-amber"
+                  />
+                  <button type="submit" className="border border-amber/50 px-1.5 py-1 font-mono text-[10px] tracking-wider text-amber uppercase">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenaming(null)
+                      setNaming(false)
+                      setViewName("")
+                    }}
+                    className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : currentView ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewName(currentView.name)
+                      setRenaming(currentView)
+                    }}
+                    title={`Rename ${currentView.name}`}
+                    className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => views.onDelete(currentView.id)}
+                    title={`Remove ${currentView.name}`}
+                    className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-down hover:text-down"
+                  >
+                    Unsave
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setNaming(true)}
+                  title="Save the filter, search and sort as a view"
+                  className="border border-border px-1.5 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber"
+                >
+                  Save view
+                </button>
+              )}
+            </div>
+          ) : null}
+
           {exportName ? (
             <button
               type="button"
               onClick={() => download(`${exportName}-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(ordered, columns))}
-              className="ml-auto border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber"
+              className={cn("border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber", views ? "" : "ml-auto")}
             >
               CSV
             </button>
@@ -265,7 +451,7 @@ export function SharedTable<T>({
             <table className="w-full border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="text-[9.5px] tracking-[0.1em] text-amber uppercase">
-                  {columns.map((column) => {
+                  {shown.map((column) => {
                     const active = sort?.key === column.key
                     return (
                       <th
@@ -300,7 +486,7 @@ export function SharedTable<T>({
               <tbody>
                 {windowed.padTop > 0 ? (
                   <tr aria-hidden>
-                    <td colSpan={columns.length} style={{ height: windowed.padTop, padding: 0 }} />
+                    <td colSpan={shown.length} style={{ height: windowed.padTop, padding: 0 }} />
                   </tr>
                 ) : null}
                 {ordered.slice(windowed.start, windowed.end).map((row, offset) => {
@@ -318,7 +504,7 @@ export function SharedTable<T>({
                         onRow ? "cursor-pointer" : "",
                       )}
                     >
-                      {columns.map((column) => (
+                      {shown.map((column, order) => (
                         <td
                           key={column.key}
                           className={cn(
@@ -329,6 +515,16 @@ export function SharedTable<T>({
                           )}
                         >
                           {column.render(row, index)}
+                          {order === 0 && folded.length ? (
+                            <dl className="mt-1 grid gap-0.5 border-t border-border/50 pt-1">
+                              {folded.map((detail) => (
+                                <div key={detail.key} className="flex items-baseline justify-between gap-2">
+                                  <dt className="font-mono text-[8.5px] tracking-[0.1em] text-muted-foreground uppercase">{detail.header}</dt>
+                                  <dd className={cn("min-w-0 text-right font-mono text-[10px] tabular-nums", detail.className)}>{detail.render(row, index)}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          ) : null}
                         </td>
                       ))}
                     </tr>
@@ -336,7 +532,7 @@ export function SharedTable<T>({
                 })}
                 {windowed.padBottom > 0 ? (
                   <tr aria-hidden>
-                    <td colSpan={columns.length} style={{ height: windowed.padBottom, padding: 0 }} />
+                    <td colSpan={shown.length} style={{ height: windowed.padBottom, padding: 0 }} />
                   </tr>
                 ) : null}
               </tbody>
@@ -344,7 +540,10 @@ export function SharedTable<T>({
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[9.5px] text-muted-foreground">
-            <span>{note ?? `${ordered.length}${ordered.length !== rows.length ? ` of ${rows.length}` : ""} rows`}</span>
+            <span>
+              {note ?? `${ordered.length}${ordered.length !== rows.length ? ` of ${rows.length}` : ""} rows`}
+              {folded.length ? ` · ${folded.length} columns folded under the first` : ""}
+            </span>
             {virtual ? <span>Windowed · {windowed.end - windowed.start} in the DOM</span> : null}
           </div>
         </>

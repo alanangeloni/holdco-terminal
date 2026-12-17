@@ -3,11 +3,13 @@
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Empty, FilterChip, PageHead, Panel, Stat, StatStrip, Tag } from "@/components/terminal/kit"
 import { monthLabel, todayISO } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import type { DocumentKind } from "@/lib/types"
+import { live } from "@/lib/archive"
 
 const KINDS: DocumentKind[] = ["contract", "board", "financials", "policy", "legal", "other"]
 
@@ -39,10 +41,11 @@ export function DocumentsDesk() {
   const [note, setNote] = useState("")
   const [companyId, setCompanyId] = useState(book.companies[0]?.id ?? "")
   const [newKind, setNewKind] = useState<DocumentKind>("contract")
+  const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
 
   const docs = useMemo(
     () =>
-      [...book.documents]
+      [...live(book.documents)]
         .filter((row) => kind === "all" || row.kind === kind)
         .sort((a, b) => b.added.localeCompare(a.added)),
     [book.documents, kind],
@@ -87,9 +90,12 @@ export function DocumentsDesk() {
           </>
         }
         actions={
-          <Button size="sm" onClick={() => setAdding((value) => !value)}>
-            {adding ? "Cancel" : "File a document"}
-          </Button>
+          <span className="flex items-center gap-1.5">
+            <EditButton collection="documents" label="File a document" size="sm" variant="outline" onClick={() => setSheet({ record: null })} />
+            <Button size="sm" onClick={() => setAdding((value) => !value)}>
+              {adding ? "Cancel" : "Quick file"}
+            </Button>
+          </span>
         }
       />
       <div className="grid gap-2 p-2 lg:p-3">
@@ -166,15 +172,31 @@ export function DocumentsDesk() {
                       </div>
                       {doc.note ? <p className="mt-0.5 text-[10.5px] text-muted-foreground">{doc.note}</p> : null}
                     </div>
-                    <Button size="xs" variant="ghost" className="shrink-0 text-down" onClick={() => deleteDocument(doc.id)}>
-                      Remove
-                    </Button>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <EditButton collection="documents" companyId={doc.companyId} label="Edit" onClick={() => setSheet({ record: { ...doc } })} />
+                      <Button size="xs" variant="ghost" className="text-down" onClick={() => deleteDocument(doc.id)}>
+                        Remove
+                      </Button>
+                    </span>
                   </div>
                 </li>
               ))}
             </ul>
           )}
         </Panel>
+        {sheet ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="documents"
+            record={sheet.record}
+            companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+            singular="document"
+            description="The room records where a file already lives. It never stores the file, so it can never serve a stale copy."
+            order={["name", "kind", "location", "note"]}
+          />
+        ) : null}
+
         <p className="font-mono text-[9.5px] text-muted-foreground">
           The room holds references only. A file that moves needs its location updated here; the room never keeps a copy, so it can never
           serve a stale one.

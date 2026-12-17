@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
+import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { Meter, PageHead, Panel, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { OpsLink } from "@/components/warroom/kit"
 import { kpiBoard } from "@/lib/kpi-board"
 import { monthLabel, pct } from "@/lib/format"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
+import { useSavedViews } from "@/lib/views-hook"
+import { live } from "@/lib/archive"
 
 /**
  * KPI definitions.
@@ -24,8 +27,10 @@ export function KpisDesk() {
   const book = useScopedBook()
   const updateKpiDef = usePortfolio((state) => state.updateKpiDef)
   const [threshold, setThreshold] = useState<Record<string, string>>({})
+  const [sheet, setSheet] = useState<{ record: Record<string, unknown> | null } | null>(null)
+  const views = useSavedViews("/kpis")
 
-  const board = useMemo(() => kpiBoard(book), [book])
+  const board = useMemo(() => kpiBoard({ ...book, kpis: live(book.kpis), kpiDefs: live(book.kpiDefs) }), [book])
   const alerting = board.filter((row) => row.alerts)
   const undefinedRows = board.filter((row) => !row.definition)
 
@@ -45,7 +50,12 @@ export function KpisDesk() {
             <span className={alerting.length ? "text-down" : ""}>{alerting.length} alerting</span>
           </>
         }
-        actions={<OpsLink href="/scorecard">Scorecard</OpsLink>}
+        actions={
+          <span className="flex items-center gap-1.5">
+            <EditButton collection="kpiDefs" label="Define a KPI" size="sm" variant="outline" onClick={() => setSheet({ record: null })} />
+            <OpsLink href="/scorecard">Scorecard</OpsLink>
+          </span>
+        }
       />
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
@@ -66,6 +76,12 @@ export function KpisDesk() {
             maxHeight={520}
             exportName="kpi-definitions"
             search={{ placeholder: "Filter by KPI or company", keys: (row) => `${row.kpi.name} ${row.definition?.source ?? ""}` }}
+            views={views}
+            filters={[
+              { label: "Undefined", test: (row) => !row.definition },
+              { label: "Alerting", test: (row) => row.alerts },
+              { label: "Off target", test: (row) => row.offSide },
+            ]}
             columns={[
               {
                 key: "kpi",
@@ -153,6 +169,20 @@ export function KpisDesk() {
                 header: "Owner",
                 render: (row) => <span className="text-muted-foreground">{book.people.find((person) => person.id === row.definition?.ownerId)?.name ?? "—"}</span>,
               },
+              {
+                key: "act",
+                header: "",
+                align: "right",
+                csv: false,
+                render: (row) => (
+                  <EditButton
+                    collection="kpiDefs"
+                    companyId={row.kpi.companyId}
+                    label={row.definition ? "Edit" : "Define"}
+                    onClick={() => setSheet({ record: row.definition ? { ...row.definition } : null })}
+                  />
+                ),
+              },
             ]}
           />
         </Panel>
@@ -178,6 +208,19 @@ export function KpisDesk() {
               ))}
             </ul>
           </Panel>
+        ) : null}
+
+        {sheet ? (
+          <RecordSheet
+            open
+            onOpenChange={() => setSheet(null)}
+            collection="kpiDefs"
+            record={sheet.record}
+            companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
+            singular="KPI definition"
+            description="A definition says what the number means, where it comes from, and how far off target it has to drift before it alerts."
+            order={["name", "definition", "source", "alertAt", "ownerId"]}
+          />
         ) : null}
 
         <p className="font-mono text-[9.5px] text-muted-foreground">

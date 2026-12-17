@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic"
 import { pct } from "@/lib/format"
+import { PALETTE } from "./theme"
 import type { Series } from "./impl"
 
 /**
@@ -9,17 +10,28 @@ import type { Series } from "./impl"
  *
  * Every desk keeps importing `@/components/charts/charts` and keeps using the
  * same names and props. What changed underneath is that the charting library is
- * now in its own chunk: this module re-exports the theme helpers eagerly (they
- * are plain DOM) and wraps each chart in `next/dynamic`, so the library is only
- * fetched when a chart is actually rendered.
+ * now in its own chunk: this module re-exports the theme helpers and the frame
+ * eagerly (they are plain DOM) and wraps each chart in `next/dynamic`, so the
+ * library is only fetched when a chart is actually rendered.
  *
- * The heatmap is not a chart at all - it is a table - so it stays eager and costs
- * nothing.
+ * The heatmap is not a chart at all — it is a table — so it stays eager and costs
+ * nothing. So do the frame, the bullet and the gauge, which let a desk show a KPI
+ * against its target without pulling the charting library in at all.
  */
 
-export { PALETTE, usePalette, useChartTheme, readChartTheme, CHART_FALLBACK } from "./theme"
+export { PALETTE, usePalette, useChartTheme, readChartTheme, CHART_FALLBACK, toneColor } from "./theme"
 export type { ChartTheme } from "./theme"
 export type { Series } from "./impl"
+
+/**
+ * The frame, the bullet and the gauge are NOT re-exported here on purpose.
+ *
+ * This module is imported by `components/desks/firm-desks.tsx`, which is one of the
+ * modules a chart-free route such as the Wiki pulls in. Re-exporting the frame from
+ * here would put its code in that route's first payload for a chart the route never
+ * draws. They live in `./frame` and a desk imports them from there; the dynamic
+ * chart components above are the only thing this facade adds to a page.
+ */
 
 /** A quiet placeholder with the same box the chart will occupy, so nothing jumps. */
 function ChartSkeleton({ height = "h-56" }: { height?: string }) {
@@ -40,6 +52,9 @@ export const TermStacked = dynamic(() => import("./impl").then((mod) => mod.Term
 export const TermHBar = dynamic(() => import("./impl").then((mod) => mod.TermHBar), { ssr: false, loading })
 export const TermWaterfall = dynamic(() => import("./impl").then((mod) => mod.TermWaterfall), { ssr: false, loading })
 export const TermCombo = dynamic(() => import("./impl").then((mod) => mod.TermCombo), { ssr: false, loading })
+export const TermSmallMultiples = dynamic(() => import("./impl").then((mod) => mod.TermSmallMultiples), { ssr: false, loading })
+export const TermScenarioFan = dynamic(() => import("./impl").then((mod) => mod.TermScenarioFan), { ssr: false, loading })
+export const TermMiniTrend = dynamic(() => import("./impl").then((mod) => mod.TermMiniTrend), { ssr: false, loading })
 export const Spark = dynamic(() => import("./impl").then((mod) => mod.Spark), {
   ssr: false,
   loading: () => <span className="inline-block h-7 w-24" />,
@@ -104,14 +119,17 @@ export function TermHeatmap({
 }
 
 /**
- * The order identity series take from the palette. The up/green and down/red
- * slots stay out of the middle of the cycle so two companies are never confused
- * with a directional colour, and no slot is ever blue.
+ * The order identity series take from the palette.
+ *
+ * The categorical order is the palette itself — amber, violet, teal, pink, slate,
+ * lime, orange, white — because none of those eight reads as up, down or blue, so
+ * there is nothing to dodge. `CATEGORICAL_SLOTS` stays exported so an existing call
+ * site that indexes through it keeps compiling, and it now maps one to one.
  */
-export const CATEGORICAL_SLOTS = [0, 3, 1, 6, 5, 2, 4] as const
+export const CATEGORICAL_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7] as const
 
 export function categoricalColor(palette: string[], index: number) {
-  return palette[CATEGORICAL_SLOTS[index % CATEGORICAL_SLOTS.length]]
+  return palette[CATEGORICAL_SLOTS[index % CATEGORICAL_SLOTS.length] % palette.length]
 }
 
 export function seriesForNames(palette: string[], names: string[]): Series[] {
@@ -119,3 +137,4 @@ export function seriesForNames(palette: string[], names: string[]): Series[] {
 }
 
 export { ChartSkeleton }
+export { PALETTE as CATEGORICAL_PALETTE }

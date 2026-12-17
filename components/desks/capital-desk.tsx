@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { TermGauge } from "@/components/charts/frame"
 import { Empty, MiniActions, PageHead, Panel, Stat, StatStrip, TermTable } from "@/components/terminal/kit"
 import { AllocationDesk } from "@/components/warroom/allocation"
 import { OpsLink } from "@/components/warroom/kit"
 import { CONFIDENCE_LABEL, RECOMMENDATION_LABEL, killAndParkLog, latestDecided, openAsks, stealsPriority } from "@/lib/capital"
 import { allocationOptions } from "@/lib/alloc"
-import { dayLabel, money } from "@/lib/format"
+import { compactMoney, dayLabel, money, pct } from "@/lib/format"
 import { usePortfolio } from "@/lib/store"
 import { useScopedBook } from "@/lib/scope"
 import type { CapitalAsk, Company, Idea, Recommendation } from "@/lib/types"
@@ -105,6 +106,49 @@ export function CapitalDesk() {
           <Stat label="Killed or parked" value={String(log.length)} sub="kept on the record" />
           <Stat label="#1 priority" value={priority?.name ?? "None"} sub="next dollar lands here" />
         </StatStrip>
+        <Panel
+          title="Can the next dollar cover the asks"
+          sub="Dry powder against the open asks that want cash. A gauge reads at a glance; the table below is the detail."
+        >
+          {(() => {
+            const wanted = openRows.filter((row) => row.kind === "cash" && row.cashAmount).reduce((sum, row) => sum + (row.cashAmount ?? 0), 0)
+            const funded = capital.deployableCash
+            if (!wanted) {
+              return <Empty>No open ask has named a cash amount. The dry powder is uncommitted.</Empty>
+            }
+            return (
+              <div className="flex flex-wrap items-center gap-6">
+                <TermGauge
+                  label="Dry powder against the cash asks"
+                  actual={funded}
+                  target={wanted}
+                  direction="up"
+                  format={(value) => compactMoney(value)}
+                />
+                <div className="grid gap-1 text-xs">
+                  <div className="flex items-baseline justify-between gap-6">
+                    <span className="text-muted-foreground">Dry powder</span>
+                    <span className="font-mono tabular-nums">{compactMoney(funded)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-6">
+                    <span className="text-muted-foreground">Cash the open asks want</span>
+                    <span className="font-mono tabular-nums">{compactMoney(wanted)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-6">
+                    <span className="text-muted-foreground">Covered</span>
+                    <span className={funded >= wanted ? "font-mono tabular-nums text-up" : "font-mono tabular-nums text-down"}>
+                      {pct(funded / wanted)}
+                    </span>
+                  </div>
+                  <p className="mt-1 max-w-sm font-mono text-[9px] text-muted-foreground">
+                    Both figures are computed: dry powder is set on this desk, and the asks come from the open ask rows.
+                  </p>
+                </div>
+              </div>
+            )
+          })()}
+        </Panel>
+
         <AllocationDesk
           book={book}
           currency={book.holdcos[0]?.currency ?? "USD"}

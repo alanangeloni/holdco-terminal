@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useMemo, useState } from "react"
 import { cn } from "cn"
 import { Spark, TermArea, TermBars, TermHBar, TermHeatmap, TermLine, TermStacked, usePalette } from "@/components/charts/charts"
+import { deltaOf, formatValue } from "@/lib/chart-model"
 import { HoldingsTree } from "@/components/desks/holdings-desk"
 import { OpsEssentials } from "@/components/desks/command-desk"
 import { Lattice } from "@/components/desks/shared"
@@ -239,17 +240,46 @@ export function WarRoom() {
 
         <div className="grid gap-2 xl:grid-cols-2">
           <OpsPanel code="P&L" title="Revenue and net income" sub="Both lines in dollars; read the pair together." power>
-            <TermLine
-              dual
-              data={line}
-              series={[
-                { key: "Revenue", name: "Revenue", color: palette[0] },
-                { key: "Net income", name: "Net income", color: palette[1] },
-              ]}
-            />
+            {(() => {
+              const last = series[series.length - 1]
+              const prior = series[series.length - 2]
+              return (
+                <TermLine
+                  dual
+                  data={line}
+                  series={[
+                    { key: "Revenue", name: "Revenue", color: palette[0] },
+                    { key: "Net income", name: "Net income", color: palette[1] },
+                  ]}
+                  frame={{
+                    value: last ? formatValue(last.revenue, "money") : undefined,
+                    delta: last && prior ? deltaOf(last.revenue, prior.revenue) : null,
+                    deltaNote: "revenue vs the prior month",
+                    exportName: "war-room-revenue-net-income",
+                  }}
+                />
+              )
+            })()}
           </OpsPanel>
           <OpsPanel code="CSH" title="Cash" sub="Closing cash at each month end.">
-            <TermArea data={series.map((point) => ({ period: point.period, cash: point.cash }))} dataKey="cash" name="Cash" color={palette[0]} />
+            {(() => {
+              const last = series[series.length - 1]
+              const prior = series[series.length - 2]
+              return (
+                <TermArea
+                  data={series.map((point) => ({ period: point.period, cash: point.cash }))}
+                  dataKey="cash"
+                  name="Cash"
+                  color={palette[0]}
+                  frame={{
+                    value: last ? formatValue(last.cash, "money") : undefined,
+                    delta: last && prior ? deltaOf(last.cash, prior.cash) : null,
+                    deltaNote: "cash vs the prior month",
+                    exportName: "war-room-cash",
+                  }}
+                />
+              )
+            })()}
           </OpsPanel>
           <OpsPanel code="BUD" title="Revenue versus budget" sub="The budget bar sits beside the actual, never on top of it.">
             <TermBars
@@ -258,6 +288,7 @@ export function WarRoom() {
                 { key: "Actual", name: "Actual", color: palette[0] },
                 { key: "Budget", name: "Budget", color: palette[2] },
               ]}
+              frame={{ exportName: "war-room-revenue-versus-budget", delta: null }}
             />
           </OpsPanel>
           <OpsPanel code="COST" title="Cost mix" sub="Every dollar of cost, stacked to total cost.">
@@ -270,10 +301,11 @@ export function WarRoom() {
                 { key: "G&A", name: "G&A", color: palette[5] },
                 { key: "Other", name: "Other", color: palette[6] },
               ]}
+              frame={{ exportName: "war-room-cost-mix" }}
             />
           </OpsPanel>
           <OpsPanel code="MIX" title="Revenue by company">
-            <TermHBar data={contribution} />
+            <TermHBar data={contribution} frame={{ exportName: "war-room-revenue-by-company" }} />
           </OpsPanel>
           <OpsPanel
             code="ALR"

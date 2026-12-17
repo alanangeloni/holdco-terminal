@@ -3,7 +3,7 @@
 import type { ReactNode } from "react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import { SharedTable } from "@/components/ui/shared-table"
+import { SharedTable, type SharedTableProps } from "@/components/ui/shared-table"
 import { grainLabel } from "@/lib/grain"
 import type { Span } from "@/lib/types"
 import { compactMoney, money, pct, signedPct } from "@/lib/format"
@@ -219,6 +219,10 @@ export interface Column<T> {
   sort?: (row: T) => number | string
   /** A plain value for the CSV, when the sort key is a display string. */
   value?: (row: T) => unknown
+  /** Keep this column out of the CSV, for buttons and charts. */
+  csv?: false
+  /** Fold this column under the first cell on a narrow table. Defaults to true. */
+  collapse?: boolean
   render: (row: T, index: number) => ReactNode
 }
 
@@ -241,6 +245,8 @@ export function TermTable<T>({
   footer,
   exportName,
   search,
+  views,
+  filters,
 }: {
   rows: T[]
   columns: Column<T>[]
@@ -252,6 +258,9 @@ export function TermTable<T>({
   footer?: ReactNode
   exportName?: string
   search?: { placeholder: string; keys: (row: T) => string }
+  /** Saved views: save the current filter, search and sort, apply one, remove one. */
+  views?: SharedTableProps<T>["views"]
+  filters?: SharedTableProps<T>["filters"]
 }) {
   return (
     <SharedTable
@@ -265,6 +274,8 @@ export function TermTable<T>({
       footer={footer}
       exportName={exportName}
       search={search}
+      views={views}
+      filters={filters}
     />
   )
 }
