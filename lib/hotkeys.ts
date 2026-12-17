@@ -27,6 +27,7 @@ export const DESK_JUMPS: { key: string; href: string; label: string }[] = [
   { key: "t", href: "/operations/tasks", label: "Tasks" },
   { key: "a", href: "/capital", label: "Allocation" },
   { key: "h", href: "/holdings", label: "Holdings" },
+  { key: "r", href: "/reports", label: "Reports studio" },
   { key: "s", href: "/styles", label: "Styles" },
 ]
 
