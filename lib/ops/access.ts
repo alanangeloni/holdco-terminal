@@ -147,6 +147,12 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   // because the gate cannot tell a company page from the rollup.
   "/books": "company",
   "/bi": "company",
+  // The ownership tree is a company desk in the gate's sense: a member may open it
+  // and is answered with their own node and nothing else. The narrowing happens on
+  // the server inside `readStructure`, before any figure is computed, so the page
+  // and `/api/corporate/structure` both send one entity and no edges. Mutations are
+  // owner-only and refuse a member with a plain 403.
+  "/corporate/structure": "company",
   // The front-office ratings desks are owner-only: narrower than holdco, because an
   // admin is a person on the book and must never see that they are being graded.
   "/front-office": "owner",

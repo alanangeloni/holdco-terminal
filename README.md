@@ -133,6 +133,34 @@ Send it as `Authorization: Bearer hct_…`. Full endpoint list, curl examples, a
 
 Consolidation adds subsidiary books without eliminating intercompany loans. Those loans stay labeled uneliminated on the rollup. Owner's math also shows them taken out of combined cash and debt.
 
+## Corporate structure
+
+`/corporate/structure` is a multi-tier ownership record over the same companies the
+book already carries. It answers a question the flat holdings tree cannot: with one
+holdco owning two sub-holdcos that each own their own subsidiaries, what actually
+reaches the top?
+
+The record ships seeded — one apex, two sub-holdcos, six operating companies and one
+SPV, with partial stakes at both the sub level (85%) and the operating level (80%,
+70%, 35%) so minority interest is visible on the first screen. It never changes a
+company's own figures: every number it reports is read from that company's statement
+through the same function the company page uses.
+
+The basis toggle switches between **100% consolidated** (each controlled entity at
+100%, with minority interest stripped out separately) and the **owner's economic
+share** (each entity weighted by effective ownership from the apex). The two agree by
+construction: consolidated net income less minority interest equals the owner's
+pro-rata share at every node and every depth, which is what `lib/hierarchy.test.ts`
+pins. A 35% stake held through an 85%-owned sub reaches the apex at 29.75% and
+contributes its share of net income but none of its revenue, because that is what the
+equity method does.
+
+The record lives on the server rather than in the browser book, because its whole
+shape is confidential. A company member is answered with one node and no edges — no
+parent name, no sibling, no other sub-holdco — and a write is a `403`. An admin reads
+the whole tree; only the owner edits it. Cycles, orphans and a second apex are
+refused before anything is written. See `docs/CORPORATE_STRUCTURE.md`.
+
 ## Design notes
 
 The **Executive** look is the default. The other styles on `/styles` still work: every new surface uses the same design tokens (`--amber`, `--up`, `--down`, `--border`, `--card`) rather than hard-coded colors, and the garnish — corner brackets, scanline wash, the glow on critical items — is scoped to `[data-style="warroom"]` in `globals.css`, so every other look gets a plain hairline panel instead.

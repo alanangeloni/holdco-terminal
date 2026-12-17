@@ -130,6 +130,7 @@ export const NAV: NavGroup[] = [
     blurb: "The record that survives the month.",
     items: [
       { href: "/corporate", code: "COR", label: "Corporate", hint: "Officers, cap table, filings, risks" },
+      { href: "/corporate/structure", code: "STR", label: "Structure", hint: "The multi-tier ownership tree and the roll-up" },
       { href: "/meetings", code: "MTG", label: "Meetings & decisions", hint: "What was decided, and when it gets reviewed" },
       { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
