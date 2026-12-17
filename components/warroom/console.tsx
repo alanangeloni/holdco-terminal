@@ -46,6 +46,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
   const holdcoWide = scope.companyIds === null
+  const owner = scope.role === "owner"
   const [query, setQuery] = useState("")
   /** The highlighted row is kept by id, so a filter change cannot leave it stranded. */
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -90,7 +91,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
 
   const commands = useMemo<CommandDef[]>(() => {
     const list: CommandDef[] = [
-      ...navFor(holdcoWide)
+      ...navFor({ holdcoWide, owner })
         .flatMap((group) => group.items)
         .map((item) => ({ id: `go:${item.href}`, label: `Go to ${item.label}`, hint: item.code, keys: item.code, run: () => go(item.href) })),
       { id: "go:who", label: "Open the unit-status board", hint: "agents and people", run: () => go("/operations/who") },
@@ -101,7 +102,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
       { id: "go:styles", label: "Change the look", hint: "every style", run: () => go("/styles") },
     ]
     return list
-  }, [go, holdcoWide, onClose])
+  }, [go, holdcoWide, owner, onClose])
 
   const entries = useMemo<(ConsoleEntry & { run: () => void })[]>(() => {
     const rows: (ConsoleEntry & { run: () => void })[] = []

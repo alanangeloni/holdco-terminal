@@ -400,3 +400,84 @@ curl -s -X POST "$BASE/api/agent/me" -H "Authorization: Bearer $TOKEN" \
   stale.
 - `HOLDCO_DEMO_AGENT_TOKEN` seeds one demo token at first boot if you want the curl
   examples above to work without opening the UI. It is stored hashed like any other.
+
+---
+
+## 11. The shared agent brain
+
+Four more endpoints let an agent read the same live context every other agent reads,
+and raise the things a human has to decide. All of them carry the same company wall as
+the rest of the API, and none of them carries a rating: the front-office desk is
+owner-only and never reaches this wire.
+
+### The briefing packet
+
+```bash
+curl -s "$BASE/api/agent/brain/brief" -H "Authorization: Bearer $TOKEN"
+# narrow to one company, inside the wall only
+curl -s "$BASE/api/agent/brain/brief?companyId=c_northglass" -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{
+  "scope": { "holdcoWide": false, "companyIds": ["c_northglass"] },
+  "companies": [{ "id": "c_northglass", "name": "Northglass Systems" }],
+  "kpis": [{ "companyId": "c_northglass", "name": "Net revenue retention", "actual": 108, "target": 110, "onTarget": false }],
+  "alerts": [{ "severity": "high", "title": "Delaware franchise tax is past due", "href": "/companies/c_northglass?tab=corporate" }],
+  "priorities": [{ "id": "tk_binder", "title": "Close the September binder", "priority": "high", "overdue": false }],
+  "handoffs": [{ "fromName": "Ledger Clerk", "toName": "Imani Brooks", "status": "open", "blockers": "…" }],
+  "decisions": [{ "title": "Sign the one-quarter fuel collar", "status": "pending" }],
+  "activeAgents": [{ "name": "Ledger Clerk", "status": "active", "companyIds": ["c_northglass"] }],
+  "counts": { "kpis": 7, "offTarget": 5, "alerts": 18, "highAlerts": 8, "openHandoffs": 3, "pendingDecisions": 4, "agents": 6 }
+}
+```
+
+The packet is narrowed **before** it is assembled: the company list comes from the
+token, and every part of the packet is read through the same scope. A company outside
+the wall answers the same body an unknown one does.
+
+### Handoffs
+
+```bash
+# the open ones in my company
+curl -s "$BASE/api/agent/handoffs?status=open" -H "Authorization: Bearer $TOKEN"
+
+# hand something over
+curl -s -X POST "$BASE/api/agent/handoffs" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"summary":"Binder is drafted; two items need a sign-off.","blockers":"Deferred revenue schedule.","companyId":"c_northglass"}'
+
+# pick it up
+curl -s -X PATCH "$BASE/api/agent/handoffs" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"id":"ho_…","action":"resolve"}'
+```
+
+A handoff into another company is a `403`; a holdco-wide handoff needs an owner or
+admin token.
+
+### Decisions
+
+```bash
+# raise one that needs owner sign-off
+curl -s -X POST "$BASE/api/agent/decisions" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Approve the paid mix budget shift","detail":"Move $6k of paid spend into the organic brief.","companyId":"c_northglass"}'
+```
+
+An agent can raise a decision but cannot sign one off: approve, reject and defer are
+the owner's, so the queue cannot be cleared by the seat that opened it.
+
+### The wire
+
+```bash
+curl -s "$BASE/api/agent/events?since=2026-12-01T00:00:00Z" -H "Authorization: Bearer $TOKEN"
+
+curl -s -X POST "$BASE/api/agent/events" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"agent.note","message":"Cash tie is clean for September.","companyId":"c_northglass"}'
+```
+
+The event feed is narrowed to the token's companies. Webhook subscriptions are stored
+configuration rather than delivery — this book has no outbound network — and only
+`https` endpoints are accepted. The browser desk configures them at
+`/operations/agent-brain`.

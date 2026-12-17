@@ -73,10 +73,10 @@ function hit(kind: HitKind, id: string, label: string, hint: string, href: strin
   }
 }
 
-export function buildSearchIndex(book: Book, holdcoWide: boolean): SearchHit[] {
+export function buildSearchIndex(book: Book, holdcoWide: boolean, owner = false): SearchHit[] {
   const rows: SearchHit[] = []
 
-  for (const item of allNavItems(holdcoWide)) {
+  for (const item of allNavItems({ holdcoWide, owner })) {
     rows.push(hit("desk", item.href, item.label, item.hint ?? item.group, item.href, `${item.code} ${item.group}`))
   }
   for (const company of book.companies) {
