@@ -18,7 +18,10 @@ import {
   StatusPip,
 } from "@/components/warroom/kit"
 import { AllocationDesk } from "@/components/warroom/allocation"
-import { AgentOps, Deployment, TheatreMap, ThreatBoard, Ticker, useWarRoomTicker } from "@/components/warroom/theatre"
+import { PortfolioRadar } from "@/components/warroom/radar"
+import { OpsFeed, PriorityQueue } from "@/components/warroom/feed"
+import { useHud } from "@/components/warroom/hud-state"
+import { AgentOps, Deployment, PortfolioGrid, RiskBoard, Ticker, useDeskTicker } from "@/components/warroom/theatre"
 import { allocationOptions } from "@/lib/alloc"
 import { decisionStrip } from "@/lib/additions"
 import { HEALTH_LABEL, openAsks } from "@/lib/capital"
@@ -26,16 +29,16 @@ import { compactMoney, money, monthLabel, pct, todayISO } from "@/lib/format"
 import { derivePnl, statementAt } from "@/lib/metrics"
 import { alertHref, useIsHoldcoWide, useScopedBook } from "@/lib/scope"
 import type { Span } from "@/lib/types"
-import { rankedUnits, threatBoard, unitsFor } from "@/lib/warroom"
+import { rankedUnits, riskBoard, unitsFor } from "@/lib/warroom"
 import { seriesFor, snapshotFor, sparkline } from "@/lib/view"
 
 /**
- * The Command war room.
+ * The Command desk.
  *
- * A situation-room layout over the same figures the old Command desk showed:
- * the tape, the alert board, the theatre map, capital deployment, agent ops, and
- * the full statement tables. Every number here is one the book already had —
- * the layout only changes what the eye reaches first.
+ * An executive-desk layout over the same figures the old Command desk showed: the
+ * tape, the alert board, the portfolio grid, capital deployment, agent ops, and
+ * the full statement tables. Every number here is one the book already had — the
+ * layout only changes what the eye reaches first.
  */
 export function WarRoom() {
   const book = useScopedBook()
@@ -46,7 +49,7 @@ export function WarRoom() {
   const snap = snapshotFor(book, companies, "full")
   const series = seriesFor(book, companies, span, "full")
   const currency = book.holdcos[0]?.currency ?? "USD"
-  const ticker = useWarRoomTicker(book, currency, holdcoWide)
+  const ticker = useDeskTicker(book, currency, holdcoWide)
   const units = useMemo(() => rankedUnits(unitsFor(book, todayISO(), { includeCapital: holdcoWide })), [book, holdcoWide])
   const highAlerts = units.reduce((sum, unit) => sum + unit.highAlerts, 0)
   const doing = book.work.filter((item) => item.status === "doing")
@@ -54,7 +57,7 @@ export function WarRoom() {
   // Dry powder, the #1 priority and the ask book are one holdco-level record, so a
   // company-scoped session never sees any of it — the wall hides, it never halves.
   const options = useMemo(() => (holdcoWide ? allocationOptions(book) : []), [book, holdcoWide])
-  const threats = useMemo(() => threatBoard(book, todayISO()), [book])
+  const risks = useMemo(() => riskBoard(book, todayISO()), [book])
 
   const contribution = companies
     .map((company) => ({
@@ -102,7 +105,7 @@ export function WarRoom() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <StatusPip tone={highAlerts ? "down" : "up"} live label={highAlerts ? "Elevated" : "Nominal"} />
-              <Classification level="amber">Situation room</Classification>
+              <Classification level="amber">Executive desk</Classification>
               <Classification>close {monthLabel(book.asOf)}</Classification>
             </div>
             <h1 className="mt-0.5 font-mono text-lg font-medium tracking-[0.08em] uppercase">Command</h1>
@@ -142,14 +145,15 @@ export function WarRoom() {
                 </button>
               ))}
             </div>
-            <OpsLink href="/operations/who">Unit board</OpsLink>
+            <LockInButton />
+            <OpsLink href="/operations/who">Team board</OpsLink>
           </div>
         </div>
         <Ticker items={ticker} />
       </div>
 
       <div className="grid gap-2 p-2 lg:p-3">
-        <ReadoutStrip className="xl:grid-cols-4">
+        <ReadoutStrip className="xl:grid-cols-8">
           <Readout
             label="Revenue"
             code="REV"
@@ -221,10 +225,17 @@ export function WarRoom() {
           </Link>
         ) : null}
 
+        <PortfolioRadar book={book} />
+
+        <div className="grid gap-2 xl:grid-cols-[1.15fr_1fr]">
+          <PriorityQueue />
+          <OpsFeed />
+        </div>
+
         <div className="grid gap-2 xl:grid-cols-[1.55fr_1fr]">
-          <TheatreMap book={book} currency={currency} holdcoWide={holdcoWide} />
+          <PortfolioGrid book={book} currency={currency} holdcoWide={holdcoWide} />
           <div className="grid gap-2">
-            <ThreatBoard book={book} holdcoWide={holdcoWide} />
+            <RiskBoard book={book} holdcoWide={holdcoWide} />
             {holdcoWide ? <Deployment book={book} currency={currency} holdcoWide={holdcoWide} /> : null}
           </div>
         </div>
@@ -309,12 +320,12 @@ export function WarRoom() {
           </OpsPanel>
           <OpsPanel
             code="ALR"
-            title={`Alerts · ${threats.length}`}
+            title={`Alerts · ${risks.length}`}
             action={<OpsLink href="/alerts">Open alerts</OpsLink>}
           >
-            {threats.length === 0 ? <p className="px-1 py-3 text-[11px] text-muted-foreground">No alerts on this close.</p> : null}
+            {risks.length === 0 ? <p className="px-1 py-3 text-[11px] text-muted-foreground">No alerts on this close.</p> : null}
             <div className="flex flex-col">
-              {threats.slice(0, 6).map((alert) => (
+              {risks.slice(0, 6).map((alert) => (
                 <Link
                   key={alert.id}
                   href={alertHref(alert.href, alert.companyId, holdcoWide)}
@@ -436,5 +447,29 @@ export function WarRoom() {
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * The Lock-In switch on the Command page. The header carries the same control;
+ * this one is where the reader already is, so engaging focus does not require
+ * reaching for the chrome.
+ */
+function LockInButton() {
+  const hud = useHud()
+  const open = hud.payload?.priorities.items.length ?? 0
+  return (
+    <button
+      type="button"
+      onClick={() => hud.setLockIn(true, "header")}
+      aria-keyshortcuts="Shift+L"
+      title="Lock In — focused work mode (Shift L)"
+      className="flex items-center gap-1.5 border border-amber/50 px-2 py-1 font-mono text-[10px] tracking-[0.14em] text-amber uppercase hover:bg-amber/10"
+    >
+      <span className="size-1.5 rounded-full bg-amber" aria-hidden />
+      Lock in
+      {open ? <span className="tabular-nums text-amber/80">{open}</span> : null}
+      <span className="hidden text-[8.5px] text-muted-foreground sm:inline">⇧L</span>
+    </button>
   )
 }

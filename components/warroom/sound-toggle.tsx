@@ -9,7 +9,7 @@ const snapshot = () => (soundEnabled() ? "on" : "off")
 const serverSnapshot = () => "off"
 
 /**
- * Sound is off until an operator turns it on. The toggle is the only place the
+ * Sound is off until the reader turns it on. The toggle is the only place the
  * preference is written, and the client stays silent when it is off.
  */
 export function SoundToggle({ compact = false }: { compact?: boolean }) {

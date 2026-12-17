@@ -6,9 +6,9 @@ import { derivePnl, descendants, mom, shiftPeriod, statementAt } from "./metrics
 import type { Book, Company, HealthTier, MonthlyStatement } from "./types"
 
 /**
- * Situation-room readings.
+ * Command-desk readings.
  *
- * One unit per company, built only from the closed month, the alerts that month
+ * One company per row, built only from the closed month, the alerts that month
  * raises, and the capital record. Nothing here calculates a new financial figure:
  * it ranks and describes figures the book already holds.
  */
@@ -88,7 +88,7 @@ export function unitsFor(book: Book, today = todayISO(), options: { includeCapit
   })
 }
 
-/** Units ordered the way a commander reads a map: trouble first, then the flagship. */
+/** Companies ordered the way a principal reads a portfolio: trouble first, then the flagship. */
 export function rankedUnits(units: Unit[]) {
   return [...units].sort((left, right) => {
     if (right.highAlerts !== left.highAlerts) return right.highAlerts - left.highAlerts
@@ -124,7 +124,7 @@ export function deploymentStatus(book: Book): DeploymentStatus {
   }
 }
 
-export interface ThreatLine {
+export interface RiskLine {
   id: string
   severity: "high" | "watch"
   companyName: string
@@ -134,8 +134,8 @@ export interface ThreatLine {
   companyId: string
 }
 
-/** The alert board: every alert this close raises, most severe first. */
-export function threatBoard(book: Book, today = todayISO()): ThreatLine[] {
+/** The risk board: every alert this close raises, most severe first. */
+export function riskBoard(book: Book, today = todayISO()): RiskLine[] {
   return deriveAlerts(book, today).map((alert) => ({
     id: alert.id,
     severity: alert.severity,
@@ -161,7 +161,7 @@ export interface TickerItem {
  * count are holdco-level, and the wall hides them rather than printing them.
  */
 export function tickerFor(book: Book, units: Unit[], currency: string, includeCapital = true, today = todayISO()): TickerItem[] {
-  const alerts = threatBoard(book, today)
+  const alerts = riskBoard(book, today)
   const items: TickerItem[] = [
     { label: "CLOSE", text: book.asOf },
     { label: "UNITS", text: String(units.length) },

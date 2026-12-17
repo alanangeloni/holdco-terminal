@@ -21,7 +21,7 @@ export function AllocationDesk({
   currency,
   holdcoWide,
   options,
-  title = "Allocation cockpit",
+  title = "Allocation desk",
   sub,
   limit = 3,
 }: {

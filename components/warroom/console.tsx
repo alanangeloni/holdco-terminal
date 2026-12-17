@@ -14,7 +14,7 @@ import type { Actor, Task } from "@/lib/ops/types"
 import { cue } from "@/lib/sound"
 
 /**
- * The operator console.
+ * The command console.
  *
  * The Ctrl-K palette grown into a keyboard-first control deck: every desk, every
  * company, every open task, every agent, and the allocation actions, in one list
@@ -96,7 +96,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
       { id: "go:who", label: "Open the unit-status board", hint: "agents and people", run: () => go("/operations/who") },
       // The analyst opens in place rather than navigating, so it works from any desk.
       { id: "bi:ask", label: "Ask the BI analyst", hint: "charts, comparisons, citations", keys: "⇧⌘B", run: () => { onClose(); openBiDesk() } },
-      ...(holdcoWide ? [{ id: "go:capital", label: "Allocate the next dollar", hint: "capital cockpit", run: () => go("/capital") }] : []),
+      ...(holdcoWide ? [{ id: "go:capital", label: "Allocate the next dollar", hint: "capital allocation", run: () => go("/capital") }] : []),
       { id: "go:switch", label: "Switch operator", hint: "demo session", run: () => go("/switch") },
       { id: "go:styles", label: "Change the look", hint: "every style", run: () => go("/styles") },
     ]
@@ -228,7 +228,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
   }, [active, entries, flat, move, onClose])
 
   return (
-    <div className="no-print fixed inset-0 z-[110] flex items-start justify-center px-3 pt-[8vh]" role="dialog" aria-modal="true" aria-label="Operator console">
+    <div className="no-print fixed inset-0 z-[110] flex items-start justify-center px-3 pt-[8vh]" role="dialog" aria-modal="true" aria-label="Command console">
       <button type="button" aria-label="Close the console" className="absolute inset-0 cursor-default bg-background/70 backdrop-blur-[2px]" onClick={onClose} />
       <div className="wr-panel wr-corners-4 relative w-full max-w-2xl overflow-hidden border-amber/30 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.9)]">
         <div className="flex items-center gap-2 border-b border-border/80 px-3 py-2">
@@ -249,7 +249,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Company, desk, task, agent, ask, customer…"
-            aria-label="Search the operator console"
+            aria-label="Search the command console"
             className="h-6 w-full bg-transparent font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground"
           />
           <span className="shrink-0 font-mono text-[9px] text-muted-foreground">

@@ -1,11 +1,11 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { Input } from "@/components/ui/input"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, Search, TerminalSquare, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SearchPalette } from "@/components/shell/search-all"
 import { UndoToast } from "@/components/shell/undo-toast"
@@ -13,6 +13,10 @@ import { OperatorConsole } from "@/components/warroom/console"
 import { BiDeskHost } from "@/components/bi/host"
 import { SoundToggle } from "@/components/warroom/sound-toggle"
 import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
+import { HudProvider, useHud } from "@/components/warroom/hud-state"
+import { TelemetryBar } from "@/components/warroom/telemetry"
+import { LockIn } from "@/components/warroom/lockin"
+import { ShortcutsHud } from "@/components/warroom/shortcuts"
 import {
   Select,
   SelectContent,
@@ -74,7 +78,26 @@ function RailLinks({ onNavigate, holdcoWide, companyIds }: { onNavigate?: () => 
   )
 }
 
+/**
+ * The shell.
+ *
+ * The frame the whole terminal lives in: the wordmark, the as-of control, the
+ * search and console keys, the rail, the desk itself, and the footer tape. It also
+ * carries the telemetry bar, the Lock-In overlay, and the keyboard sheet.
+ *
+ * Everything that needs the session's own readings comes from `HudProvider`,
+ * mounted here once, so the header, the war room and Lock-In all read the same
+ * payload the server settled for this principal.
+ */
 export function Shell({ children, scope }: { children: React.ReactNode; scope: ScopeValue }) {
+  return (
+    <HudProvider>
+      <ShellFrame scope={scope}>{children}</ShellFrame>
+    </HudProvider>
+  )
+}
+
+function ShellFrame({ children, scope }: { children: React.ReactNode; scope: ScopeValue }) {
   const ready = useSyncExternalStore(
     (notify) => usePortfolio.persist.onFinishHydration(() => notify()),
     () => usePortfolio.persist.hasHydrated(),
@@ -84,7 +107,6 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   const [palette, setPalette] = useState(false)
   const [operator, setOperator] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
-  const [clock, setClock] = useState("")
   const pathname = usePathname()
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
@@ -95,18 +117,12 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [replyText, setReplyText] = useState("")
   const { style, mode } = useHoldcoStyle()
+  const hud = useHud()
 
   useLayoutEffect(() => {
     const stored = readStored()
     applyStyle(stored.style, stored.mode)
   }, [style, mode])
-
-  useEffect(() => {
-    const tick = () => setClock(new Date().toLocaleTimeString([], { hour12: false }))
-    tick()
-    const id = window.setInterval(tick, 1000)
-    return () => window.clearInterval(id)
-  }, [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -117,7 +133,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
         setPalette((open) => !open)
         return
       }
-      // Cmd/Ctrl-J is the operator console: desks, tasks and the allocation actions.
+      // Cmd/Ctrl-J is the command console: desks, tasks and the allocation actions.
       if ((event.metaKey || event.ctrlKey) && key === "j") {
         event.preventDefault()
         setOperator((open) => !open)
@@ -163,7 +179,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   if (!ready) {
     return (
       <div className="grid h-screen place-items-center bg-background font-mono text-xs tracking-[0.2em] text-amber">
-        HOLDCO WAR ROOM · LOADING BOOK
+        HOLDCO TERMINAL · LOADING BOOK
       </div>
     )
   }
@@ -179,6 +195,8 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
       {operator ? <OperatorConsole onClose={() => setOperator(false)} /> : null}
       {/* One mount for the session: the hotkey, the console command, and the page buttons all reach it. */}
       <BiDeskHost />
+      {hud.lockIn ? <LockIn /> : null}
+      {hud.shortcuts ? <ShortcutsHud onClose={() => hud.setShortcuts(false)} /> : null}
       <header className="term-header no-print flex items-center gap-2 border-b border-border bg-card px-2 py-1.5">
         <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Open navigation">
           <Menu />
@@ -192,9 +210,11 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
             // The Command war room carries its own richer feed; one ribbon, not two.
             <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
               <StatusPip tone="up" live label="Close loaded" />
-              <span className="tracking-[0.18em] uppercase">Situation room</span>
+              <span className="tracking-[0.18em] uppercase">Executive desk</span>
               <span className="text-border">/</span>
-              <span>{book.companies.length} units</span>
+              <span>
+                {book.companies.length} compan{book.companies.length === 1 ? "y" : "ies"}
+              </span>
               <span className="text-border">/</span>
               <span>{alerts.length} alerts</span>
             </div>
@@ -226,9 +246,9 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
           <button
             type="button"
             onClick={() => setOperator(true)}
-            aria-label="Open the operator console"
+            aria-label="Open the command console"
             aria-keyshortcuts="Control+J"
-            title="Operator console (Ctrl J)"
+            title="Command console (Ctrl J)"
             className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
           >
             <TerminalSquare className="size-3" />
@@ -257,9 +277,9 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
             <span className="max-w-28 truncate">{scope.name}</span>
             <span className="font-mono text-[9px] text-amber">{holdcoWide ? scope.role.toUpperCase() : "COMPANY"}</span>
           </Link>
-          <span className="hidden font-mono text-[11px] text-amber md:inline">{clock}</span>
         </div>
       </header>
+      <TelemetryBar onOpenShortcuts={() => hud.setShortcuts(true)} />
       <div className="flex min-h-0 flex-1">
         <aside className="no-print hidden w-52 shrink-0 overflow-y-auto border-r border-border bg-sidebar lg:block">
           <RailLinks holdcoWide={holdcoWide} companyIds={scope.companyIds} />

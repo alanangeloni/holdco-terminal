@@ -43,19 +43,19 @@ describe("styles", () => {
     expect(isDarkStyle("led", "light")).toBe(true)
   })
 
-  it("keeps the war room as a first-class style and the default", () => {
+  it("keeps the executive look as a first-class style and the default", () => {
     const warroom = STYLES.find((style) => style.id === "warroom")
     expect(warroom).toBeDefined()
     expect(warroom?.night).toBe(true)
     expect(isDarkStyle("warroom", "light")).toBe(true)
-    expect(wordmarkFor("warroom")).toBe("HOLDCO WAR ROOM")
+    expect(wordmarkFor("warroom")).toBe("HOLDCO TERMINAL")
     // A saved preference from an older id still lands somewhere real rather than blank.
     expect(resolveStyleId(null)).toBe("warroom")
     expect(resolveStyleId("not-a-style")).toBe("warroom")
     // Every previous look is still selectable, all sixteen of them.
     const previous = ["terminal", "cash", "windows", "journal", "phosphor", "swiss", "blueprint", "signal", "gameboy", "etch", "berkshire", "thermal", "flap", "riso", "chalk", "led"]
     for (const id of previous) expect(isStyleId(id)).toBe(true)
-    // Nothing was dropped from the picker: war room plus every previous look.
+    // Nothing was dropped from the picker: the executive look plus every previous one.
     expect(STYLES).toHaveLength(previous.length + 1)
   })
 

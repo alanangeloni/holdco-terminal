@@ -14,11 +14,11 @@ export interface Swatch {
 export const STYLES = [
   {
     id: "warroom",
-    label: "War Room",
+    label: "Executive",
     code: "WPR",
     night: true,
     flat: false,
-    blurb: "Graphite panels, signal amber, hairline grids. The situation room.",
+    blurb: "Graphite panels, signal amber, hairline grids. The executive desk.",
     swatch: {
       bg: "#05070a",
       ink: "#e8edf2",
@@ -321,7 +321,7 @@ const STYLE_IDS = new Set<string>(STYLES.map((style) => style.id))
 /**
  * Any value that is not a known style falls back to the default. That covers a
  * preference saved under an older id, so a returning visit still lands on the
- * War Room look rather than a blank one.
+ * Executive look rather than a blank one.
  */
 export function resolveStyleId(value: string | null): StyleId {
   return isStyleId(value) ? value : "warroom"
@@ -341,7 +341,7 @@ export function isDarkStyle(style: StyleId, mode: ModeId) {
 export function wordmarkFor(style: StyleId) {
   switch (style) {
     case "warroom":
-      return "HOLDCO WAR ROOM"
+      return "HOLDCO TERMINAL"
     case "cash":
     case "journal":
     case "swiss":

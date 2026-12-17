@@ -7,21 +7,21 @@ import { ConvictionMeter, DataRow, OpsLink, OpsPanel, Readout, ReadoutStrip, Sec
 import { HEALTH_LABEL, RECOMMENDATION_LABEL } from "@/lib/capital"
 import { allocationOptions } from "@/lib/alloc"
 import { compactMoney, money, pct, todayISO } from "@/lib/format"
-import { deploymentStatus, rankedUnits, threatBoard, tickerFor, unitsFor, type TickerItem, type Unit } from "@/lib/warroom"
+import { deploymentStatus, rankedUnits, riskBoard, tickerFor, unitsFor, type TickerItem, type Unit } from "@/lib/warroom"
 import { alertHref } from "@/lib/scope"
 import type { Book } from "@/lib/types"
 import type { Actor, Task } from "@/lib/ops/types"
 import { relativeTime } from "@/components/ops/ui"
 
 /**
- * The pieces the Command war room is built from. Every figure comes from the
- * book or the command-center API — there is no sample data in here.
+ * The pieces the Command desk is built from. Every figure comes from the book or
+ * the command-center API — there is no sample data in here.
  */
 
 /**
  * The live feed ribbon. Two copies of the same list scroll as one tape; the strip
  * holds still when the pointer is on it, and it stops entirely under
- * prefers-reduced-motion. It is only rendered on the war room, so the terminal
+ * prefers-reduced-motion. It is only rendered on the Command desk, so the terminal
  * never runs two animated tapes at once.
  */
 export function Ticker({ items, label = "FEED" }: { items: TickerItem[]; label?: string }) {
@@ -48,7 +48,7 @@ export function Ticker({ items, label = "FEED" }: { items: TickerItem[]; label?:
   )
 }
 
-/** One company as a unit on the theatre map. */
+/** One company as a card on the portfolio grid. */
 export function UnitCard({ unit, currency, href }: { unit: Unit; currency: string; href: string }) {
   const ownership = unit.company.ownershipPct
   return (
@@ -120,13 +120,13 @@ export function UnitCard({ unit, currency, href }: { unit: Unit; currency: strin
   )
 }
 
-export function TheatreMap({ book, currency, holdcoWide }: { book: Book; currency: string; holdcoWide: boolean }) {
+export function PortfolioGrid({ book, currency, holdcoWide }: { book: Book; currency: string; holdcoWide: boolean }) {
   const units = useMemo(() => rankedUnits(unitsFor(book, undefined, { includeCapital: holdcoWide })), [book, holdcoWide])
   return (
     <OpsPanel
-      code="MAP"
-      title="Portfolio theatre"
-      sub={`${units.length} units · health, cash, momentum, ownership · ranked by live alerts`}
+      code="GRID"
+      title="Portfolio grid"
+      sub={`${units.length} compan${units.length === 1 ? "y" : "ies"} · health, cash, momentum, ownership · ranked by live alerts`}
       action={
         <OpsLink href={holdcoWide ? "/holdings" : "/scorecard"}>
           {holdcoWide ? "Holdings" : "Scorecard"}
@@ -154,7 +154,7 @@ export function Deployment({ book, currency, holdcoWide }: { book: Book; currenc
       title="Capital deployment"
       sub={`call dated ${status.callDate || "—"}`}
       tone={status.pressure !== null && status.pressure > 1 ? "critical" : "neutral"}
-      action={<OpsLink href={holdcoWide ? "/capital" : `/companies/${book.capital.priorityCompanyId ?? ""}`} tone="amber">Cockpit</OpsLink>}
+      action={<OpsLink href={holdcoWide ? "/capital" : `/companies/${book.capital.priorityCompanyId ?? ""}`} tone="amber">Allocation</OpsLink>}
       power
     >
       <ReadoutStrip className="border-0 border-b border-border/70">
@@ -197,21 +197,21 @@ export function Deployment({ book, currency, holdcoWide }: { book: Book; currenc
   )
 }
 
-export function ThreatBoard({ book, holdcoWide }: { book: Book; holdcoWide: boolean }) {
-  const threats = useMemo(() => threatBoard(book, todayISO()), [book])
-  const high = threats.filter((threat) => threat.severity === "high")
+export function RiskBoard({ book, holdcoWide }: { book: Book; holdcoWide: boolean }) {
+  const risks = useMemo(() => riskBoard(book, todayISO()), [book])
+  const high = risks.filter((risk) => risk.severity === "high")
   return (
     <OpsPanel
       code="ALR"
-      title={`Threat board · ${threats.length}`}
+      title={`Risk & alerts · ${risks.length}`}
       sub={`${high.length} elevated · read the close, not the noise`}
       tone={high.length ? "critical" : "neutral"}
       action={<OpsLink href="/alerts">All alerts</OpsLink>}
       power
     >
-      {threats.length === 0 ? <p className="px-1 py-4 text-[11px] text-muted-foreground">No alerts on this close.</p> : null}
+      {risks.length === 0 ? <p className="px-1 py-4 text-[11px] text-muted-foreground">No alerts on this close.</p> : null}
       <div className="flex flex-col">
-        {threats.slice(0, 6).map((threat) => (
+        {risks.slice(0, 6).map((threat) => (
           <Link
             key={threat.id}
             href={alertHref(threat.href, threat.companyId, holdcoWide)}
@@ -261,7 +261,7 @@ export function AgentOps({ compact = false }: { compact?: boolean }) {
         setState({ tasks: taskBody.tasks ?? [], actors: actorBody.actors ?? [] })
       })
       .catch(() => {
-        // The rest of the war room keeps working when the command center is down.
+        // The rest of the desk keeps working when the command center is down.
       })
     return () => {
       cancelled = true
@@ -271,7 +271,7 @@ export function AgentOps({ compact = false }: { compact?: boolean }) {
   const operators = state?.actors ?? []
   const agents = operators.filter((actor) => actor.kind === "agent")
   const humans = operators.filter((actor) => actor.kind === "human")
-  const mission = (actor: Actor) => {
+  const currentWork = (actor: Actor) => {
     const mine = (state?.tasks ?? []).filter((task) => task.assigneeActorId === actor.id && task.status !== "done")
     const doing = mine.find((task) => task.status === "doing") ?? mine.find((task) => task.status === "blocked") ?? mine[0]
     return doing ?? null
@@ -280,16 +280,16 @@ export function AgentOps({ compact = false }: { compact?: boolean }) {
   return (
     <OpsPanel
       code="OPS"
-      title="Agent ops"
+      title="Agent operations"
       sub={state ? `${agents.length} agents · ${humans.length} people on the roster` : "reading the roster"}
-      action={<OpsLink href="/operations/who">Unit board</OpsLink>}
+      action={<OpsLink href="/operations/who">Team board</OpsLink>}
       power
     >
       {!state ? <p className="px-1 py-4 font-mono text-[10px] text-muted-foreground">Reading the roster and the board…</p> : null}
       {state && agents.length === 0 ? <p className="px-1 py-4 text-[11px] text-muted-foreground">No agents on the roster.</p> : null}
       <div className={cn("grid gap-1", compact ? "" : "sm:grid-cols-2")}>
         {(compact ? agents : [...agents, ...humans]).slice(0, compact ? 6 : 12).map((actor) => {
-          const task = mission(actor)
+          const task = currentWork(actor)
           const tone = actor.status === "blocked" ? "down" : actor.status === "active" ? "up" : actor.status === "idle" ? "warn" : "idle"
           return (
             <Link
@@ -304,7 +304,7 @@ export function AgentOps({ compact = false }: { compact?: boolean }) {
                   {actor.kind} · {actor.status} · {relativeTime(actor.lastCheckinAt)}
                 </span>
                 <span className="mt-0.5 block truncate text-[10.5px] text-foreground/80">
-                  {task ? task.title : "No mission assigned"}
+                  {task ? task.title : "No task assigned"}
                 </span>
               </span>
               {task?.status === "blocked" ? <span className="shrink-0 font-mono text-[8.5px] tracking-[0.14em] text-down">BLOCKED</span> : null}
@@ -324,7 +324,7 @@ export function AgentOps({ compact = false }: { compact?: boolean }) {
   )
 }
 
-export function useWarRoomTicker(book: Book, currency: string, holdcoWide: boolean) {
+export function useDeskTicker(book: Book, currency: string, holdcoWide: boolean) {
   return useMemo(
     () => tickerFor(book, unitsFor(book, undefined, { includeCapital: holdcoWide }), currency, holdcoWide),
     [book, currency, holdcoWide],

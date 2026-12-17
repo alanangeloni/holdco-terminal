@@ -159,7 +159,7 @@ export function CapitalDesk() {
           sub="Every open ask side by side, with the owner-earnings math and the conviction read."
         />
         <div className="flex flex-wrap items-center gap-2">
-          <OpsLink href="/">War room</OpsLink>
+          <OpsLink href="/">Executive desk</OpsLink>
           <span className="font-mono text-[9.5px] text-muted-foreground">
             Kill, park, and double down write to the same ask record the tables below show.
           </span>

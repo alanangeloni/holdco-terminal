@@ -287,13 +287,13 @@ export function WhoBoard() {
 }
 
 /**
- * The unit-status board: every operator as a lamp with the work they are holding.
+ * The team-status board: every person as a lamp with the work they are holding.
  * It reads the same roster and task rows the board above does, so it can never
  * disagree with them, and it adds no new source of truth.
  */
 function OperatorStatusStrip({ actors, tasks }: { actors: Actor[]; tasks: Task[] }) {
   if (!actors.length) return null
-  const mission = (actor: Actor) => {
+  const currentWork = (actor: Actor) => {
     const mine = tasks.filter((task) => task.assigneeActorId === actor.id && task.status !== "done")
     return mine.find((task) => task.status === "blocked") ?? mine.find((task) => task.status === "doing") ?? mine[0] ?? null
   }
@@ -302,10 +302,10 @@ function OperatorStatusStrip({ actors, tasks }: { actors: Actor[]; tasks: Task[]
     return weight(left) - weight(right) || left.name.localeCompare(right.name)
   })
   return (
-    <Panel title={`Unit status · ${ordered.length}`} sub="Agents and people as operators, with the mission in front of them." bodyClassName="p-0">
+    <Panel title={`Team status · ${ordered.length}`} sub="Agents and people, with the work in front of them." bodyClassName="p-0">
       <div className="grid gap-px bg-border/70 sm:grid-cols-2 xl:grid-cols-3">
         {ordered.map((actor) => {
-          const next = mission(actor)
+          const next = currentWork(actor)
           const tone = actor.status === "blocked" ? "down" : actor.status === "active" ? "up" : actor.status === "idle" ? "warn" : "idle"
           return (
             <Link

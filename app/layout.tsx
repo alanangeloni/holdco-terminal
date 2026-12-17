@@ -51,7 +51,7 @@ const patrick = Patrick_Hand({
 })
 
 export const metadata: Metadata = {
-  title: "Holdco War Room · Holdco Terminal",
+  title: "Holdco Terminal · Executive Desk",
   description: "Terminal-style operating picture for a holding company: books, cash, audience, people, and the corporate record.",
 }
 

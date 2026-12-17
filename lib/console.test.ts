@@ -8,7 +8,7 @@ const entries: ConsoleEntry[] = [
   { id: "d", group: "Agents", code: "AGC", label: "Ledger Clerk", hint: "Close assistant" },
 ]
 
-describe("operator console", () => {
+describe("command console", () => {
   it("keeps every entry in order when the query is empty", () => {
     expect(rankEntries(entries, "")).toEqual(entries)
     expect(rankEntries(entries, "   ")).toEqual(entries)

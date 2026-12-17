@@ -52,7 +52,7 @@ export const NAV: NavGroup[] = [
     group: "Command",
     blurb: "The read on the close, and the queue in front of you.",
     items: [
-      { href: "/", code: "CMD", label: "War room", hint: "The situation room over the close" },
+      { href: "/", code: "CMD", label: "Executive desk", hint: "The command view over the close" },
       { href: "/brief", code: "BRF", label: "Daily brief", hint: "What changed, what needs you, what is due" },
       { href: "/alerts", code: "ALR", label: "Alerts", hint: "Everything that crossed a line" },
       { href: "/notifications", code: "NTF", label: "Notifications", hint: "Unread signals across the book" },
@@ -101,7 +101,7 @@ export const NAV: NavGroup[] = [
     group: "People & Agents",
     blurb: "Who is on the book, what they owe, and what they are on.",
     items: [
-      { href: "/operations/who", code: "WHO", label: "Unit board", hint: "Everyone and their current mission" },
+      { href: "/operations/who", code: "WHO", label: "Team board", hint: "Everyone and the work in front of them" },
       { href: "/operations/tasks", code: "TSK", label: "Tasks", hint: "The board and the list" },
       { href: "/operations/collab", code: "CHN", label: "Channels", hint: "Company and holdco rooms" },
       { href: "/operations/team", code: "TEA", label: "Roster", hint: "Memberships, roles, agent tokens" },
@@ -130,7 +130,7 @@ export const NAV: NavGroup[] = [
     id: "look",
     group: "Look",
     blurb: "The skin, not the substance.",
-    items: [{ href: "/styles", code: "STL", label: "Styles", hint: "War Room and every other look" }],
+    items: [{ href: "/styles", code: "STL", label: "Styles", hint: "Executive and every other look" }],
   },
 ]
 
