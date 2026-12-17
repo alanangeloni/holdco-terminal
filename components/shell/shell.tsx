@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SearchPalette } from "@/components/shell/search-all"
+import { Rail } from "@/components/shell/rail"
+import { ScopeSwitcher } from "@/components/shell/scope-switcher"
+import { WorkspaceBar } from "@/components/shell/workspace-bar"
 import { UndoToast } from "@/components/shell/undo-toast"
 import { OperatorConsole } from "@/components/warroom/console"
 import { BiDeskHost } from "@/components/bi/host"
@@ -24,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { navActive, navFor } from "@/lib/nav"
+import { familyForPath } from "@/lib/nav-desks"
 import { deriveAlerts } from "@/lib/alerts"
 import { compact, compactMoney, monthLabel, todayISO } from "@/lib/format"
 import { usePortfolio } from "@/lib/store"
@@ -43,39 +46,6 @@ import {
 function useHoldcoStyle() {
   const snapshot = useSyncExternalStore(subscribeStyle, styleSnapshot, () => STYLE_SERVER_SNAPSHOT)
   return parseStyleSnapshot(snapshot)
-}
-
-function RailLinks({ onNavigate, holdcoWide, owner, companyIds }: { onNavigate?: () => void; holdcoWide: boolean; owner: boolean; companyIds: string[] | null }) {
-  const pathname = usePathname()
-  const alerts = usePortfolio((state) => deriveAlerts(filterBook(state, companyIds), todayISO()).length)
-  const groups = useMemo(() => navFor({ holdcoWide, owner }), [holdcoWide, owner])
-  return (
-    <nav className="flex flex-col gap-3 px-2 py-3">
-      {groups.map((group) => (
-        <div key={group.group}>
-          <div className="px-2 pb-1 text-[10px] tracking-[0.16em] text-muted-foreground uppercase">{group.group}</div>
-          {group.items.map((item) => {
-            const on = navActive(pathname, item.href)
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                data-active={on ? "true" : "false"}
-                className={`rail-link flex items-center gap-2 px-2 py-1 text-xs ${on ? "bg-amber/15 text-amber" : "text-foreground/80 hover:bg-accent"}`}
-              >
-                <span className="w-8 font-mono text-[10px] text-amber">{item.code}</span>
-                <span>{item.label}</span>
-                {item.code === "ALR" && alerts > 0 ? (
-                  <span className="ml-auto font-mono text-[10px] text-down">{alerts}</span>
-                ) : null}
-              </Link>
-            )
-          })}
-        </div>
-      ))}
-    </nav>
-  )
 }
 
 /**
@@ -111,11 +81,6 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
   const holdcoWide = scope.companyIds === null
-  /**
-   * The ratings wall is narrower than the company wall: only the holdco owner sees the
-   * front-office desks, in the rail, the console and the palette alike.
-   */
-  const owner = scope.role === "owner"
   const reset = usePortfolio((state) => state.reset)
   const setAsOf = usePortfolio((state) => state.setAsOf)
   const replyActivity = usePortfolio((state) => state.replyActivity)
@@ -143,14 +108,6 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
         event.preventDefault()
         setOperator((open) => !open)
         return
-      }
-      // A bare "/" still opens the console, as it always did.
-      if (key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        const target = event.target as HTMLElement | null
-        const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
-        if (typing) return
-        event.preventDefault()
-        setOperator(true)
       }
     }
     window.addEventListener("keydown", onKey)
@@ -235,6 +192,7 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
           )}
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <ScopeSwitcher />
           <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">AS OF</span>
           <Select value={book.asOf} onValueChange={setAsOf}>
             <SelectTrigger size="sm" className="font-mono" aria-label="As-of month">
@@ -263,13 +221,13 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
           <button
             type="button"
             onClick={() => setPalette(true)}
-            aria-label="Search everything"
+            aria-label="Open the command launcher"
             aria-keyshortcuts="Control+K"
-            title="Search everything (Ctrl K)"
+            title="Command launcher (Ctrl K)"
             className="flex items-center gap-1.5 border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber"
           >
             <Search className="size-3" />
-            <span className="hidden sm:inline">Search</span>
+            <span className="hidden sm:inline">Launch</span>
             <KeyCap>⌘K</KeyCap>
           </button>
           <SoundToggle />
@@ -286,10 +244,13 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
       </header>
       <TelemetryBar onOpenShortcuts={() => hud.setShortcuts(true)} />
       <div className="flex min-h-0 flex-1">
-        <aside className="no-print hidden w-52 shrink-0 overflow-y-auto border-r border-border bg-sidebar lg:block">
-          <RailLinks holdcoWide={holdcoWide} owner={owner} companyIds={scope.companyIds} />
+        <aside className="no-print hidden w-56 shrink-0 flex-col border-r border-border bg-sidebar lg:flex">
+          <Rail alerts={alerts.length} activeFamily={familyForPath(pathname)} />
         </aside>
-        <main className="min-w-0 flex-1 overflow-auto">{children}</main>
+        <main className="min-w-0 flex-1 overflow-auto">
+          <WorkspaceBar />
+          {children}
+        </main>
       </div>
       <footer className="term-footer no-print flex items-center justify-between gap-3 border-t border-border px-3 py-1 text-[10px] text-muted-foreground">
         <button type="button" className="flex min-w-0 items-center gap-2 truncate text-left hover:text-foreground" onClick={() => setActivityOpen(true)}>
@@ -317,8 +278,8 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
           <SheetHeader className="border-b border-border px-3 py-3">
             <SheetTitle className="font-mono text-xs tracking-[0.16em] text-amber">HOLDCO TERMINAL</SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <RailLinks onNavigate={() => setMenu(false)} holdcoWide={holdcoWide} owner={owner} companyIds={scope.companyIds} />
+          <div className="flex min-h-0 flex-1 flex-col">
+            <Rail alerts={alerts.length} activeFamily={familyForPath(pathname)} onNavigate={() => setMenu(false)} />
           </div>
         </SheetContent>
       </Sheet>
