@@ -133,8 +133,8 @@ export const NAV: NavGroup[] = [
       { href: "/meetings", code: "MTG", label: "Meetings & decisions", hint: "What was decided, and when it gets reviewed" },
       { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
-      { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
-      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data" },
+      { href: "/board-pack", code: "BPK", label: "Board pack", hint: "One holdco, one month, printable" },
+      { href: "/reports", code: "RPT", label: "Reports studio", hint: "One-click institutional PDFs: research, board, lender, close, tax" },      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data" },
     ],
   },
   {
@@ -162,7 +162,13 @@ export function navActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-/** Desks a holdco-wide session sees. Company members lose the rolled-up views. */
+/**
+ * Desks a holdco-wide session sees. Company members lose the rolled-up views.
+ *
+ * `/board-pack` is the printable pack, which rolls the whole holding company up and
+ * so is holdco-only. `/reports` is *not* in this set: the studio is open to a member
+ * for their own company, and the server refuses the holdco scope inside it.
+ */
 const HOLDCO_ONLY = new Set([
   "/owner",
   "/demand",
@@ -171,7 +177,7 @@ const HOLDCO_ONLY = new Set([
   "/ideas",
   "/holdings",
   "/treasury",
-  "/reports",
+  "/board-pack",
   "/scenarios",
 ])
 
@@ -234,6 +240,10 @@ export function crumbsFor(pathname: string): Crumb[] {
   if (pathname === "/") return trail
   if (pathname.startsWith("/companies/")) {
     trail.push({ href: "/holdings", label: "Holdings" }, { href: pathname, label: "Company" })
+    return trail
+  }
+  if (pathname.startsWith("/reports/")) {
+    trail.push({ href: "/reports", label: "Reports studio" }, { href: pathname, label: "Report" })
     return trail
   }
   if (pathname.startsWith("/holdings/")) {
