@@ -18,7 +18,7 @@ this PR does not fix.
 
 | Route | What it is | Verdict |
 | --- | --- | --- |
-| `/` | War Room situation room, with a toggle to the original Command desk | Dense and good, but the default landing is a wall of 12 panels |
+| `/` | Executive desk, with a toggle to the original Command desk | Dense and good, but the default landing is a wall of 12 panels |
 | `/alerts` | Alerts grouped by company, filtered by severity | Clear |
 | `/assets` | Asset register with category filters | Clear, quiet |
 | `/audience` | Traffic, channel mix, funnel, social | Four charts, little hierarchy |
@@ -57,14 +57,14 @@ These are the real ones, ranked by how often a reader hits them.
 | # | What was duplicated | Where it lived | Severity |
 | --- | --- | --- | --- |
 | 1 | **The whole KPI table** — company, name, kind tag, actual with tone, target, direction, gap | `/scorecard` (canonical, full table) **and** `/demand`, which re-rendered the same rows twice as "Inputs the team controls" and "Outputs that follow", each with its own full list | High — same rows, same formatting, two homes |
-| 2 | **The situation room itself** — theatre map, threat board, deployment, allocation cockpit, agent ops, revenue/cash/budget/cost charts, holdings tree, "who is on what", unit status table | `/` War Room **and** the original Command desk, reachable by a toggle on the same page. Two full renderings of one close, differing only in layout | High |
+| 2 | **The Command view itself** — portfolio grid, risk and alerts, deployment, allocation desk, agent operations, revenue/cash/budget/cost charts, holdings tree, "who is on what", team status table | `/` Executive desk **and** the original Command desk, reachable by a toggle on the same page. Two full renderings of one close, differing only in layout | High |
 | 3 | **Customer concentration** — largest customer and its share | `/demand` (top panel, table and stat strip), `/owner` ("Concentration" panel), `/customers`, and `/companies/[id]` | Medium |
 | 4 | **Largest vendor and its share of cost** | `/demand` and `/owner`, same two panels in the same order | Medium |
 | 5 | **Weighted pipeline** — the number and the per-deal probability breakdown | `/demand` ("Pipeline, probability weighted") and the company Revenue tab, which also lists every deal | Medium |
 | 6 | **Decisions** — decision pages with reversibility and review date | `/demand` ("Decisions") and `/reports` ("Decisions") and each company's Wiki tab | Medium |
 | 7 | **Cash, runway and net cash** | `/treasury`, `/owner`, `/reports`, `/companies/[id]` overview, the Lattice on every desk | Low — a headline figure is legitimately repeated |
 | 8 | **The people register** | `/people` and `/operations/team` hold two different rosters that share person names but not records | Low, but confusing |
-| 9 | **The alert list** | `/alerts`, the War Room threat board, the Command desk alerts panel, and the footer count | Low — a summary and a full list is fine |
+| 9 | **The alert list** | `/alerts`, the risk and alerts board, the Command desk alerts panel, and the footer count | Low — a summary and a full list is fine |
 | 10 | **The tape** | The header tape duplicates revenue, net income, cash, alerts on every non-Command route, all of which are also the first four stat cards on that route | Low |
 
 ## 3. Confusing navigation
@@ -81,7 +81,7 @@ These are the real ones, ranked by how often a reader hits them.
    back to the company except the browser.
 6. **The Ctrl K console and the header search were two different searches** over
    different data, with different ranking, and neither covered everything.
-7. **The Command page carried its own view toggle** (War Room / Desk), so the
+7. **The Command page carried its own view toggle** (Executive / Classic), so the
    page had a second navigation model inside it.
 8. **No deep links** — span, filter, tab and sort state all lived in component
    state, so a link could not carry "Vesper, 3M, receivables".
@@ -112,7 +112,7 @@ What that told us:
    the chart module that every desk imports, so it was in the critical path of
    pages that draw nothing.
 2. **`/` carried 2,556 DOM nodes** — twice the next heaviest page — because the
-   War Room renders 12 panels including a full unit table and a theatre map.
+   The Command view renders 12 panels including a full company table and a portfolio grid.
 3. **Client-side navigation was a flat ~257ms** on every route. That is the
    hydration of the shell plus the desk, undifferentiated.
 4. **Long tasks were 0ms**, so this is a payload and render-volume problem, not a
@@ -154,11 +154,11 @@ What that told us:
 | Thing | How many implementations | Consequence |
 | --- | --- | --- |
 | Table | `TermTable`, `StatementTable`, three hand-rolled `<table>` in `holdings-desk`, `record-desks` and `command-desk`, and `TermHeatmap` | Only two of them sort. Only some have a sticky header. None virtualise. |
-| Stat card | `Stat` + `StatStrip`, `Readout` + `ReadoutStrip`, `MetricCell` in the cockpit, and inline markup in the War Room unit table | Four ways to print a labelled number, with three different type sizes |
+| Stat card | `Stat` + `StatStrip`, `Readout` + `ReadoutStrip`, `MetricCell` in the allocation desk, and inline markup in the Command company table | Four ways to print a labelled number, with three different type sizes |
 | Chart frame | `Panel` around a chart, `OpsPanel` around a chart, and `ChartBox` inside both | No consistent expand, table-view or export |
 | Empty state | `Empty`, `<p className="text-sm text-muted-foreground">`, and ad-hoc strings | Some say what to do, most do not |
 | Filter chip | `FilterChip`, `SegTabs`, and inline button groups | Three visual treatments for one idea |
-| Page header | `PageHead`, the War Room's own header block, and `OpsPanel` headers | Three kicker/title/meta patterns |
+| Page header | `PageHead`, the Command view's own header block, and `OpsPanel` headers | Three kicker/title/meta patterns |
 
 ## 7. The top 20 usability problems, ranked
 
@@ -193,7 +193,7 @@ the palette and the breadcrumbs.
 
 | Group | What it answers | Desks |
 | --- | --- | --- |
-| **Command** | What changed, what needs me, what is due | War room (`/`), Alerts, My week |
+| **Command** | What changed, what needs me, what is due | Executive desk (`/`), Alerts, My week |
 | **Portfolio** | The companies as a portfolio | Holdings, Origination, Customer's math |
 | **Money** | The books and the next dollar | Statements, Treasury, Owner's math, Capital, Customers, Vendors, **Books** (reserved) |
 | **Operations** | The work and the assets | Work, Assets, Audience |
@@ -239,7 +239,7 @@ touched is the chart module, and its public surface is byte-for-byte the same.
 
 ---
 
-## Pass 5: the command HUD
+## Pass 5: the desk HUD
 
 The fifth pass added the over-the-shoulder layer without touching a figure. Every
 number the HUD shows is one the book or the board already carried; the work is in
@@ -247,11 +247,11 @@ the reading, the ordering, and the wall.
 
 | Item | State |
 | --- | --- |
-| Readiness 1–5 from seven real factors, each printable | **Done** — `lib/hud.ts` |
-| Portfolio radar (tactical map) and command matrix over the same nodes | **Done** — `components/warroom/radar.tsx` |
-| Daily mission queue, XP, streak, focus minutes, operator rank | **Done** — `lib/missions.ts`, `lib/operator.ts` |
-| Lock-In focus cockpit with a wall-clock timer and quick capture | **Done** — `components/warroom/lockin.tsx` |
-| Tactical sound engine: ten cues, all synthesised, silent when off | **Done** — `lib/sound.ts` |
+| Portfolio health 1–5 from seven real factors, each printable | **Done** — `lib/hud.ts` |
+| Portfolio overview: radar view and table view over the same companies | **Done** — `components/warroom/radar.tsx` |
+| Daily priority queue, points, streak, focus minutes, Analyst-to-Partner progression | **Done** — `lib/missions.ts`, `lib/operator.ts` |
+| Lock-In focus mode with a wall-clock timer and quick capture | **Done** — `components/warroom/lockin.tsx` |
+| Sound engine: ten cues, all synthesised, silent when off | **Done** — `lib/sound.ts` |
 | Keyboard sheet and the `G`-then-letter desk jumps, one table | **Done** — `lib/hotkeys.ts` |
 | Server-settled HUD payload with the wall enforced for members | **Done** — `lib/ops/hud.ts`, `/api/ops/hud` |
 | BI chart library behind `next/dynamic`, so a table-only answer ships no charts | **Done** — `components/bi/chart.tsx` → `./plot` |
@@ -263,11 +263,11 @@ the reading, the ordering, and the wall.
 - It does not compute a new financial figure. Net worth is balance-sheet equity
   straight off the consolidated statement; cash and net income come from the same
   close; velocity is the same month-over-month the desks print.
-- It does not score the business. The mission queue is operator telemetry: it
-  counts work items and pays XP for clearing them, and it never writes to a
+- It does not score the business. The priority queue is desk telemetry: it counts
+  work items and pays points for clearing them, and it never writes to a
   statement, a KPI, or a capital record.
-- It does not invent a mission. Every row points at a record, and a row whose
-  record resolves stops being offered on the next read.
+- It does not invent an item. Every row points at a record, and a row whose record
+  resolves stops being offered on the next read.
 
 ### The wall on the new surfaces
 

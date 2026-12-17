@@ -1,5 +1,5 @@
 /**
- * Operator console search.
+ * Command console search.
  *
  * Kept pure so the ranking is testable without a browser: the console itself
  * only feeds it the rows the rest of the terminal already has.

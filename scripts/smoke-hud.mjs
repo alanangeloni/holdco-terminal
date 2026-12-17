@@ -32,26 +32,26 @@ const check = (name, ok, detail = "") => {
 }
 
 await page.goto(`${BASE}/`, { waitUntil: "networkidle" })
-await page.waitForSelector("[aria-label='Portfolio command map']", { timeout: 20000 })
+await page.waitForSelector("[aria-label='Portfolio overview chart']", { timeout: 20000 })
 await page.waitForTimeout(800)
 
-// Readiness factors open.
-await page.getByRole("button", { name: /Readiness/ }).first().click()
+// Portfolio health factors open.
+await page.getByRole("button", { name: /Health/ }).first().click()
 await page.waitForTimeout(300)
-const factors = await page.locator("#readiness-detail li").count()
-check("readiness opens its factors", factors === 7, `${factors} factors`)
-await page.getByRole("button", { name: /Readiness/ }).first().click()
+const factors = await page.locator("#health-detail li").count()
+check("portfolio health opens its factors", factors === 7, `${factors} factors`)
+await page.getByRole("button", { name: /Health/ }).first().click()
 
 // A mission clears and pays XP.
 const before = await page.locator("header ~ div").first().innerText()
-const ack = page.locator("section:has-text('Mission queue') button:has-text('ack')").first()
+const ack = page.locator("section:has-text('Priority queue') button:has-text('ack')").first()
 if (await ack.count()) {
   await ack.click()
   await page.waitForTimeout(900)
   const after = await page.locator("header ~ div").first().innerText()
-  check("clearing a mission moves the score", before !== after, "telemetry changed")
+  check("clearing a priority item moves the score", before !== after, "telemetry changed")
 } else {
-  check("a mission is on the queue to clear", false, "no ack button")
+  check("an item is on the queue to clear", false, "no ack button")
 }
 
 // The feed steps on j and k. Focus the section header rather than a row, so the
@@ -66,15 +66,15 @@ await page.keyboard.press("k")
 
 // Lock-In engages, the timer starts, Escape leaves.
 await page.keyboard.press("Shift+L")
-await page.waitForSelector("[aria-label='Lock-In focus cockpit']", { timeout: 5000 })
+await page.waitForSelector("[aria-label='Lock-In focus mode']", { timeout: 5000 })
 check("shift+L engages Lock-In", true)
 await page.getByRole("button", { name: "start", exact: true }).click()
 await page.waitForTimeout(1300)
-const clock = await page.locator("[aria-label='Lock-In focus cockpit'] .tabular-nums").first().textContent()
+const clock = await page.locator("[aria-label='Lock-In focus mode'] .tabular-nums").first().textContent()
 check("the focus timer runs", clock !== "25:00", clock)
 await page.keyboard.press("Escape")
 await page.waitForTimeout(400)
-check("escape leaves Lock-In", (await page.locator("[aria-label='Lock-In focus cockpit']").count()) === 0)
+check("escape leaves Lock-In", (await page.locator("[aria-label='Lock-In focus mode']").count()) === 0)
 
 // The shortcut sheet opens on ?.
 await page.keyboard.press("?")

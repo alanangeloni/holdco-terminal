@@ -4,13 +4,13 @@ import { consolidatedStatement, derivePnl, runway, shiftPeriod, statementAt } fr
 import type { Book, HealthTier } from "./types"
 
 /**
- * The command HUD readings.
+ * The desk HUD readings.
  *
  * Three things live here, all pure and all derived from records the book and the
  * command center already hold:
  *
- *   - `readinessFor` turns the real operating picture into a READINESS level 1–5,
- *     and returns the exact factors behind it so the number is never a mood.
+ *   - `healthFor` turns the real operating picture into a PORTFOLIO HEALTH level
+ *     1–5, and returns the exact factors behind it so the number is never a mood.
  *   - `pulseFor` reads net worth, cash and monthly net income off the closed month
  *     and the one before it, for the companies the session may see.
  *   - `nodesFor` builds the portfolio radar: one node per company with its health,
@@ -84,13 +84,13 @@ function scopedBook(book: Book, scope: Scope): Book {
 }
 
 /* ------------------------------------------------------------------ */
-/* Readiness                                                          */
+/* Portfolio health                                                   */
 /* ------------------------------------------------------------------ */
 
-export type ReadinessFactorId = "alerts" | "runway" | "kpis" | "checks" | "blocked" | "stale" | "filings"
+export type HealthFactorId = "alerts" | "runway" | "kpis" | "checks" | "blocked" | "stale" | "filings"
 
-export interface ReadinessFactor {
-  id: ReadinessFactorId
+export interface HealthFactor {
+  id: HealthFactorId
   label: string
   /** How many real records this factor counted. */
   count: number
@@ -102,15 +102,17 @@ export interface ReadinessFactor {
   href: string
 }
 
-export type ReadinessLevel = 1 | 2 | 3 | 4 | 5
+export type HealthLevel = 1 | 2 | 3 | 4 | 5
 
-export interface Readiness {
-  level: ReadinessLevel
+export interface PortfolioHealth {
+  level: HealthLevel
   score: number
   label: string
+  /** The compact reading a header prints, e.g. `3/5 · WATCH`. */
+  reading: string
   tone: "up" | "warn" | "down"
   summary: string
-  factors: ReadinessFactor[]
+  factors: HealthFactor[]
   /** Elevated alerts counted by this reading. */
   elevated: number
   /** True when the roster or board could not be read, so two factors are missing. */
@@ -118,18 +120,18 @@ export interface Readiness {
 }
 
 /**
- * The level names avoid the words the rest of the HUD already uses for counts, so
- * "readiness 3 · guarded" can never be misread as "three elevated alerts".
+ * The level names avoid the words the rest of the desk already uses for counts, so
+ * "health 3/5 · watch" can never be misread as "three elevated alerts".
  */
-const LEVEL_LABEL: Record<ReadinessLevel, string> = {
-  5: "OPTIMAL",
+const LEVEL_LABEL: Record<HealthLevel, string> = {
+  5: "STRONG",
   4: "STEADY",
-  3: "GUARDED",
-  2: "STRAINED",
+  3: "WATCH",
+  2: "AT RISK",
   1: "CRITICAL",
 }
 
-export function levelFor(score: number): ReadinessLevel {
+export function levelFor(score: number): HealthLevel {
   if (score >= 92) return 5
   if (score >= 78) return 4
   if (score >= 60) return 3
@@ -137,13 +139,13 @@ export function levelFor(score: number): ReadinessLevel {
   return 1
 }
 
-function toneFor(level: ReadinessLevel): "up" | "warn" | "down" {
+function toneFor(level: HealthLevel): "up" | "warn" | "down" {
   if (level >= 4) return "up"
   if (level === 3) return "warn"
   return "down"
 }
 
-export interface ReadinessInput {
+export interface HealthInput {
   book: Book
   ops?: OpsSlice | null
   scope: Scope
@@ -155,14 +157,14 @@ export interface ReadinessInput {
 }
 
 /**
- * READINESS 5 is an unencumbered close; READINESS 1 is a close on fire.
+ * HEALTH 5 is an unencumbered close; HEALTH 1 is a close in trouble.
  *
- * The four headline factors are the ones the operator can act on today: elevated
+ * The four headline factors are the ones the executive can act on today: elevated
  * alerts, runway inside six months, KPIs off target, and close checks still open.
  * Blocked work, overdue filings and stale check-ins are secondary and capped, so a
  * noisy roster cannot drag the level down on its own.
  */
-export function readinessFor({ book, ops, scope, holdcoWide, today, now = Date.now() }: ReadinessInput): Readiness {
+export function healthFor({ book, ops, scope, holdcoWide, today, now = Date.now() }: HealthInput): PortfolioHealth {
   const companies = visibleCompanies(book, scope)
   const ids = new Set(companies.map((company) => company.id))
   const alerts = deriveAlerts(scopedBook(book, scope), today)
@@ -191,16 +193,16 @@ export function readinessFor({ book, ops, scope, holdcoWide, today, now = Date.n
   )
 
   const factor = (
-    id: ReadinessFactorId,
+    id: HealthFactorId,
     label: string,
     count: number,
     weight: number,
     cap: number,
     detail: string,
     href: string,
-  ): ReadinessFactor => ({ id, label, count, weight, demerit: Math.min(cap, count * weight), detail, href })
+  ): HealthFactor => ({ id, label, count, weight, demerit: Math.min(cap, count * weight), detail, href })
 
-  const factors: ReadinessFactor[] = [
+  const factors: HealthFactor[] = [
     factor(
       "alerts",
       "Elevated alerts",
@@ -277,18 +279,28 @@ export function readinessFor({ book, ops, scope, holdcoWide, today, now = Date.n
   const elevated = otherHigh.length + runwayAlerts.length
   /**
    * A level has to be earned, not just totalled: an unencumbered close is the only
-   * thing that reads OPTIMAL, and a board full of elevated alerts can never read
+   * thing that reads STRONG, and a board full of elevated alerts can never read
    * STEADY. The caps are applied to the band the score already landed in, so the
    * number and the label can never contradict each other.
    */
-  const level = Math.min(levelFor(score), elevated >= 5 ? 3 : elevated > 0 ? 4 : 5) as ReadinessLevel
+  const level = Math.min(levelFor(score), elevated >= 5 ? 3 : elevated > 0 ? 4 : 5) as HealthLevel
   const partial = !ops
   const movers = factors.filter((row) => row.count > 0)
   const summary = movers.length
     ? `${LEVEL_LABEL[level]} · ${movers.map((row) => `${row.count} ${row.label.toLowerCase()}`).join(" · ")}`
     : `${LEVEL_LABEL[level]} · nothing is asking for the operator`
 
-  return { level, score, label: LEVEL_LABEL[level], tone: toneFor(level), summary, factors, elevated, partial }
+  return {
+    level,
+    score,
+    label: LEVEL_LABEL[level],
+    reading: `${level}/5 · ${LEVEL_LABEL[level]}`,
+    tone: toneFor(level),
+    summary,
+    factors,
+    elevated,
+    partial,
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -345,7 +357,7 @@ export function pulseFor(book: Book, scope: Scope): Pulse {
 
 export type NodeTone = "up" | "warn" | "down" | "idle"
 
-export interface TacticalNode {
+export interface PortfolioNode {
   id: string
   name: string
   health: HealthTier
@@ -358,14 +370,14 @@ export interface TacticalNode {
   netIncome: number | null
   cash: number | null
   runway: number | null
-  /** Runway inside six months is a threat. */
+  /** Runway inside six months is a warning. */
   runwayThreat: boolean
   alerts: number
   highAlerts: number
   humans: number
   agents: number
   agentNames: string[]
-  /** Live operators on this company, for the status pips. */
+  /** Live people and agents on this company, for the status pips. */
   online: number
   flagship: boolean
   href: string
@@ -396,10 +408,10 @@ export interface NodesInput {
 
 /**
  * One node per company in scope. Alerts are derived from the same close the alert
- * desk reads, and the operators come from the walled roster, so a company member
- * sees only their own company and only the people and agents on it.
+ * desk reads, and the people come from the walled roster, so a company member sees
+ * only their own company and only the people and agents on it.
  */
-export function nodesFor({ book, ops, scope, holdcoWide, today }: NodesInput): TacticalNode[] {
+export function nodesFor({ book, ops, scope, holdcoWide, today }: NodesInput): PortfolioNode[] {
   const companies = visibleCompanies(book, scope)
   const alerts = deriveAlerts(scopedBook(book, scope), today)
   const priorPeriod = shiftPeriod(book.asOf, -1)
@@ -440,7 +452,7 @@ export function nodesFor({ book, ops, scope, holdcoWide, today }: NodesInput): T
       y: 50,
       ring: 0,
       angle: 0,
-    } satisfies TacticalNode
+    } satisfies PortfolioNode
   })
 
   return layoutNodes(nodes)
@@ -449,9 +461,9 @@ export function nodesFor({ book, ops, scope, holdcoWide, today }: NodesInput): T
 /**
  * Place nodes on a constellation around a centre hub. Trouble sits on the outer
  * ring where the eye lands first, and the rest alternate inward. Deterministic, so
- * the map does not jump between renders and a screenshot is reproducible.
+ * the view does not jump between renders and a screenshot is reproducible.
  */
-export function layoutNodes(nodes: TacticalNode[]): TacticalNode[] {
+export function layoutNodes(nodes: PortfolioNode[]): PortfolioNode[] {
   const ordered = [...nodes].sort(
     (left, right) => right.highAlerts - left.highAlerts || (right.revenue ?? 0) - (left.revenue ?? 0) || left.name.localeCompare(right.name),
   )

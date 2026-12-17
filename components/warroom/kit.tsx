@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import { cn } from "cn"
 
 /**
- * The War Room kit.
+ * The desk kit.
  *
  * Every piece is built from the same design tokens the rest of the terminal uses
  * (`--amber`, `--up`, `--down`, `--border`, `--card`), so these surfaces keep
@@ -191,7 +191,7 @@ export function SectionRule({ children, right }: { children: ReactNode; right?: 
   )
 }
 
-/** A command key cap, used in the operator console and the shortcut hints. */
+/** A command key cap, used in the command console and the shortcut hints. */
 export function KeyCap({ children }: { children: ReactNode }) {
   return (
     <kbd className="inline-flex h-4 min-w-4 items-center justify-center border border-border bg-muted/60 px-1 font-mono text-[9px] text-muted-foreground">

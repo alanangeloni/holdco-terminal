@@ -12,7 +12,7 @@ import type { HudPayload } from "@/lib/ops/hud"
  *
  * These exercise the real route and the real payload builder, so a wall that lives
  * in the browser rather than the server fails here. The important case is the
- * company member: their readiness, radar, missions and feed must be built from
+ * company member: their health reading, radar, priority queue and feed must be built from
  * their own company only, and must never carry a hidden company's name, id, or a
  * holdco-wide total.
  */
@@ -50,10 +50,10 @@ describe("the HUD payload over HTTP", () => {
     expect(response.status).toBe(200)
     expect(body.holdcoWide).toBe(true)
     expect(body.nodes.length).toBeGreaterThan(1)
-    expect(body.readiness.level).toBeGreaterThanOrEqual(1)
-    expect(body.readiness.level).toBeLessThanOrEqual(5)
+    expect(body.health.level).toBeGreaterThanOrEqual(1)
+    expect(body.health.level).toBeLessThanOrEqual(5)
     // Close checks are holdco-level, so the owner reads them and a member does not.
-    expect(body.missions.byKind.check).toBeGreaterThan(0)
+    expect(body.priorities.byKind.check).toBeGreaterThan(0)
     // The #1 priority flag is a holdco-level capital record.
     expect(body.nodes.some((node) => node.flagship)).toBe(true)
   })
@@ -69,8 +69,8 @@ describe("the HUD payload over HTTP", () => {
     expect(body.nodes[0].id).toBe("c_northglass")
     expect(body.nodes[0].flagship).toBe(false)
     // No holdco-wide close check, no holdco-level priority.
-    expect(body.missions.byKind.check).toBe(0)
-    expect(body.missions.missions.every((mission) => mission.companyId === "c_northglass")).toBe(true)
+    expect(body.priorities.byKind.check).toBe(0)
+    expect(body.priorities.items.every((mission) => mission.companyId === "c_northglass")).toBe(true)
     expect(body.feed.every((line) => line.companyId === "c_northglass" || line.companyId === null)).toBe(true)
   })
 
@@ -90,12 +90,12 @@ describe("the HUD payload over HTTP", () => {
     expect(member.pulse.netWorth).toBeLessThan(owner.pulse.netWorth)
   })
 
-  it("settles a member's readiness on the server, from their own company only", async () => {
+  it("settles a member's health on the server, from their own company only", async () => {
     await ensure()
     const principal = await principalFor(SEED_ACTOR_IDS.northglassLead, "session")
     const payload = await buildHudPayload(principal)
-    expect(payload.readiness.factors.find((row) => row.id === "checks")?.count).toBe(0)
-    const alerts = payload.readiness.factors.find((row) => row.id === "alerts")
+    expect(payload.health.factors.find((row) => row.id === "checks")?.count).toBe(0)
+    const alerts = payload.health.factors.find((row) => row.id === "alerts")
     // Whatever the count, it is a count of the member's own company's alerts.
     expect(alerts?.count).toBeLessThanOrEqual(payload.nodes[0].alerts)
   })

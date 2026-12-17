@@ -20,7 +20,7 @@ export interface HotkeyGroup {
 
 /** G then a letter. The letter is what the shell matches on. */
 export const DESK_JUMPS: { key: string; href: string; label: string }[] = [
-  { key: "w", href: "/", label: "War room" },
+  { key: "w", href: "/", label: "Executive desk" },
   { key: "b", href: "/books", label: "Books" },
   { key: "i", href: "/bi", label: "Ask the book" },
   { key: "d", href: "/brief", label: "Daily brief" },
@@ -42,10 +42,10 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
     blurb: "the shell's own keys",
     rows: [
       { keys: ["Ctrl", "K"], label: "Search everything", note: "palette" },
-      { keys: ["Ctrl", "J"], label: "Operator console", note: "desks, tasks, asks" },
-      { keys: ["/"], label: "Operator console", note: "bare slash" },
+      { keys: ["Ctrl", "J"], label: "Command console", note: "desks, tasks, asks" },
+      { keys: ["/"], label: "Command console", note: "bare slash" },
       { keys: ["Ctrl", "Shift", "B"], label: "Ask the BI analyst", note: "any desk" },
-      { keys: ["Shift", "L"], label: "Lock In", note: "focus cockpit" },
+      { keys: ["Shift", "L"], label: "Lock In", note: "focus mode" },
       { keys: ["?"], label: "This sheet" },
     ],
   },
@@ -56,7 +56,7 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
   },
   {
     title: "Operations feed",
-    blurb: "on the war room",
+    blurb: "on the Command desk",
     rows: [
       { keys: ["J"], label: "Step down the feed" },
       { keys: ["K"], label: "Step up the feed" },
@@ -65,11 +65,11 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
   },
   {
     title: "Lock-In",
-    blurb: "the focus cockpit",
+    blurb: "focused work mode",
     rows: [
-      { keys: ["Shift", "L"], label: "Engage or exit" },
+      { keys: ["Shift", "L"], label: "Open or exit" },
       { keys: ["N"], label: "Quick capture a task" },
-      { keys: ["Enter"], label: "Clear the active mission" },
+      { keys: ["Enter"], label: "Clear the active item" },
       { keys: ["Space"], label: "Start or stop the timer" },
       { keys: ["Esc"], label: "Exit to where you were" },
     ],

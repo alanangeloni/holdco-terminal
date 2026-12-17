@@ -17,17 +17,17 @@ import { cue } from "@/lib/sound"
 import { deriveAlerts } from "@/lib/alerts"
 import { filterBook } from "@/lib/narrow"
 import { todayISO } from "@/lib/format"
-import { readinessFor } from "@/lib/hud"
+import { healthFor } from "@/lib/hud"
 
 /**
  * The way in.
  *
- * A short, skippable clearance handshake that sits over the terminal while the
- * book hydrates, then hands over to the Command page. It is inside the existing
- * session flow — there is nothing to type and no password anywhere, only the
- * account the switcher already signed in as. Every line on the panel is read from
- * the real book or the resolved session: the operator, the clearance, the scope
- * lock, the ledger tie, the agent link, and the readiness standing.
+ * A short, skippable session init that sits over the terminal while the book
+ * hydrates, then hands over to the Command page. It is inside the existing session
+ * flow — there is nothing to type and no password anywhere, only the account the
+ * switcher already signed in as. Every line on the panel is read from the real
+ * book or the resolved session: the user, the access, the scope, the ledger tie,
+ * the agent link, and the portfolio health standing.
  *
  * The sequence is fast (about a second on a warm start), skippable with any key or
  * a click, remembered for the tab so a reload does not nag, and replayable from
@@ -78,7 +78,7 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
   /**
    * The session the server resolved, read live. The layout's scope can still be
    * the previous principal for a beat after a switch, and this panel's whole job
-   * is to state the clearance accurately, so it asks the session route directly.
+   * is to state the access level accurately, so it asks the session route directly.
    */
   const [live, setLive] = useState<{ name: string; role: string; companyIds: string[] } | null>(null)
 
@@ -99,10 +99,10 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
   }, [])
 
   const [timedOut, setTimedOut] = useState(false)
-  const operator = live?.name ?? scope.name
+  const userName = live?.name ?? scope.name
   const role = live?.role ?? scope.role
   const scopedIds = live ? (role === "owner" || role === "admin" ? null : live.companyIds) : scope.companyIds
-  // Hold the reveal until the resolved session lands, so the clearance line is
+  // Hold the reveal until the resolved session lands, so the access line is
   // stated once, correctly, instead of correcting itself on screen.
   const ready = live !== null || timedOut
 
@@ -116,11 +116,11 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
   const lines = useMemo<Line[]>(() => {
     const companies = scopedIds === null ? book.companies : book.companies.filter((company) => scopedIds.includes(company.id))
     const periods = new Set(book.statements.map((row) => row.period)).size
-    const clearance = ACCESS_WORD[role] ?? "OPERATOR"
+    const clearance = ACCESS_WORD[role] ?? "USER"
     const scoped = filterBook(book, scopedIds)
     const alerts = deriveAlerts(scoped, todayISO())
     const high = alerts.filter((alert) => alert.severity === "high").length
-    const readiness = readinessFor({
+    const health = healthFor({
       book: scoped,
       ops: null,
       scope: scopedIds,
@@ -136,15 +136,15 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
       return Math.abs(assets - liabilities - statement.equity) < 1
     })
     return [
-      { code: "SYS", label: "Terminal link", value: "ESTABLISHED", tone: "up" },
-      { code: "IDN", label: "Operator", value: operator.toUpperCase() },
+      { code: "SYS", label: "Terminal link", value: "CONNECTED", tone: "up" },
+      { code: "USR", label: "User", value: userName.toUpperCase() },
       {
-        code: "CLR",
-        label: "Clearance",
+        code: "ACC",
+        label: "Access",
         value: scopedIds === null ? `${clearance} · HOLDCO-WIDE` : `${clearance} · ${companies.length} SCOPED`,
         tone: scopedIds === null ? "up" : "warn",
       },
-      { code: "LCK", label: "Scope lock", value: `${companies.length} COMPAN${companies.length === 1 ? "Y" : "IES"} · ${periods} MONTHS` },
+      { code: "SCP", label: "Scope", value: `${companies.length} COMPAN${companies.length === 1 ? "Y" : "IES"} · ${periods} MONTHS` },
       {
         code: "LDG",
         label: "Ledger integrity",
@@ -160,13 +160,13 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
       {
         // The board is not linked yet, so this reading is the close alone. It says
         // so rather than printing a level the header will then disagree with.
-        code: "RDY",
-        label: "Readiness",
-        value: `PROVISIONAL ${readiness.level} · ${readiness.label}${high ? ` · ${high} ELEVATED` : ""}`,
-        tone: readiness.tone,
+        code: "HLT",
+        label: "Portfolio health",
+        value: `PROVISIONAL ${health.reading}${high ? ` · ${high} ELEVATED` : ""}`,
+        tone: health.tone,
       },
     ]
-  }, [book, operator, role, scopedIds])
+  }, [book, userName, role, scopedIds])
 
   const finish = useCallback(() => {
     if (finished.current) return
@@ -232,7 +232,7 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
       className={`no-print fixed inset-0 z-[120] flex flex-col bg-background ${leaving ? "wr-boot-out" : ""}`}
       role="status"
       aria-live="polite"
-      aria-label="Authenticating operator"
+      aria-label="Starting your session"
       data-testid="boot-sequence"
     >
       <div className="pointer-events-none absolute inset-0 wr-boot-grid opacity-70" aria-hidden />
@@ -244,16 +244,16 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
       <div className="relative flex items-center justify-between border-b border-border px-4 py-2">
         <div className="flex items-center gap-2">
           <span className="wr-pip" data-tone="up" data-live="true" />
-          <span className="font-mono text-[10px] tracking-[0.3em] text-amber">HOLDCO WAR ROOM</span>
+          <span className="font-mono text-[10px] tracking-[0.3em] text-amber">HOLDCO TERMINAL</span>
         </div>
-        <span className="font-mono text-[9px] tracking-[0.22em] text-muted-foreground">CLASSIFIED · INTERNAL USE</span>
+        <span className="font-mono text-[9px] tracking-[0.22em] text-muted-foreground">INTERNAL · OWNER ACCESS</span>
       </div>
 
       <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden px-4">
         <div className="w-full max-w-xl">
           <div className="mb-3 flex items-baseline justify-between gap-3">
-            <span className="font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">{full ? "Cold start" : "Warm start"}</span>
-            <span className="font-mono text-[10px] tracking-[0.24em] text-amber">{full ? "CLEARANCE 1 / 1" : "RESUME"}</span>
+            <span className="font-mono text-[10px] tracking-[0.24em] text-muted-foreground uppercase">{full ? "Session init" : "Resume session"}</span>
+            <span className="font-mono text-[10px] tracking-[0.24em] text-amber">{full ? "TERMINAL ACCESS" : "RESUME"}</span>
           </div>
 
           <div className="relative h-[2px] w-full overflow-hidden bg-border">
@@ -279,8 +279,8 @@ function BootPlay({ mode, onDone }: { mode: BootMode; onDone: () => void }) {
           <div className={`mt-4 border border-amber/40 bg-amber/5 px-3 py-2 ${phase >= lines.length ? "wr-boot-line" : "opacity-0"}`}>
             <div className="flex items-center gap-2">
               <span className="wr-pip" data-tone="up" data-live="true" />
-              <span className="font-mono text-[11px] tracking-[0.22em] text-amber">OPERATOR AUTHENTICATED</span>
-              <span className="ml-auto font-mono text-[9px] tracking-[0.2em] text-muted-foreground uppercase">war room standing up</span>
+              <span className="font-mono text-[11px] tracking-[0.22em] text-amber">ACCESS VERIFIED</span>
+              <span className="ml-auto font-mono text-[9px] tracking-[0.2em] text-muted-foreground uppercase">desk loading</span>
             </div>
             <p className="mt-1 font-mono text-[10px] text-muted-foreground">
               {scope.signedIn ? `${scope.name} · session restored` : "Demo viewer · seeded book, nothing walled"} · every figure on the next screen is read from the close

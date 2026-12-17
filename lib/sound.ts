@@ -3,8 +3,8 @@
  * synthesised blips so there is no audio file to ship and nothing to decode.
  *
  * Every cue is a small, deliberately dry mechanical sound: a tick when a panel
- * opens, a two-note chord when a mission clears, a low hum when Lock-In engages, a
- * warning ping for an alert, and a rising chirp through the boot handshake. A
+ * opens, a two-note chord when a priority item clears, a low hum when Lock-In
+ * engages, a warning ping for an alert, and a rising chirp through the boot. A
  * browser with no audio, or one that blocks autoplay, stays silent rather than
  * throwing, so a headless run never fails on this file.
  */
@@ -36,7 +36,7 @@ const CUES: Record<Cue, Note[]> = {
   alarm: [{ frequency: 196, duration: 0.2, type: "sawtooth", gain: 0.04 }],
   /** A keystroke tick: shorter and drier than the panel-open cue. */
   tick: [{ frequency: 1240, duration: 0.028, type: "square", gain: 0.018 }],
-  /** Mission cleared: a clean rising fifth, low gain so it does not shout. */
+  /** Item cleared: a clean rising fifth, low gain so it does not shout. */
   clear: [
     { frequency: 523.25, duration: 0.09, type: "triangle", gain: 0.04 },
     { frequency: 783.99, duration: 0.16, type: "triangle", gain: 0.035, delay: 0.07 },
@@ -124,7 +124,7 @@ export function cue(kind: Cue) {
 }
 
 /**
- * Whether the tactical cue can run at all in this browser.
+ * Whether the cue can run at all in this browser.
  *
  * Used by a test to prove the guard: with no `AudioContext`, no `localStorage`,
  * or sound switched off, a cue is a no-op rather than an exception.

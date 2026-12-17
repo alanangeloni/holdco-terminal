@@ -1643,7 +1643,7 @@
 }
 
 /* ---------------------------------------------------------------------------
-   War Room — the default look.
+   Executive — the default look.
    The ops visual language lives here: hairline grid, scanline wash, tactical
    corner brackets, classification labels, status pips, and a glow that only
    fires on the critical items. Every effect is opt-in through a class, and all
@@ -1983,7 +1983,7 @@
 /* ---------------------------------------------------------------------------
    Command HUD — the tactical layer.
    The radar grid, the sweep, the mission flash, the Lock-In backdrop, and the
-   clearance wash. Everything is scoped to the War Room look so the other styles
+   access wash. Everything is scoped to the Executive look so the other styles
    keep their plain hairline panels, and every animation switches off under
    prefers-reduced-motion.
    --------------------------------------------------------------------------- */

@@ -10,7 +10,7 @@ import {
   levelFor,
   nodesFor,
   pulseFor,
-  readinessFor,
+  healthFor,
   visibleCompanies,
   type OpsSlice,
 } from "./hud"
@@ -58,11 +58,11 @@ function ops(): OpsSlice {
   }
 }
 
-describe("the readiness reading", () => {
+describe("the portfolio health reading", () => {
   const book = seed()
 
   it("is a level between one and five with a stable score", () => {
-    const reading = readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const reading = healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     expect(reading.level).toBeGreaterThanOrEqual(1)
     expect(reading.level).toBeLessThanOrEqual(5)
     expect(reading.score).toBe(100 - reading.factors.reduce((sum, row) => sum + row.demerit, 0))
@@ -71,7 +71,7 @@ describe("the readiness reading", () => {
   })
 
   it("names every factor behind the number, with the record it counted", () => {
-    const reading = readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const reading = healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     for (const factor of reading.factors) {
       expect(factor.detail.length).toBeGreaterThan(10)
       expect(factor.href.startsWith("/")).toBe(true)
@@ -81,15 +81,15 @@ describe("the readiness reading", () => {
 
   it("caps each factor so one noisy input cannot run the score to zero", () => {
     const loud = { ...book, kpis: Array.from({ length: 60 }, (_, index) => ({ ...book.kpis[0], id: `kpi_${index}` })) }
-    const reading = readinessFor({ book: loud, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const reading = healthFor({ book: loud, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     const kpis = reading.factors.find((row) => row.id === "kpis")
     expect(kpis?.demerit).toBeLessThanOrEqual(3)
   })
 
   it("scores a worse picture lower than a clean one", () => {
     const clean = { ...book, checks: book.checks.map((check) => ({ ...check, done: true })) }
-    const cleanReading = readinessFor({ book: clean, ops: { tasks: [], actors: [] }, scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
-    const loaded = readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const cleanReading = healthFor({ book: clean, ops: { tasks: [], actors: [] }, scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const loaded = healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     expect(cleanReading.score).toBeGreaterThanOrEqual(loaded.score)
   })
 
@@ -104,8 +104,8 @@ describe("the readiness reading", () => {
   })
 
   it("is marked partial until the board is linked", () => {
-    expect(readinessFor({ book, ops: null, scope: null, holdcoWide: true, today: "2026-10-06", now: NOW }).partial).toBe(true)
-    expect(readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW }).partial).toBe(false)
+    expect(healthFor({ book, ops: null, scope: null, holdcoWide: true, today: "2026-10-06", now: NOW }).partial).toBe(true)
+    expect(healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW }).partial).toBe(false)
   })
 })
 
@@ -128,9 +128,9 @@ describe("a company-scoped session on the HUD", () => {
     expect(nodes[0].agentNames).toEqual([])
   })
 
-  it("never counts another company's alerts toward readiness", () => {
-    const wide = readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
-    const narrow = readinessFor({ book: scoped, ops: ops(), scope: ["c_vesper"], holdcoWide: false, today: "2026-10-06", now: NOW })
+  it("never counts another company's alerts toward health", () => {
+    const wide = healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const narrow = healthFor({ book: scoped, ops: ops(), scope: ["c_vesper"], holdcoWide: false, today: "2026-10-06", now: NOW })
     const wideAlerts = wide.factors.find((row) => row.id === "alerts")?.count ?? 0
     const narrowAlerts = narrow.factors.find((row) => row.id === "alerts")?.count ?? 0
     expect(narrowAlerts).toBeLessThanOrEqual(wideAlerts)
@@ -165,7 +165,7 @@ describe("a company-scoped session on the HUD", () => {
   })
 })
 
-describe("the tactical layout", () => {
+describe("the radar layout", () => {
   const book = seed()
 
   it("puts every node inside the view box, trouble on the outer ring", () => {
@@ -222,10 +222,10 @@ describe("small HUD helpers", () => {
   })
 })
 
-describe("readiness has to be earned, not just totalled", () => {
+describe("health has to be earned, not just totalled", () => {
   const book = seed()
 
-  it("never reads OPTIMAL while an elevated alert is open", () => {
+  it("never reads STRONG while an elevated alert is open", () => {
     // A close with every other factor clean but a high alert still standing.
     const clean = {
       ...book,
@@ -234,17 +234,17 @@ describe("readiness has to be earned, not just totalled", () => {
       kpis: book.kpis.map((kpi) => ({ ...kpi, actual: kpi.direction === "up" ? kpi.target + 1 : kpi.target - 1 })),
       events: book.events.map((event) => ({ ...event, status: "done" as const })),
     }
-    const reading = readinessFor({ book: clean, ops: { tasks: [], actors: [] }, scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const reading = healthFor({ book: clean, ops: { tasks: [], actors: [] }, scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     if (reading.elevated > 0) expect(reading.level).toBeLessThan(5)
   })
 
   it("never reads STEADY or better with five or more elevated alerts", () => {
-    const reading = readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const reading = healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     if (reading.elevated >= 5) expect(reading.level).toBeLessThanOrEqual(3)
   })
 
   it("applies the documented cap to whatever band the score landed in", () => {
-    const reading = readinessFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
+    const reading = healthFor({ book, ops: ops(), scope: null, holdcoWide: true, today: "2026-10-06", now: NOW })
     const cap = reading.elevated >= 5 ? 3 : reading.elevated > 0 ? 4 : 5
     expect(reading.level).toBe(Math.min(levelFor(reading.score), cap))
   })

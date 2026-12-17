@@ -31,7 +31,7 @@ describe("the hotkey table", () => {
 
   it("documents the shell's own keys", () => {
     const labels = HOTKEY_GROUPS.flatMap((group) => group.rows.map((row) => row.label))
-    for (const label of ["Search everything", "Operator console", "Ask the BI analyst", "Lock In", "This sheet"]) {
+    for (const label of ["Search everything", "Command console", "Ask the BI analyst", "Lock In", "This sheet"]) {
       expect(labels).toContain(label)
     }
   })
@@ -41,7 +41,7 @@ describe("the hotkey table", () => {
     expect(lockin).toBeDefined()
     const labels = lockin?.rows.map((row) => row.label) ?? []
     expect(labels).toContain("Quick capture a task")
-    expect(labels).toContain("Clear the active mission")
+    expect(labels).toContain("Clear the active item")
     expect(labels).toContain("Start or stop the timer")
   })
 

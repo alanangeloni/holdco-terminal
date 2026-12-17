@@ -7,20 +7,20 @@ import { filterBook } from "@/lib/narrow"
 import {
   agentsOnline,
   feedFor,
+  healthFor,
   humansOnline,
   nodesFor,
   pulseFor,
-  readinessFor,
   type FeedLine,
   type OpsSlice,
+  type PortfolioHealth,
+  type PortfolioNode,
   type Pulse,
-  type Readiness,
-  type TacticalNode,
 } from "@/lib/hud"
-import { buildMissions, rankFor, type MissionQueue, type OperatorState } from "@/lib/missions"
+import { buildPriorities, rankFor, type OperatorState, type PriorityQueue } from "@/lib/missions"
 
 /**
- * The server's command HUD.
+ * The server's desk HUD.
  *
  * The browser draws the HUD from its own copy of the book, but the number a
  * company member is shown must be settled on the server too — a wall that only
@@ -37,10 +37,10 @@ export interface HudPayload {
   holdcoWide: boolean
   /** The companies the session may see, by id. Never `null` for a member. */
   scope: string[]
-  readiness: Readiness
+  health: PortfolioHealth
   pulse: Pulse
-  nodes: TacticalNode[]
-  missions: MissionQueue
+  nodes: PortfolioNode[]
+  priorities: PriorityQueue
   feed: FeedLine[]
   agentsOnline: number
   humansOnline: number
@@ -86,7 +86,7 @@ export async function buildHudPayload(principal: Principal, options: { operator?
   const ops = sliceOf(tasks, actors)
 
   const cleared = new Set(Object.keys(options.operator?.cleared ?? {}))
-  const missions = buildMissions({
+  const priorities = buildPriorities({
     book,
     alerts: deriveAlerts(book, today),
     ops,
@@ -100,10 +100,10 @@ export async function buildHudPayload(principal: Principal, options: { operator?
     signedIn: true,
     holdcoWide: wide,
     scope,
-    readiness: readinessFor({ book, ops, scope: wide ? null : scope, holdcoWide: wide, today }),
+    health: healthFor({ book, ops, scope: wide ? null : scope, holdcoWide: wide, today }),
     pulse: pulseFor(book, wide ? null : scope),
     nodes: nodesFor({ book, ops, scope: wide ? null : scope, holdcoWide: wide, today }),
-    missions,
+    priorities,
     feed: feedFor({
       book,
       ops,
@@ -128,7 +128,7 @@ export async function buildHudPayload(principal: Principal, options: { operator?
   }
 }
 
-/** The XP band a payload's clears sit in, so the header and the server agree. */
+/** The points band a payload's clears sit in, so the header and the server agree. */
 export function operatorRank(state: OperatorState | null | undefined) {
   return rankFor(state?.xp ?? 0)
 }

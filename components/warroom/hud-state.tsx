@@ -6,38 +6,39 @@ import { openBiDesk } from "@/components/bi/open"
 import { cue } from "@/lib/sound"
 import { todayISO } from "@/lib/format"
 import { JUMP_MAP, JUMP_WINDOW_MS } from "@/lib/hotkeys"
-import { rankFor, type Mission } from "@/lib/missions"
+import { rankFor, type PriorityItem } from "@/lib/missions"
 import type { HudPayload } from "@/lib/ops/hud"
 import { operatorFor, useOperator, type OperatorBucket } from "@/lib/operator"
 import { useScope } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 
 /**
- * The command HUD, mounted once for the session.
+ * The desk HUD, mounted once for the session.
  *
- * One fetch of `/api/ops/hud` gives the shell the readiness level, the portfolio
- * pulse, the radar nodes, the mission queue and the operations feed — all of it
- * already narrowed to the session's companies on the server. The provider also
- * owns the three pieces of client state the HUD needs: the Lock-In overlay, the
- * shortcut sheet, and the operator's own scoreboard.
+ * One fetch of `/api/ops/hud` gives the shell the portfolio health reading, the
+ * portfolio pulse, the radar nodes, the priority queue and the operations feed —
+ * all of it already narrowed to the session's companies on the server. The
+ * provider also owns the three pieces of client state the HUD needs: the Lock-In
+ * overlay, the shortcut sheet, and the desk's own scoreboard.
  *
- * The scoreboard is the only thing written locally. A mission clear is a real
- * action against the book or the board first, and the local write is the receipt.
+ * The scoreboard is the only thing written locally. Clearing a priority item is a
+ * real action against the book or the board first, and the local write is the
+ * receipt.
  */
 
-export type LockInReason = "hotkey" | "header" | "mission"
+export type LockInReason = "hotkey" | "header" | "item"
 
 interface HudState {
   payload: HudPayload | null
   loading: boolean
   error: string | null
   refresh: () => void
-  /** The operator's own telemetry for this actor. */
+  /** The desk's own telemetry for this actor. */
   operator: OperatorBucket
-  /** Mission ids already cleared, so the queue can be filtered without a refetch. */
+  /** Item ids already cleared, so the queue can be filtered without a refetch. */
   cleared: Record<string, string>
-  /** Clear one mission: pays its XP, plays the cue, and writes to the record it names. */
-  complete: (mission: Mission | null) => Promise<{ gained: number; already: boolean }>
+  /** Clear one item: pays its points, plays the cue, and writes to the record it names. */
+  complete: (item: PriorityItem | null) => Promise<{ gained: number; already: boolean }>
   /** Acknowledge an alert from the feed. */
   ack: (alertId: string, xp?: number) => void
   lockIn: boolean
@@ -74,9 +75,9 @@ export function HudProvider({ children }: { children: ReactNode }) {
   const [, setAcked] = useState<Record<string, true>>({})
 
   const bucket = useOperator((state) => operatorFor(state, scope.actorId))
-  const clearMissionInStore = useOperator((state) => state.clear)
+  const clearItemInStore = useOperator((state) => state.clear)
   // The book writes a close check and a routine need live here, beside the board
-  // write, so a cleared mission always wrote to the record it named first.
+  // write, so a cleared item always wrote to the record it named first.
   const toggleCheck = usePortfolio((state) => state.toggleCheck)
   const completeRoutine = usePortfolio((state) => state.completeRoutine)
   const today = todayISO()
@@ -107,56 +108,56 @@ export function HudProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setNonce((value) => value + 1), [])
 
   /**
-   * Write the action the mission names, then pay for it. A write that the server
-   * refuses is not paid for: the operator keeps the mission and the error shows.
+   * Write the action the item names, then pay for it. A write that the server
+   * refuses is not paid for: the desk keeps the item and the error shows.
    */
   const complete = useCallback(
-    async (mission: Mission | null) => {
-      if (!mission) return { gained: 0, already: true }
-      if (bucket.cleared[mission.id]) return { gained: 0, already: true }
+    async (item: PriorityItem | null) => {
+      if (!item) return { gained: 0, already: true }
+      if (bucket.cleared[item.id]) return { gained: 0, already: true }
       try {
-        if (mission.kind === "overdue" && mission.targetId) {
+        if (item.kind === "overdue" && item.targetId) {
           const response = await fetch("/api/ops/tasks", {
             method: "PATCH",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ id: mission.targetId, status: "done" }),
+            body: JSON.stringify({ id: item.targetId, status: "done" }),
           })
           // A refused write is not work done, so it is not paid for either.
           if (!response.ok) return { gained: 0, already: true }
         }
-        if (mission.kind === "check" && mission.targetId) {
-          toggleCheck(mission.targetId)
+        if (item.kind === "check" && item.targetId) {
+          toggleCheck(item.targetId)
         }
-        if (mission.kind === "routine" && mission.targetId) {
-          completeRoutine(mission.targetId)
+        if (item.kind === "routine" && item.targetId) {
+          completeRoutine(item.targetId)
         }
-        if (mission.kind === "alert") {
-          setAcked((current) => ({ ...current, [mission.id]: true }))
+        if (item.kind === "alert") {
+          setAcked((current) => ({ ...current, [item.id]: true }))
         }
       } catch {
-        // The board is a convenience here: a refused write leaves the mission in place
+        // The board is a convenience here: a refused write leaves the item in place
         // rather than paying for work that did not happen.
         return { gained: 0, already: true }
       }
-      const result = clearMissionInStore(scope.actorId, mission, today)
+      const result = clearItemInStore(scope.actorId, item, today)
       if (!result.already) {
         cue("clear")
         void refresh()
       }
       return result
     },
-    [bucket.cleared, clearMissionInStore, completeRoutine, refresh, scope.actorId, today, toggleCheck],
+    [bucket.cleared, clearItemInStore, completeRoutine, refresh, scope.actorId, today, toggleCheck],
   )
 
   const ack = useCallback(
     (alertId: string, xp = 20) => {
-      const missionId = alertId.startsWith("alert:") ? alertId : `alert:${alertId}`
-      if (bucket.cleared[missionId]) return
-      setAcked((current) => ({ ...current, [missionId]: true }))
-      clearMissionInStore(
+      const itemId = alertId.startsWith("alert:") ? alertId : `alert:${alertId}`
+      if (bucket.cleared[itemId]) return
+      setAcked((current) => ({ ...current, [itemId]: true }))
+      clearItemInStore(
         scope.actorId,
         {
-          id: missionId,
+          id: itemId,
           kind: "alert",
           title: "Alert acknowledged",
           detail: "",
@@ -174,7 +175,7 @@ export function HudProvider({ children }: { children: ReactNode }) {
       )
       cue("tick")
     },
-    [bucket.cleared, clearMissionInStore, scope.actorId, today],
+    [bucket.cleared, clearItemInStore, scope.actorId, today],
   )
 
   const setLockIn = useCallback(
@@ -265,7 +266,7 @@ export function HudProvider({ children }: { children: ReactNode }) {
   return <HudContext.Provider value={value}>{children}</HudContext.Provider>
 }
 
-/** The rank band for the current operator, for the header and the Lock-In stage. */
+/** The progression band for the current user, for the header and Lock-In. */
 export function useOperatorRank() {
   const { operator } = useHud()
   return rankFor(operator.xp)

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest"
 import { seed } from "./seed"
 import { filterBook } from "./scope"
-import { deploymentStatus, rankedUnits, threatBoard, tickerFor, unitsFor } from "./warroom"
+import { deploymentStatus, rankedUnits, riskBoard, tickerFor, unitsFor } from "./warroom"
 
 /**
- * The situation room reads the book the session was handed, so a company-scoped
+ * The Command desk reads the book the session was handed, so a company-scoped
  * session is already narrowed by `filterBook`. These tests pin two things: the
  * readings are stable and derived only from the close, and a scoped session never
- * gets holdco-level capital figures through the war room.
+ * gets holdco-level capital figures through the command desk.
  */
-describe("war room readings", () => {
+describe("command desk readings", () => {
   const book = seed()
 
   it("builds one unit per company with only closed-month figures", () => {
@@ -53,14 +53,14 @@ describe("war room readings", () => {
   })
 
   it("raises the same alerts the alert desk raises", () => {
-    const threats = threatBoard(book)
-    expect(threats.length).toBeGreaterThan(0)
-    expect(threats[0].severity).toBe("high")
-    expect(threats.every((threat) => threat.href.startsWith("/"))).toBe(true)
+    const risks = riskBoard(book)
+    expect(risks.length).toBeGreaterThan(0)
+    expect(risks[0].severity).toBe("high")
+    expect(risks.every((risk) => risk.href.startsWith("/"))).toBe(true)
   })
 })
 
-describe("a company-scoped session on the war room", () => {
+describe("a company-scoped session on the command desk", () => {
   const book = seed()
   const scoped = filterBook(book, ["c_vesper"])
 

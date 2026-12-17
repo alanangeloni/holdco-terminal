@@ -163,7 +163,7 @@ export function BriefPage() {
 
         <Panel title="Where to go next" sub="The desks behind the brief.">
           <div className="flex flex-wrap gap-1.5">
-            <OpsLink href="/">War room</OpsLink>
+            <OpsLink href="/">Executive desk</OpsLink>
             <OpsLink href="/financials">Statements</OpsLink>
             <OpsLink href="/notifications">Notifications</OpsLink>
             <OpsLink href="/meetings">Meetings &amp; decisions</OpsLink>

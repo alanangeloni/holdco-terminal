@@ -11,12 +11,12 @@ import { rankFor } from "@/lib/missions"
 import { todayISO } from "@/lib/format"
 
 /**
- * The tactical telemetry bar.
+ * The telemetry bar.
  *
- * One strip across the top of every desk carrying the readings an operator needs
- * before reading anything else: the readiness level and the factors behind it, a
- * dual clock, how many agents are live, the portfolio pulse with its deltas, the
- * operator's rank, and the Lock-In switch.
+ * One strip across the top of every desk carrying the readings an executive needs
+ * before reading anything else: portfolio health and the factors behind it, a dual
+ * clock, how many agents are live, the portfolio pulse with its deltas, the desk's
+ * own progression, and the Lock-In switch.
  *
  * Every figure is from `/api/ops/hud`, which is settled from the session on the
  * server. A company member's bar reads their own company, and never the holdco
@@ -65,7 +65,7 @@ function useClocks() {
   }, [now])
 }
 
-function ReadinessDial({ level, tone }: { level: number; tone: "up" | "warn" | "down" }) {
+function HealthDial({ level, tone }: { level: number; tone: "up" | "warn" | "down" }) {
   const colour = tone === "up" ? "var(--up)" : tone === "warn" ? "var(--amber)" : "var(--down)"
   return (
     <span className="inline-flex items-end gap-[2px]" aria-hidden>
@@ -104,35 +104,35 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
         <StatusPip tone="warn" live label="Linking" />
         <span className="tracking-[0.2em] uppercase">Telemetry</span>
         <span className="text-border">/</span>
-        <span>{hud.error ? "command center unreachable" : "reading the close"}</span>
+        <span>{hud.error ? "desk unreachable" : "reading the close"}</span>
       </div>
     )
   }
 
-  const readiness = payload.readiness
-  const toneClass = readiness.tone === "up" ? "text-up" : readiness.tone === "warn" ? "text-amber" : "text-down"
-  const borderClass = readiness.tone === "up" ? "border-up/50" : readiness.tone === "warn" ? "border-amber/50" : "border-down/60"
+  const health = payload.health
+  const toneClass = health.tone === "up" ? "text-up" : health.tone === "warn" ? "text-amber" : "text-down"
+  const borderClass = health.tone === "up" ? "border-up/50" : health.tone === "warn" ? "border-amber/50" : "border-down/60"
 
   return (
     <div className="no-print relative border-b border-border/80 bg-card/70">
       <div className="flex flex-wrap items-stretch gap-x-3 gap-y-1 px-2 py-1 font-mono text-[10px]">
-        {/* Readiness: the one number the whole bar is built around. */}
+        {/* Portfolio health: the one number the whole bar is built around. */}
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          aria-controls="readiness-detail"
+          aria-controls="health-detail"
           className={cn(
             "group flex shrink-0 items-center gap-1.5 border px-1.5 py-0.5 transition-colors",
             borderClass,
             "hover:bg-amber/10 focus-visible:outline focus-visible:outline-1 focus-visible:outline-amber",
           )}
-          title="Readiness is computed from real records. Open for the exact factors."
+          title="Portfolio health is computed from real records. Open for the exact factors."
         >
-          <span className="text-[8.5px] tracking-[0.2em] text-muted-foreground uppercase">Readiness</span>
-          <ReadinessDial level={readiness.level} tone={readiness.tone} />
-          <span className={cn("text-[11px] font-medium tabular-nums", toneClass)}>{readiness.level}</span>
-          <span className={cn("hidden text-[8.5px] tracking-[0.16em] uppercase sm:inline", toneClass)}>{readiness.label}</span>
+          <span className="text-[8.5px] tracking-[0.2em] text-muted-foreground uppercase">Health</span>
+          <HealthDial level={health.level} tone={health.tone} />
+          <span className={cn("text-[11px] font-medium tabular-nums", toneClass)}>{health.level}/5</span>
+          <span className={cn("hidden text-[8.5px] tracking-[0.16em] uppercase sm:inline", toneClass)}>{health.label}</span>
           <span className="text-[8px] text-muted-foreground">{open ? "▲" : "▼"}</span>
         </button>
 
@@ -151,10 +151,14 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
         <Link href="/operations/who" className="flex shrink-0 items-center gap-1.5 hover:text-amber" title="Agents reporting active on the roster.">
           <StatusPip tone="up" live label="Agents live" />
           <span className="tabular-nums text-up">{payload.agentsOnline}</span>
-          <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">agents live</span>
+          <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">
+            {payload.agentsOnline === 1 ? "agent live" : "agents live"}
+          </span>
           <span className="text-border">/</span>
           <span className="tabular-nums text-foreground/80">{payload.humansOnline}</span>
-          <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">people</span>
+          <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">
+            {payload.humansOnline === 1 ? "person" : "people"}
+          </span>
         </Link>
 
         <span className="hidden h-4 w-px self-center bg-border lg:block" />
@@ -183,17 +187,17 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
             href="/alerts"
             className={cn(
               "flex items-center gap-1 border px-1.5 py-0.5",
-              readiness.elevated ? "border-down/60 text-down hover:bg-down/10" : "border-border text-muted-foreground hover:text-up",
+              health.elevated ? "border-down/60 text-down hover:bg-down/10" : "border-border text-muted-foreground hover:text-up",
             )}
-            title={`${readiness.elevated} elevated alert${readiness.elevated === 1 ? "" : "s"} this close`}
+            title={`${health.elevated} elevated alert${health.elevated === 1 ? "" : "s"} this close`}
           >
-            <span className="tabular-nums">{readiness.elevated}</span>
+            <span className="tabular-nums">{health.elevated}</span>
             <span className="text-[8.5px] tracking-[0.18em] uppercase">elevated</span>
           </Link>
-          <span className="hidden items-center gap-1 border border-border px-1.5 py-0.5 sm:flex" title={`${rank.name} · ${hud.operator.xp} XP · ${clearedToday} cleared today`}>
+          <span className="hidden items-center gap-1 border border-border px-1.5 py-0.5 sm:flex" title={`${rank.name} · ${hud.operator.xp} points · ${clearedToday} cleared today`}>
             <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">{rank.name}</span>
             <span className="tabular-nums text-amber">{hud.operator.xp}</span>
-            <span className="text-[8.5px] text-muted-foreground">XP</span>
+            <span className="text-[8.5px] text-muted-foreground">PTS</span>
           </span>
           <button
             type="button"
@@ -204,7 +208,7 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
               "flex items-center gap-1 border px-1.5 py-0.5 tracking-[0.16em] uppercase transition-colors",
               hud.lockIn ? "border-amber bg-amber text-primary-foreground" : "border-amber/50 text-amber hover:bg-amber/10",
             )}
-            title="Lock In — the focus cockpit (Shift L)"
+            title="Lock In — focused work mode (Shift L)"
           >
             <span className="size-1.5 rounded-full bg-current" aria-hidden />
             {hud.lockIn ? "Locked in" : "Lock in"}
@@ -223,16 +227,16 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
       </div>
 
       {open ? (
-        <div id="readiness-detail" className="border-t border-border/70 bg-background/60 px-2 py-1.5">
+        <div id="health-detail" className="border-t border-border/70 bg-background/60 px-2 py-1.5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-1 font-mono text-[9px] text-muted-foreground">
-            <span className="tracking-[0.2em] text-amber uppercase">Readiness {readiness.level} · {readiness.label}</span>
-            <span>score {readiness.score} / 100</span>
+            <span className="tracking-[0.2em] text-amber uppercase">Portfolio health {health.reading}</span>
+            <span>score {health.score} / 100</span>
             <span className="text-border">/</span>
-            <span>{readiness.partial ? "board not linked, two factors unread" : "board linked"}</span>
-            <span className="ml-auto">{readiness.factors.reduce((sum, row) => sum + row.demerit, 0)} points off</span>
+            <span>{health.partial ? "board not linked, two factors unread" : "board linked"}</span>
+            <span className="ml-auto">{health.factors.reduce((sum, row) => sum + row.demerit, 0)} points off</span>
           </div>
           <ul className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2 xl:grid-cols-3">
-            {readiness.factors.map((factor) => (
+            {health.factors.map((factor) => (
               <li key={factor.id} className="flex items-baseline gap-2 border-b border-border/40 py-0.5 font-mono text-[10px] last:border-b-0">
                 <span className={cn("w-6 shrink-0 tabular-nums", factor.count ? "text-down" : "text-up")}>{factor.count}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground/85" title={factor.detail}>
@@ -246,8 +250,8 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
             ))}
           </ul>
           <p className="mt-1 font-mono text-[9px] text-muted-foreground">
-            Readiness is computed from the records on the book and the board. Nothing on this bar is a sample: every count opens the
-            record it came from.
+            Portfolio health is computed from the records on the book and the board. Nothing on this bar is a sample: every count
+            opens the record it came from.
           </p>
         </div>
       ) : null}

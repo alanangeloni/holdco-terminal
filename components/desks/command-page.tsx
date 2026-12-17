@@ -13,7 +13,7 @@ type View = "warroom" | "desk"
 /**
  * The Command page keeps both readings of the same close.
  *
- * `War Room` is the default: the situation-room layout. `Desk` is the original
+ * `Executive` is the default: the command layout. `Classic` is the original
  * Command desk, unchanged and one click away, so nothing that was here before
  * this work is gone. The choice is remembered for this browser only.
  */
@@ -60,8 +60,8 @@ export function CommandPage() {
         <Classification>View</Classification>
         <div className="flex border border-border">
           {([
-            ["warroom", "War Room"],
-            ["desk", "Desk"],
+            ["warroom", "Terminal"],
+            ["desk", "Classic"],
           ] as const).map(([value, label]) => (
             <button
               key={value}
@@ -78,11 +78,11 @@ export function CommandPage() {
           ))}
         </div>
         <span className="hidden font-mono text-[9.5px] text-muted-foreground sm:inline">
-          War Room is the situation-room layout. Desk is the original command desk, unchanged.
+          Terminal is the command layout. Classic is the original command desk, unchanged.
         </span>
         <div className="ml-auto flex items-center gap-1.5">
-          <OpsLink href="/operations/who">Unit board</OpsLink>
-          {holdcoWide ? <OpsLink href="/capital">Capital cockpit</OpsLink> : null}
+          <OpsLink href="/operations/who">Team board</OpsLink>
+          {holdcoWide ? <OpsLink href="/capital">Capital allocation</OpsLink> : null}
           <Link
             href="/styles"
             className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber/50 hover:text-amber"

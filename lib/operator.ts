@@ -2,7 +2,7 @@
 
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import { EMPTY_OPERATOR, clearMission, logFocus, type Mission, type OperatorState } from "@/lib/missions"
+import { EMPTY_OPERATOR, clearPriority, logFocus, type OperatorState, type PriorityItem } from "@/lib/missions"
 
 /**
  * The operator's own telemetry.
@@ -12,8 +12,8 @@ import { EMPTY_OPERATOR, clearMission, logFocus, type Mission, type OperatorStat
  * key and is bucketed by actor id, so two people on the same browser do not share
  * a streak, and a book reset never touches it.
  *
- * The store holds only what the operator did. The mission queue itself is
- * recomputed from the book and the board every time it is read, so a mission that
+ * The store holds only what the operator did. The priority queue itself is
+ * recomputed from the book and the board every time it is read, so an item that
  * resolves on the book stops being offered.
  */
 
@@ -43,7 +43,7 @@ function blank(): OperatorBucket {
 interface OperatorStore {
   /** Keyed by actor id; `demo` for a signed-out viewer. */
   byActor: Record<string, OperatorBucket>
-  clear: (actorId: string | null, mission: Mission | null, today: string) => { gained: number; already: boolean }
+  clear: (actorId: string | null, item: PriorityItem | null, today: string) => { gained: number; already: boolean }
   focus: (actorId: string | null, minutes: number, today: string) => void
   markSeen: (actorId: string | null, today: string) => void
   reset: (actorId: string | null) => void
@@ -57,11 +57,11 @@ export const useOperator = create<OperatorStore>()(
   persist(
     (set, get) => ({
       byActor: {},
-      clear: (actorId, mission, today) => {
-        if (!mission) return { gained: 0, already: false }
+      clear: (actorId, item, today) => {
+        if (!item) return { gained: 0, already: false }
         const key = actorId || "demo"
         const current = get().byActor[key] ?? blank()
-        const result = clearMission(current, mission, today)
+        const result = clearPriority(current, item, today)
         if (result.already) return { gained: 0, already: true }
         const next: OperatorBucket = { ...current, ...result.state }
         set((state) => ({ byActor: { ...state.byActor, [key]: next } }))

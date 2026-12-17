@@ -7,8 +7,8 @@ import { useHud } from "@/components/warroom/hud-state"
 import { StatusPip } from "@/components/warroom/kit"
 import { cue } from "@/lib/sound"
 import { compactMoney, todayISO } from "@/lib/format"
-import { deltaChip, type TacticalNode } from "@/lib/hud"
-import { missionContext, nextMission, rankFor } from "@/lib/missions"
+import { deltaChip, type PortfolioNode } from "@/lib/hud"
+import { nextPriority, priorityContext, rankFor } from "@/lib/missions"
 import { useScopedBook } from "@/lib/scope"
 import { usePortfolio } from "@/lib/store"
 import { useOperator } from "@/lib/operator"
@@ -16,15 +16,15 @@ import { useOperator } from "@/lib/operator"
 /**
  * Lock-In.
  *
- * A full-bleed focus cockpit: the next mission at centre stage with its real
- * context and a one-click action, a tactical focus timer beside it, the queue on
- * the right, and the portfolio heartbeat along the bottom. `Escape` or `Shift+L`
+ * A full-bleed focus mode: the next priority item at centre stage with its real
+ * context and a one-click action, a focus timer beside it, the queue on the
+ * right, and the portfolio heartbeat along the bottom. `Escape` or `Shift+L`
  * leaves it, and a navigation leaves it too — it is a place you go, not a mode
  * that hides the desk you asked for.
  *
  * The timer is wall-clock, not a counter: it stores the instant it started, so a
  * backgrounded tab still reads true. On stop it writes the minutes to the
- * operator's own scoreboard, never to the book.
+ * desk's own scoreboard, never to the book.
  */
 
 const PRESETS = [
@@ -45,9 +45,9 @@ export function LockIn() {
   const today = todayISO()
 
   const cleared = useMemo(() => new Set(Object.keys(hud.cleared)), [hud.cleared])
-  const queue = hud.payload?.missions
-  const mission = queue ? nextMission(queue, cleared) : null
-  const openCount = (queue?.missions ?? []).filter((row) => !cleared.has(row.id)).length
+  const queue = hud.payload?.priorities
+  const item = queue ? nextPriority(queue, cleared) : null
+  const openCount = (queue?.items ?? []).filter((row) => !cleared.has(row.id)).length
   const rank = rankFor(operator.xp)
 
   const [busy, setBusy] = useState(false)
@@ -109,10 +109,10 @@ export function LockIn() {
   }, [])
 
   const run = useCallback(async () => {
-    if (!mission || busy) return
+    if (!item || busy) return
     setBusy(true)
     try {
-      const result = await hud.complete(mission)
+      const result = await hud.complete(item)
       if (!result.already) {
         setFlash(true)
         window.setTimeout(() => setFlash(false), 700)
@@ -120,7 +120,7 @@ export function LockIn() {
     } finally {
       setBusy(false)
     }
-  }, [busy, hud, mission])
+  }, [busy, hud, item])
 
   const close = useCallback(() => hud.setLockIn(false), [hud])
 
@@ -130,14 +130,14 @@ export function LockIn() {
       setCapturing(false)
       return
     }
-    const companyId = mission?.companyId ?? book.companies[0]?.id ?? ""
+    const companyId = item?.companyId ?? book.companies[0]?.id ?? ""
     if (companyId) {
       addWork({ companyId, assigneeId: null, status: "backlog", title: text, notes: "Captured from Lock-In.", due: null })
     }
     setCaptureText("")
     setCapturing(false)
     cue("commit")
-  }, [addWork, book.companies, captureText, mission])
+  }, [addWork, book.companies, captureText, item])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -194,19 +194,19 @@ export function LockIn() {
   const ss = String(remaining % 60).padStart(2, "0")
   const timerProgress = totalSeconds > 0 ? Math.min(1, elapsed / totalSeconds) : 0
 
-  const context = mission ? missionContext(mission, book, undefined) : []
+  const context = item ? priorityContext(item, book, undefined) : []
   const pulse = hud.payload?.pulse
   const nodes = hud.payload?.nodes ?? []
 
   return (
-    <div className="no-print fixed inset-0 z-[115] flex flex-col bg-background/98 backdrop-blur-[3px]" role="dialog" aria-modal="true" aria-label="Lock-In focus cockpit">
+    <div className="no-print fixed inset-0 z-[115] flex flex-col bg-background/98 backdrop-blur-[3px]" role="dialog" aria-modal="true" aria-label="Lock-In focus mode">
       <div className="pointer-events-none absolute inset-0 wr-lockin-grid opacity-60" aria-hidden />
 
       <header className="relative flex items-center gap-3 border-b border-border px-3 py-2">
         <StatusPip tone="up" live label="Locked in" />
         <span className="font-mono text-[10px] tracking-[0.26em] text-amber uppercase">Lock-in</span>
         <span className="font-mono text-[9px] tracking-[0.16em] text-muted-foreground uppercase">
-          {rank.name} · {operator.xp} XP · {openCount} open
+          {rank.name} · {operator.xp} PTS · {openCount} open
         </span>
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -230,29 +230,29 @@ export function LockIn() {
       </header>
 
       <div className="relative grid min-h-0 flex-1 gap-2 overflow-y-auto p-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:overflow-hidden">
-        {/* Stage: the mission. */}
+        {/* Stage: the active item. */}
         <section className="wr-panel wr-corners-4 flex min-h-0 flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-border/80 px-3 py-1.5">
-            <span className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Active mission</span>
+            <span className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Active item</span>
             <span className="font-mono text-[9px] text-muted-foreground">
-              {mission ? `${mission.code} · ${mission.xp} XP` : "queue clear"}
+              {item ? `${item.code} · ${item.xp} PTS` : "queue clear"}
             </span>
           </div>
-          {mission ? (
+          {item ? (
             <div className={cn("flex min-h-0 flex-1 flex-col p-3", flash ? "wr-flash" : "")}>
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={cn(
                     "border px-1.5 py-px font-mono text-[9px] tracking-[0.14em] uppercase",
-                    mission.tone === "down" ? "border-down/60 text-down" : mission.tone === "warn" ? "border-amber/60 text-amber" : "border-up/60 text-up",
+                    item.tone === "down" ? "border-down/60 text-down" : item.tone === "warn" ? "border-amber/60 text-amber" : "border-up/60 text-up",
                   )}
                 >
-                  {mission.kind}
+                  {item.kind}
                 </span>
-                {mission.companyName ? <span className="font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">{mission.companyName}</span> : null}
+                {item.companyName ? <span className="font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">{item.companyName}</span> : null}
               </div>
-              <h2 className="mt-2 text-xl leading-tight font-medium tracking-tight">{mission.title}</h2>
-              <p className="mt-1.5 max-w-2xl text-[12px] text-muted-foreground">{mission.detail}</p>
+              <h2 className="mt-2 text-xl leading-tight font-medium tracking-tight">{item.title}</h2>
+              <p className="mt-1.5 max-w-2xl text-[12px] text-muted-foreground">{item.detail}</p>
               {context.length ? (
                 <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-foreground/80">
                   {context.map((line) => (
@@ -270,18 +270,18 @@ export function LockIn() {
                   disabled={busy}
                   className="border border-up/60 bg-up/10 px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] text-up uppercase hover:bg-up/20 disabled:opacity-50"
                 >
-                  {busy ? "clearing…" : mission.action === "complete" ? "mark done" : mission.action === "ack" ? "acknowledge" : "clear mission"}
+                  {busy ? "clearing…" : item.action === "complete" ? "mark done" : item.action === "ack" ? "acknowledge" : "clear item"}
                 </button>
                 <Link
-                  href={mission.href}
+                  href={item.href}
                   onClick={close}
                   className="border border-border px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase hover:border-amber hover:text-amber"
                 >
                   open source
                 </Link>
-                {mission.companyId ? (
+                {item.companyId ? (
                   <Link
-                    href={`/bi?q=${encodeURIComponent(`What should I do about: ${mission.title}?`)}`}
+                    href={`/bi?q=${encodeURIComponent(`What should I do about: ${item.title}?`)}`}
                     onClick={close}
                     className="border border-border px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase hover:border-amber hover:text-amber"
                   >
@@ -305,16 +305,16 @@ export function LockIn() {
                   </span>
                 </div>
                 <div className="relative h-1 bg-border/60">
-                  <div className="absolute inset-y-0 left-0 bg-up" style={{ width: `${queue ? Math.min(100, ((queue.missions.length - openCount) / Math.max(1, queue.missions.length)) * 100) : 100}%` }} />
+                  <div className="absolute inset-y-0 left-0 bg-up" style={{ width: `${queue ? Math.min(100, ((queue.items.length - openCount) / Math.max(1, queue.items.length)) * 100) : 100}%` }} />
                 </div>
               </div>
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
               <StatusPip tone="up" live label="Clear" />
-              <p className="font-mono text-[11px] tracking-[0.2em] text-up uppercase">Mission queue clear</p>
+              <p className="font-mono text-[11px] tracking-[0.2em] text-up uppercase">Priority queue clear</p>
               <p className="max-w-sm text-[12px] text-muted-foreground">
-                Every item on today’s queue is cleared. The close is quiet — keep the timer running or exit to the war room.
+                Every item on today’s queue is cleared. The close is quiet — keep the timer running or exit to the desk.
               </p>
             </div>
           )}
@@ -381,7 +381,7 @@ export function LockIn() {
               <span className="font-mono text-[9px] text-muted-foreground">{openCount} open</span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {(queue?.missions ?? [])
+              {(queue?.items ?? [])
                 .filter((row) => !cleared.has(row.id))
                 .slice(0, 14)
                 .map((row) => (
@@ -404,7 +404,7 @@ export function LockIn() {
         </div>
       </div>
 
-      {/* The heartbeat: awareness without leaving the cockpit. */}
+      {/* The heartbeat: awareness without leaving focus mode. */}
       <footer className="relative flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 font-mono text-[9.5px]">
         <span className="tracking-[0.2em] text-amber uppercase">Heartbeat</span>
         <span className="flex items-baseline gap-1">
@@ -422,7 +422,7 @@ export function LockIn() {
         </span>
         <span className="flex items-center gap-1">
           <span className="text-[8.5px] tracking-[0.14em] text-muted-foreground uppercase">Elevated</span>
-          <span className={cn("tabular-nums", (hud.payload?.readiness.elevated ?? 0) > 0 ? "text-down" : "text-up")}>{hud.payload?.readiness.elevated ?? 0}</span>
+          <span className={cn("tabular-nums", (hud.payload?.health.elevated ?? 0) > 0 ? "text-down" : "text-up")}>{hud.payload?.health.elevated ?? 0}</span>
         </span>
         <span className="hidden items-center gap-1 md:flex">
           {nodes.slice(0, 8).map((node) => (
@@ -470,7 +470,7 @@ export function LockIn() {
               >
                 cancel
               </button>
-              <span className="ml-auto font-mono text-[9px] text-muted-foreground">files to {mission?.companyName ?? book.companies[0]?.name ?? "the book"}</span>
+              <span className="ml-auto font-mono text-[9px] text-muted-foreground">files to {item?.companyName ?? book.companies[0]?.name ?? "the book"}</span>
             </div>
           </form>
         </div>
@@ -493,6 +493,6 @@ function Chip({ tone, children }: { tone: "up" | "down" | "neutral"; children: R
 }
 
 /** Exposed for the header button's aria description. */
-export function lockInHint(nodes: TacticalNode[]) {
+export function lockInHint(nodes: PortfolioNode[]) {
   return `${nodes.length} units on the radar`
 }

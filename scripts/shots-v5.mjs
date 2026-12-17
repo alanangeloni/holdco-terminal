@@ -2,9 +2,10 @@ import { chromium } from "playwright"
 import { mkdir } from "node:fs/promises"
 
 /**
- * The v5 shot set: the command HUD over the shoulder, the command matrix, Lock-In,
- * the clearance sequence, the node intel drawer, the keyboard sheet, a member's
- * scoped HUD, and one other style checked clean.
+ * The v5b shot set: the executive desk, the table view, Lock-In, the session-init
+ * sequence, a company's detail panel, the keyboard sheet, a member's scoped desk,
+ * and one other style checked clean. Filenames keep the `01-` numbering the
+ * original set used so the two sets compare side by side.
  *
  * It signs in through the real session route, so every frame is the frame a real
  * session sees. The boot sequence is captured by clearing the seen flags and
@@ -39,27 +40,27 @@ if (!only || only === "01") {
   const context = await session("hm_alan")
   const page = await context.newPage()
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" })
-  await page.waitForSelector("[aria-label='Portfolio command map']", { timeout: 20000 })
+  await page.waitForSelector("[aria-label='Portfolio overview chart']", { timeout: 20000 })
   await page.waitForTimeout(1400)
-  await page.screenshot({ path: `${OUT}/01-war-room-hud-over-the-shoulder.png` })
+  await page.screenshot({ path: `${OUT}/01-executive-desk-over-the-shoulder.png` })
   console.log("shot 01")
 
   // 05 — a node selected, intel drawer reading.
   const chip = page
-    .locator("section:has([aria-label='Portfolio command map'])")
+    .locator("section:has([aria-label='Portfolio overview chart'])")
     .locator("button[title*='·']")
     .nth(2)
   if (await chip.count()) {
     await chip.click()
     await page.waitForTimeout(600)
-    await page.screenshot({ path: `${OUT}/05-tactical-node-intel-drawer.png` })
+    await page.screenshot({ path: `${OUT}/05-company-detail-panel.png` })
     console.log("shot 05")
   }
 
   // 02 — the command matrix.
-  await page.getByRole("button", { name: "Command matrix" }).click()
+  await page.getByRole("button", { name: "Table view" }).click()
   await page.waitForTimeout(700)
-  await page.screenshot({ path: `${OUT}/02-war-room-command-matrix.png` })
+  await page.screenshot({ path: `${OUT}/02-executive-desk-table-view.png` })
   console.log("shot 02")
 
   // 06 — the keyboard sheet.
@@ -95,7 +96,7 @@ if (!only || only === "04") {
   // Catch it mid-sequence: the readiness line is the last to land.
   await page.waitForSelector("[data-testid='boot-sequence']", { timeout: 10000 })
   await page.waitForTimeout(680)
-  await page.screenshot({ path: `${OUT}/04-boot-clearance-sequence.png` })
+  await page.screenshot({ path: `${OUT}/04-session-init-sequence.png` })
   console.log("shot 04")
   await context.close()
 }
@@ -105,9 +106,9 @@ if (!only || only === "07") {
   const context = await session("hm_elena")
   const page = await context.newPage()
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" })
-  await page.waitForSelector("[aria-label='Portfolio command map']", { timeout: 20000 })
+  await page.waitForSelector("[aria-label='Portfolio overview chart']", { timeout: 20000 })
   await page.waitForTimeout(1200)
-  await page.screenshot({ path: `${OUT}/07-member-scoped-hud.png` })
+  await page.screenshot({ path: `${OUT}/07-member-scoped-desk.png` })
   console.log("shot 07")
   await context.close()
 }

@@ -8,7 +8,7 @@ import { HOTKEY_GROUPS } from "@/lib/hotkeys"
  * The keyboard sheet.
  *
  * One place that lists every hotkey the terminal answers to, grouped by what the
- * operator is doing. It reads no state: the keys are the keys, and a sheet that
+ * reader is doing. It reads no state: the keys are the keys, and a sheet that
  * drifted from the code would be worse than no sheet, so `lib/hotkeys.ts` is the
  * single table and this component only draws it.
  */
@@ -31,7 +31,7 @@ export function ShortcutsHud({ onClose }: { onClose: () => void }) {
         <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-border/80 bg-card px-3 py-2">
           <StatusPip tone="up" live label="Keys ready" />
           <span className="font-mono text-[10px] tracking-[0.24em] text-amber uppercase">Keyboard</span>
-          <span className="font-mono text-[9px] tracking-[0.16em] text-muted-foreground uppercase">every hotkey the terminal answers to</span>
+          <span className="font-mono text-[9px] tracking-[0.16em] text-muted-foreground uppercase">every hotkey the desk answers to</span>
           <button
             type="button"
             onClick={onClose}

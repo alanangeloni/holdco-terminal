@@ -8,37 +8,37 @@ import { Spark } from "@/components/charts/charts"
 import { useHud } from "@/components/warroom/hud-state"
 import { HEALTH_LABEL } from "@/lib/capital"
 import { compactMoney, pct } from "@/lib/format"
-import { companyCodeFor, deltaChip, type TacticalNode } from "@/lib/hud"
+import { companyCodeFor, deltaChip, type PortfolioNode } from "@/lib/hud"
 import { sparkline } from "@/lib/view"
 import type { Book } from "@/lib/types"
 
 /**
- * The portfolio command radar.
+ * The portfolio overview.
  *
- * One view, two readings of the same nodes:
+ * One view, two readings of the same companies:
  *
- *   - **Tactical map** — a constellation of every company in scope around a hub.
- *     A node's ring is its health tier, its arc is revenue velocity, its threat
+ *   - **Radar view** — a constellation of every company in scope around a centre.
+ *     A node's ring is its health tier, its arc is revenue velocity, its warning
  *     mark is a runway inside six months, and its pips are the people and agents
- *     currently assigned. Clicking a node opens its intel panel.
- *   - **Command matrix** — the same nodes as a dense terminal grid: revenue,
- *     margin, net, runway, velocity, alerts, operators, and a live sparkline.
+ *     currently assigned. Clicking a node opens its detail panel.
+ *   - **Table view** — the same companies as a dense terminal grid: revenue,
+ *     margin, net, runway, velocity, alerts, staffing, and a live sparkline.
  *
  * Both read the payload `/api/ops/hud` settled for this session, so a company
- * member's map holds one node and no holdco-level flag. Every figure is one the
- * book already carries.
+ * member's view holds one company and no holdco-level flag. Every figure is one
+ * the book already carries.
  */
 
 type View = "map" | "matrix"
 
-const TONE_VAR: Record<TacticalNode["tone"], string> = {
+const TONE_VAR: Record<PortfolioNode["tone"], string> = {
   up: "var(--up)",
   warn: "var(--amber)",
   down: "var(--down)",
   idle: "var(--steel)",
 }
 
-function healthRing(node: TacticalNode) {
+function healthRing(node: PortfolioNode) {
   // grow: a full ring; hold: three quarters; fix: half; stop: a broken arc.
   const health = node.health
   if (health === "grow") return 1
@@ -70,17 +70,17 @@ export function PortfolioRadar({ book }: { book: Book }) {
     <section className="wr-panel wr-corners-4 min-w-0">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="font-mono text-[9px] tracking-[0.18em] text-amber/80">RDR</span>
-          <h2 className="truncate text-[11px] font-medium tracking-[0.16em] uppercase">Portfolio command</h2>
+          <span className="font-mono text-[9px] tracking-[0.18em] text-amber/80">OVR</span>
+          <h2 className="truncate text-[11px] font-medium tracking-[0.16em] uppercase">Portfolio overview</h2>
           <span className="hidden font-mono text-[10px] text-muted-foreground sm:inline">
-            {nodes.length} unit{nodes.length === 1 ? "" : "s"} · {elevated} elevated · {hud.payload?.holdcoWide ? "holdco scope" : "company scope"}
+            {nodes.length} compan{nodes.length === 1 ? "y" : "ies"} · {elevated} elevated · {hud.payload?.holdcoWide ? "holdco scope" : "company scope"}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <div className="flex border border-border">
             {([
-              ["map", "Tactical map"],
-              ["matrix", "Command matrix"],
+              ["map", "Radar view"],
+              ["matrix", "Table view"],
             ] as const).map(([value, label]) => (
               <button
                 key={value}
@@ -103,10 +103,10 @@ export function PortfolioRadar({ book }: { book: Book }) {
         <p className="px-2.5 py-6 text-[11px] text-muted-foreground">No company is in scope for this session.</p>
       ) : view === "map" ? (
         <div>
-          {/* A keyboard-reachable selector for the same nodes the map draws, so the
-              radar is usable without a pointer and every unit is one Tab away. */}
+          {/* A keyboard-reachable selector for the same companies the radar draws,
+              so it is usable without a pointer and every company is one Tab away. */}
           <div className="flex flex-wrap items-center gap-1 border-b border-border/60 px-2 py-1">
-            <span className="font-mono text-[8.5px] tracking-[0.16em] text-muted-foreground uppercase">Units</span>
+            <span className="font-mono text-[8.5px] tracking-[0.16em] text-muted-foreground uppercase">Companies</span>
             {nodes.map((node) => (
               <button
                 key={node.id}
@@ -125,43 +125,43 @@ export function PortfolioRadar({ book }: { book: Book }) {
             ))}
           </div>
           <div className="grid gap-0 xl:h-[356px] xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-            <TacticalMap nodes={nodes} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+            <RadarView nodes={nodes} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
             <div className="min-h-0 overflow-y-auto">
-              <IntelPanel node={selected} book={book} currency={currency} />
+              <DetailPanel node={selected} book={book} currency={currency} />
             </div>
           </div>
         </div>
       ) : (
-        <CommandMatrix nodes={nodes} book={book} currency={currency} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+        <TableView nodes={nodes} book={book} currency={currency} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
       )}
     </section>
   )
 }
 
 /* ------------------------------------------------------------------ */
-/* Tactical map                                                       */
+/* Radar view                                                         */
 /* ------------------------------------------------------------------ */
 
-function TacticalMap({
+function RadarView({
   nodes,
   selectedId,
   onSelect,
 }: {
-  nodes: TacticalNode[]
+  nodes: PortfolioNode[]
   selectedId: string | null
   onSelect: (id: string) => void
 }) {
   const [hovered, setHovered] = useState<string | null>(null)
   return (
     <div className="relative h-[340px] border-b border-border/60 xl:h-full xl:min-h-0 xl:border-r xl:border-b-0">
-      <svg viewBox="0 0 100 100" className="h-full min-h-[300px] w-full" role="img" aria-label="Portfolio command map" style={{ pointerEvents: "none" }}>
+      <svg viewBox="0 0 100 100" className="h-full min-h-[300px] w-full" role="img" aria-label="Portfolio overview chart" style={{ pointerEvents: "none" }}>
         <defs>
           <radialGradient id="rdr-hub" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="var(--amber)" stopOpacity="0.22" />
             <stop offset="100%" stopColor="var(--amber)" stopOpacity="0" />
           </radialGradient>
         </defs>
-        {/* The grid the map is drawn on: hairline, faint, and never blue. */}
+        {/* The grid the chart is drawn on: hairline, faint, and never blue. */}
         {[16, 32, 48, 64, 80].map((line) => (
           <g key={line} stroke="var(--border)" strokeWidth="0.12" opacity="0.55">
             <line x1={line} y1="4" x2={line} y2="96" />
@@ -185,7 +185,7 @@ function TacticalMap({
         <circle cx="50" cy="50" r="9" fill="url(#rdr-hub)" />
         <circle cx="50" cy="50" r="0.9" fill="var(--amber)" />
         <text x="50" y="47" textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 2.4, letterSpacing: "0.18em", fontFamily: "var(--app-font-mono)" }}>
-          HUB
+          HOLDCO
         </text>
         {/* One sweep, only when motion is allowed; it is CSS, not JS. */}
         <g className="rdr-sweep" style={{ transformOrigin: "50px 50px" }}>
@@ -198,7 +198,7 @@ function TacticalMap({
           const hot = node.id === hovered
           const ringFraction = healthRing(node)
           const velocity = node.velocity ?? 0
-          // A node grows a little with revenue rank, so the biggest unit reads first.
+          // A node grows a little with revenue rank, so the biggest company reads first.
           const size = 3.2 + Math.min(1.6, (node.revenue ?? 0) / 1_400_000)
           return (
             <g
@@ -219,11 +219,11 @@ function TacticalMap({
                 }
               }}
             >
-              {/* A leader line back to the hub, so the constellation reads as one system. */}
+              {/* A leader line back to the centre, so the constellation reads as one system. */}
               <line x1="0" y1="0" x2={50 - node.x} y2={50 - node.y} stroke="var(--border)" strokeWidth="0.1" opacity="0.4" />
               {/* Selection halo. */}
               {(on || hot) && <circle r={size + 2.4} fill="none" stroke={colour} strokeWidth="0.2" opacity={on ? 0.8 : 0.4} />}
-              {/* Runway threat: a broken outer mark, never a colour of its own. */}
+              {/* Runway warning: a broken outer mark, never a colour of its own. */}
               {node.runwayThreat && (
                 <circle r={size + 1.4} fill="none" stroke="var(--down)" strokeWidth="0.25" strokeDasharray="0.7 0.9" opacity="0.85" />
               )}
@@ -241,7 +241,7 @@ function TacticalMap({
                 strokeWidth="0.4"
                 opacity="0.9"
               />
-              {/* Operator pips: one per assigned human and agent, lit when live. */}
+              {/* Staffing pips: one per assigned human and agent, lit when live. */}
               {Array.from({ length: Math.min(5, node.online) }).map((_, index) => (
                 <circle key={index} cx={-size + 0.6 + index * 1.05} cy={size + 0.9} r="0.32" fill="var(--up)" opacity="0.9" />
               ))}
@@ -277,19 +277,19 @@ function TacticalMap({
         <span className="flex items-center gap-1">
           <span className="inline-block size-1.5 rounded-full border border-dashed" style={{ borderColor: "var(--down)" }} /> runway &lt; 6mo
         </span>
-        <span>click a node for intel</span>
+        <span>click a company for details</span>
       </div>
     </div>
   )
 }
 
 /* ------------------------------------------------------------------ */
-/* Intel panel                                                        */
+/* Detail panel                                                       */
 /* ------------------------------------------------------------------ */
 
-function IntelPanel({ node, book, currency }: { node: TacticalNode | null; book: Book; currency: string }) {
+function DetailPanel({ node, book, currency }: { node: PortfolioNode | null; book: Book; currency: string }) {
   if (!node) {
-    return <p className="px-2.5 py-6 text-[11px] text-muted-foreground">Select a node on the map.</p>
+    return <p className="px-2.5 py-6 text-[11px] text-muted-foreground">Select a company on the chart.</p>
   }
   const velocity = deltaChip(node.velocity)
   const runwayTone = node.runway === null ? "neutral" : node.runwayThreat ? "down" : "up"
@@ -320,7 +320,7 @@ function IntelPanel({ node, book, currency }: { node: TacticalNode | null; book:
       </div>
       <div className="mt-auto flex flex-wrap gap-1.5 border-t border-border/70 px-2 py-1.5">
         <OpsLink href={node.href} tone="amber">
-          Open unit
+          Open company
         </OpsLink>
         <OpsLink href={node.booksHref}>Books</OpsLink>
         <OpsLink href={`/bi?q=${encodeURIComponent(`How is ${node.name} performing this close?`)}`}>Ask BI</OpsLink>
@@ -340,17 +340,17 @@ function Cell({ label, value, sub, tone = "neutral" }: { label: string; value: s
 }
 
 /* ------------------------------------------------------------------ */
-/* Command matrix                                                     */
+/* Table view                                                         */
 /* ------------------------------------------------------------------ */
 
-function CommandMatrix({
+function TableView({
   nodes,
   book,
   currency,
   selectedId,
   onSelect,
 }: {
-  nodes: TacticalNode[]
+  nodes: PortfolioNode[]
   book: Book
   currency: string
   selectedId: string | null
@@ -361,7 +361,7 @@ function CommandMatrix({
       <table className="w-full border-collapse text-[11px]">
         <thead>
           <tr className="text-[8.5px] tracking-[0.12em] text-amber uppercase">
-            {["Unit", "Tier", "Revenue", "M/M", "Margin", "Net", "Runway", "Alerts", "Ops", "12M"].map((header, index) => (
+            {["Company", "Health", "Revenue", "M/M", "Margin", "Net", "Runway", "Alerts", "Staff", "12M"].map((header, index) => (
               <th
                 key={header}
                 className={cn(
@@ -424,14 +424,14 @@ function CommandMatrix({
         </tbody>
       </table>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 font-mono text-[8.5px] text-muted-foreground">
-        <span className="tracking-[0.18em] text-amber uppercase">Matrix</span>
-        <span>tier = the health judgement at the last review</span>
+        <span className="tracking-[0.18em] text-amber uppercase">Table</span>
+        <span>health = the judgement made at the last review</span>
         <span>·</span>
         <span>runway in months against the trailing burn</span>
         <span>·</span>
         <span>alerts high / total</span>
         <span>·</span>
-        <span>ops = people·agents assigned</span>
+        <span>staff = people·agents assigned</span>
         <Link href="/scorecard" className="ml-auto text-amber/80 hover:text-amber">
           Scorecard
         </Link>
