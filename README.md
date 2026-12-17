@@ -80,6 +80,11 @@ Nothing was retired to build this grouping: every entry is a page that already
 existed, so every old URL still resolves and no redirect is needed. `REDIRECTS`
 in the same file is where a future consolidation declares one.
 
+The reader's own preferences — pinned desks, which sections are open, and the last
+few desks visited — are owned by `lib/nav-prefs.ts` and documented in
+[`docs/NAVIGATION.md`](docs/NAVIGATION.md), along with how the two walls are
+applied to every surface.
+
 **To add a desk:** add an entry to `NAV` and set its name in `PAGE_SCOPE` in
 `lib/ops/access.ts` (`holdco`, `company` or `open`). Nothing else needs touching —
 `lib/preserved.test.ts` fails if a nav entry points at a route that does not exist.
