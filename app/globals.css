@@ -1979,3 +1979,85 @@
   body, html { background: #fff !important; color: #111 !important; }
   .print-pack, .print-pack * { color: #111 !important; background: #fff !important; border-color: #ccc !important; }
 }
+
+/* ---------------------------------------------------------------------------
+   Command HUD — the tactical layer.
+   The radar grid, the sweep, the mission flash, the Lock-In backdrop, and the
+   clearance wash. Everything is scoped to the War Room look so the other styles
+   keep their plain hairline panels, and every animation switches off under
+   prefers-reduced-motion.
+   --------------------------------------------------------------------------- */
+
+[data-style="warroom"] .wr-boot-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--foreground) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--foreground) 7%, transparent) 1px, transparent 1px);
+  background-size: 36px 36px;
+  background-position: -1px -1px;
+}
+
+[data-style="warroom"] .wr-lockin-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--amber) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--amber) 6%, transparent) 1px, transparent 1px);
+  background-size: 52px 52px;
+}
+
+/** The radar sweep: one arm, rotating slowly, only while the map is on screen. */
+.rdr-sweep {
+  animation: rdr-sweep 6.5s linear infinite;
+}
+
+@keyframes rdr-sweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/** A cleared row: one short flash of the up colour, never a loop. */
+.wr-flash {
+  animation: wr-flash 0.42s ease-out;
+}
+
+@keyframes wr-flash {
+  0% { background: color-mix(in srgb, var(--up) 26%, transparent); }
+  100% { background: transparent; }
+}
+
+/** The score tick that rises off a cleared mission. */
+.wr-xp {
+  animation: wr-xp 0.9s ease-out both;
+  pointer-events: none;
+}
+
+@keyframes wr-xp {
+  0% { opacity: 0; transform: translateY(4px); }
+  22% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px); }
+}
+
+/** A hairline divider that carries the amber tick used between HUD readouts. */
+.wr-tick-mark {
+  width: 1px;
+  align-self: stretch;
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rdr-sweep,
+  .wr-flash,
+  .wr-xp {
+    animation: none !important;
+  }
+}
+
+/* Keep the tactical bar readable in the lighter looks: no amber wash on paper. */
+[data-style="journal"] .wr-lockin-grid,
+[data-style="thermal"] .wr-lockin-grid,
+[data-style="chalk"] .wr-lockin-grid,
+[data-style="etch"] .wr-lockin-grid,
+[data-style="berkshire"] .wr-lockin-grid,
+[data-style="swiss"] .wr-lockin-grid,
+[data-style="riso"] .wr-lockin-grid,
+[data-style="windows"] .wr-lockin-grid {
+  opacity: 0.25;
+}

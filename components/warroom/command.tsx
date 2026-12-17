@@ -17,6 +17,9 @@ import {
   StatusPip,
 } from "@/components/warroom/kit"
 import { AllocationDesk } from "@/components/warroom/allocation"
+import { PortfolioRadar } from "@/components/warroom/radar"
+import { MissionQueue, OpsFeed } from "@/components/warroom/feed"
+import { useHud } from "@/components/warroom/hud-state"
 import { AgentOps, Deployment, TheatreMap, ThreatBoard, Ticker, useWarRoomTicker } from "@/components/warroom/theatre"
 import { allocationOptions } from "@/lib/alloc"
 import { decisionStrip } from "@/lib/additions"
@@ -141,6 +144,7 @@ export function WarRoom() {
                 </button>
               ))}
             </div>
+            <LockInButton />
             <OpsLink href="/operations/who">Unit board</OpsLink>
           </div>
         </div>
@@ -148,7 +152,7 @@ export function WarRoom() {
       </div>
 
       <div className="grid gap-2 p-2 lg:p-3">
-        <ReadoutStrip className="xl:grid-cols-4">
+        <ReadoutStrip className="xl:grid-cols-8">
           <Readout
             label="Revenue"
             code="REV"
@@ -219,6 +223,13 @@ export function WarRoom() {
             <span>{openAsks(book.asks).length} open</span>
           </Link>
         ) : null}
+
+        <PortfolioRadar book={book} />
+
+        <div className="grid gap-2 xl:grid-cols-[1.15fr_1fr]">
+          <MissionQueue />
+          <OpsFeed />
+        </div>
 
         <div className="grid gap-2 xl:grid-cols-[1.55fr_1fr]">
           <TheatreMap book={book} currency={currency} holdcoWide={holdcoWide} />
@@ -404,5 +415,29 @@ export function WarRoom() {
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * The Lock-In switch on the Command page. The header carries the same control;
+ * this one is where the operator already is, so engaging focus does not require
+ * reaching for the chrome.
+ */
+function LockInButton() {
+  const hud = useHud()
+  const open = hud.payload?.missions.missions.length ?? 0
+  return (
+    <button
+      type="button"
+      onClick={() => hud.setLockIn(true, "header")}
+      aria-keyshortcuts="Shift+L"
+      title="Lock In — the focus cockpit (Shift L)"
+      className="flex items-center gap-1.5 border border-amber/50 px-2 py-1 font-mono text-[10px] tracking-[0.14em] text-amber uppercase hover:bg-amber/10"
+    >
+      <span className="size-1.5 rounded-full bg-amber" aria-hidden />
+      Lock in
+      {open ? <span className="tabular-nums text-amber/80">{open}</span> : null}
+      <span className="hidden text-[8.5px] text-muted-foreground sm:inline">⇧L</span>
+    </button>
   )
 }

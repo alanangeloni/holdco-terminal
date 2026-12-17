@@ -137,7 +137,7 @@ Consolidation adds subsidiary books without eliminating intercompany loans. Thos
 
 The **War Room** is the default look. The other styles on `/styles` still work: every new surface uses the same design tokens (`--amber`, `--up`, `--down`, `--border`, `--card`) rather than hard-coded colors, and the tactical garnish — corner brackets, scanline wash, the glow on critical items — is scoped to `[data-style="warroom"]` in `globals.css`, so every other look gets a plain hairline panel instead.
 
-The terminal look is still available, and the other styles on `/styles` still work the same way they always did.
+The terminal look is still available, and the other styles on `/styles` still work the same way they always did. The tactical layer — the radar sweep, the mission flash, the Lock-In grid, the clearance wash — is scoped to `[data-style="warroom"]`, so the other looks get a plain hairline panel with the same readings in it.
 
 Charts follow one rule: **green for up, red for down, never blue** for anything directional. The palette's fourth slot is a warm clay rather than a blue so a third series still separates from the up/down pair. The sparkline keeps its original behaviour.
 
@@ -147,17 +147,35 @@ Numbers use tabular figures and are right-aligned in every table.
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Boot sequence | over Command, after a sign-in | Skips on any key, is short after the first visit on a browser, and stops entirely under `prefers-reduced-motion`. No password, no typed credential: clearance is read from the session the switcher set. |
-| War Room layout | `/` | Situation-room grid: feed ribbon, readouts, portfolio theatre, threat board, capital deployment, allocation cockpit, agent ops, then the full statement tables. Toggle to **Desk** for the original Command desk. |
+| Clearance handshake | over Command, after a sign-in | Seven lines read from the real session and the real close: link, operator, clearance, scope lock, ledger tie, agent link, provisional readiness. Skips on any key or a click, is remembered for the tab, lands inside 1.2s cold and 0.8s warm, and stops entirely under `prefers-reduced-motion`. No password, no typed credential. |
+| Tactical telemetry bar | every desk | Readiness 1–5 with the exact factors behind it, UTC and ET clocks, live agent and people counts, net worth / cash / monthly net income with delta chips, the operator's rank, and the Lock-In switch. |
+| Portfolio command radar | `/` | One node per company in scope: health ring, revenue velocity, runway threat, operator pips, alert count. Toggle to the **Command matrix** for the same nodes as a dense financial grid with live sparklines. A node opens its intel panel with drill-downs to the unit, its books, and Ask BI. |
+| Mission queue | `/` and Lock-In | Every real item that needs the operator today, ordered by what it costs to leave alone, with its own primary action and its XP. |
+| Operations feed | `/` | A terminal log of alerts, agent work, blocked items, and close checks. `j`/`k` step, `Enter` opens or acknowledges. |
+| Lock-In | `Shift L`, header, or the Command page | Full-bleed focus cockpit: the active mission with its real context, a 25/50/90/stopwatch timer, the queue, quick capture on `N`, and the portfolio heartbeat along the bottom. `Escape` or `Shift L` leaves. |
+| Keyboard sheet | `?` | Every hotkey, from `lib/hotkeys.ts`, which is the same table the shell listens on. |
+| War Room layout | `/` | Situation-room grid: feed ribbon, readouts, radar, mission queue and feed, portfolio theatre, threat board, capital deployment, allocation cockpit, agent ops, then the full statement tables. Toggle to **Desk** for the original Command desk. |
 | Allocation cockpit | `/capital` and the Command page | Every open ask side by side with the owner-earnings math, a conviction reading, a decision log, and Kill / Park / Double down. Those write to the existing ask record, so the Kills and parks table below it updates. |
 | Operator console | `Ctrl K` or `/` | Keyboard-first: desks, companies, open tasks, agents, customers, documents, and the capital asks. Arrows move, Enter opens, Escape closes. |
 | Unit-status board | `/operations/who` | Every person and agent as an operator with the mission in front of them. Reads the same roster and task rows the board does. |
-| Sound | header toggle, `/styles` | Off by default. Short synthesised cues, no audio files. |
+| Sound | header toggle, `/styles` | Off by default. Short synthesised cues, no audio files, silent and safe in a headless browser. |
 | Replay the boot | `/styles` | Forgets the "seen" flag so the full sequence runs once more. |
 
 Allocation figures are derived in `lib/alloc.ts` from the ask, the company's closed month, and the holdco hurdle — the console divides one real figure by another and never invents a number. `lib/warroom.ts` does the same for the theatre map, threat board, and feed.
 
-A company-scoped session keeps the wall on the new surfaces: the theatre map drops dry powder, the #1 priority and the ask book (they are holdco-level records), the allocation cockpit and capital deployment panel are not rendered, and the operator console indexes the book through `filterBook` so no walled company or ask can be surfaced.
+### Readiness and the mission queue
+
+`lib/hud.ts` computes **READINESS 1–5** from seven factors, each one a count of real records: elevated alerts, companies with runway inside six months, KPIs off target, close checks still open, blocked work, stale check-ins, and past-due filings. Each factor takes points off 100 up to its own cap, so one noisy input cannot run the score to zero, and the level is capped by the elevated count — an unencumbered close is the only thing that reads OPTIMAL, and five or more elevated alerts can never read better than GUARDED. Every factor prints its count, its demerit, and the desk that carries the record, so the number is never a mood.
+
+`lib/missions.ts` builds the **daily mission queue** the same way: one mission per real item, carrying the action that resolves it, the XP it pays, and the weight that orders the queue. It is explicitly *operator telemetry*, kept apart from every financial figure — the book's numbers are never touched by the scoreboard. Clearing a mission writes to the record it names first (a task to `done`, a close check to ticked, a routine advanced) and only then pays the XP. The operator's own state — cleared missions, streak, lifetime, XP, focus minutes — lives under `holdco-operator-v1`, bucketed by actor, so two people on one browser do not share a streak and a book reset never touches it.
+
+### The HUD wall
+
+The HUD is settled on the server too. `/api/ops/hud` builds the whole payload — readiness, pulse, radar, missions, feed — from the principal, narrowing the book with `lib/narrow.ts` (the same `filterBook` the browser uses) and reading the board and roster through `lib/ops/repo`, which already narrows on the same principal. There is no company parameter: the scope is the session's.
+
+A company-scoped session keeps the wall on every new surface: the radar holds only their own company and never the holdco-level flagship flag, the mission queue drops the holdco close checklist, the feed carries only their own records, and the pulse is their own companies' equity and cash rather than the rollup. `lib/ops/hud.test.ts` proves it over the real route, including a search of the whole payload for every hidden company's name and id.
+
+The theatre map drops dry powder, the #1 priority and the ask book (they are holdco-level records), the allocation cockpit and capital deployment panel are not rendered, and the operator console indexes the book through `filterBook` so no walled company or ask can be surfaced.
 
 
 ## Data

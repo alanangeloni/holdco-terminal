@@ -236,3 +236,49 @@ The single-primitive changes that a follow-up will need are deliberately not mad
 here: `lib/ops/access.ts` keeps its API, the store shape is untouched, and the
 chart frame components keep every export and prop. The only shared primitive
 touched is the chart module, and its public surface is byte-for-byte the same.
+
+---
+
+## Pass 5: the command HUD
+
+The fifth pass added the over-the-shoulder layer without touching a figure. Every
+number the HUD shows is one the book or the board already carried; the work is in
+the reading, the ordering, and the wall.
+
+| Item | State |
+| --- | --- |
+| Readiness 1–5 from seven real factors, each printable | **Done** — `lib/hud.ts` |
+| Portfolio radar (tactical map) and command matrix over the same nodes | **Done** — `components/warroom/radar.tsx` |
+| Daily mission queue, XP, streak, focus minutes, operator rank | **Done** — `lib/missions.ts`, `lib/operator.ts` |
+| Lock-In focus cockpit with a wall-clock timer and quick capture | **Done** — `components/warroom/lockin.tsx` |
+| Tactical sound engine: ten cues, all synthesised, silent when off | **Done** — `lib/sound.ts` |
+| Keyboard sheet and the `G`-then-letter desk jumps, one table | **Done** — `lib/hotkeys.ts` |
+| Server-settled HUD payload with the wall enforced for members | **Done** — `lib/ops/hud.ts`, `/api/ops/hud` |
+| BI chart library behind `next/dynamic`, so a table-only answer ships no charts | **Done** — `components/bi/chart.tsx` → `./plot` |
+| Preservation guard, every existing route, every seed value, every label | **Still green** — `lib/preserved.test.ts` |
+| Any stored data, seed value, calculation, route, Book, or BI behaviour changed | **No** |
+
+### What the HUD does not do
+
+- It does not compute a new financial figure. Net worth is balance-sheet equity
+  straight off the consolidated statement; cash and net income come from the same
+  close; velocity is the same month-over-month the desks print.
+- It does not score the business. The mission queue is operator telemetry: it
+  counts work items and pays XP for clearing them, and it never writes to a
+  statement, a KPI, or a capital record.
+- It does not invent a mission. Every row points at a record, and a row whose
+  record resolves stops being offered on the next read.
+
+### The wall on the new surfaces
+
+`/api/ops/hud` takes no company parameter. The scope is the principal's, resolved
+from the session cookie or the agent token, and the payload is built from a book
+narrowed with the same `filterBook` the browser uses. `lib/ops/hud.test.ts`
+exercises the real route for an owner, a company member, and an agent token, and
+searches the whole payload for every hidden company's name and id.
+
+### Perf
+
+The BI chart split is the only change on the critical path. `/bi` loads without
+the charting library at all; a chart arrives in its own chunk when an answer
+actually draws one. See the PR for the before/after numbers.
