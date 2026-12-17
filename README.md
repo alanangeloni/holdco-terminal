@@ -130,6 +130,7 @@ Send it as `Authorization: Bearer hct_…`. Full endpoint list, curl examples, a
 - Switch a chart between 1M (daily), quarter (weekly), and 3M, 6M, 12M, or all (monthly). Daily and weekly points are split from the closed month and add back to it.
 - Read alerts, the holdings rollup (full or ownership-weighted), and a printable board pack.
 - Read owner's math, customer's math, and my week beside the desks that were already there.
+- Work the books: a bank rule engine that books a line, splits across several accounts, recurring templates with a due-now run, estimates that convert to invoices, purchase orders that convert to bills, vendor credits, a products and services catalog, sales tax by jurisdiction, classes with a P&L by class, budgets with a variance chart, a payroll register that posts one balanced entry, a closing date that refuses a dated write, a receipt inbox, and an audit trail with a before and after on every change.
 
 Consolidation adds subsidiary books without eliminating intercompany loans. Those loans stay labeled uneliminated on the rollup. Owner's math also shows them taken out of combined cash and debt.
 

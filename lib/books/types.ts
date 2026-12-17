@@ -51,6 +51,7 @@ export type JournalSource =
   | "credit_memo"
   | "bill"
   | "bill_payment"
+  | "vendor_credit"
   | "expense"
   | "transfer"
   | "depreciation"
@@ -414,6 +415,7 @@ export interface Bill {
   taxTotal: number
   total: number
   amountPaid: number
+  creditTotal: number
   status: DocumentStatus
   memo: string
   purchaseOrderId: string | null
@@ -518,7 +520,7 @@ export interface BankTransaction {
 
 export interface BankRuleCondition {
   field: "description" | "payee" | "amount"
-  op: "contains" | "equals" | "gt" | "lt"
+  op: "contains" | "equals" | "gt" | "lt" | "between"
   value: string
 }
 

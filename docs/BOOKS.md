@@ -14,8 +14,10 @@ Double-entry books for every company in the portfolio, with a consolidated rollu
 | `lib/books/query.ts` | **The typed read API.** Every report figure comes from here. |
 | `lib/books/sales.ts` | Customers, items, estimates, invoices, payments, credit memos, statements. |
 | `lib/books/expenses.ts` | Vendors, bills, bill payments, expenses with a local receipt, purchase orders, the 1099 list. |
-| `lib/books/banking.ts` | CSV and OFX import, rules, the match queue, reconciliation, transfers. |
+| `lib/books/banking.ts` | CSV and OFX import, the rule engine, splits, the match queue, reconciliation, transfers. |
 | `lib/books/operations.ts` | Recurring templates, budgets, fixed assets, depreciation, projects, time, FIFO inventory. |
+| `lib/books/payroll.ts` | The payroll register: one balanced entry per run, with the pricing as a pure function. |
+| `lib/books/receipts.ts` | The receipt inbox, its matching, and the audit trail read. |
 | `lib/books/repo.ts` | Companies, the chart, roles, dimensions, tax rates, stored exchange rates, audit reads. |
 | `lib/books/seed.ts` | The demo ledger, reconciled to the statements the rest of the terminal already shows. |
 | `lib/db/books-schema.ts` | The Drizzle schema for the `bk_*` tables. |
@@ -68,6 +70,10 @@ The functions return integers in minor units. Divide by 100 to show them, or pas
 | `apAging(principal, { companyId?, consolidated?, asOf })` | The same for payables. |
 | `salesByCustomer` / `salesByItem` / `expensesByVendor` / `expensesByCategory` | Ranked breakdowns for a period. |
 | `budgetVsActual(principal, { companyId?, from, to })` | Budget beside actual per account, with the variance. |
+| `budgetVarianceSeries(principal, { companyId?, from, to })` | One row per month: planned net income, actual net income, and the variance, for the chart. |
+| `pnlByClass(principal, { companyId?, from, to })` | Profit and loss by the class tagged on each line, plus the untagged remainder as its own row. |
+| `salesTaxReport(principal, { companyId?, from, to })` | Tax collected by jurisdiction, less tax paid, and the ledger's own sales-tax liability balance. |
+| `vendor1099Summary(principal, { companyId?, year, threshold? })` | Each 1099-eligible vendor's qualifying payments, flagged at or above $600, with its TIN status. |
 | `companySummaries(principal, { from, to, asOf? })` | One row per company: revenue, cost, expense, net, assets, liabilities, equity, cash, A/R, A/P. |
 | `consolidatedReport(principal, { from, to, asOf? })` | The rollup, including the intercompany eliminations as a labeled line. |
 | `booksOverview(principal, { companyId?, consolidated?, period })` | The figures the Books home shows. |
@@ -132,14 +138,130 @@ The intercompany split is exact by construction: each source line shrinks by the
 
 **No existing seed data, stored data, or calculation is changed.** The seed reads the browser book to know what the statements say; it never writes to it.
 
+## The parity pass
+
+The suite covers every core small-business bookkeeping feature. What follows is the
+shape of each one and the invariant it keeps.
+
+### Bank rules, splits, and transfers
+
+A rule is a set of conditions — description or payee contains, amount in a range —
+and a set of actions: the account to post to, a vendor, a customer, a class, a memo.
+**Apply Rules** books every waiting line a rule matches, through the same
+`categorizeTransaction` a person pressing Categorize calls, so the queue and the
+ledger move together. A rule with no account tags the line for review instead,
+because there is nothing to post it against.
+
+A **split** puts one statement line across several accounts. The parts must add to
+the statement amount to the cent — a split that does not balance is refused, not
+rounded into place — and the bank account moves exactly once, by the statement
+amount. A **transfer** is one debit and one credit between two of the company's own
+accounts, so it touches no income and no expense.
+
+### Recurring templates
+
+An invoice, bill, or journal template with a frequency, a next date, and an
+active/paused state. **Run Due Now** creates the real document through the same
+`createInvoice` / `createBill` / `postJournal` the manual forms use, then advances
+the next date. The template is advanced only after the document is created, so a
+failure leaves it where it was and a retry produces one document, not two.
+
+### Estimates, credit memos, partial payments
+
+An estimate carries `draft → sent → accepted → converted`, and **Convert** turns it
+into an invoice with every line and its tax rate intact. A credit memo posts the
+mirror of a sale: revenue debited, receivable credited, and whatever is not applied
+stays on the customer's account. A payment applies to one or more invoices, in whole
+or in part, and the invoice's status is recomputed from what is actually settled.
+
+### Purchase orders, vendor credits, 1099-NEC
+
+A purchase order is a promise and posts nothing; **Convert** turns it into a bill
+with every line and tax rate carried across, and marks the order `converted` so it
+cannot be converted twice. A **vendor credit** is a bill's mirror: accounts payable
+debited, the expense credited, and whatever is not applied stays on the vendor's
+account.
+
+Every vendor can be flagged 1099-eligible with the last four of its TIN. The
+**1099-NEC summary** aggregates each eligible vendor's bills and expenses for the
+year and flags the ones at or above $600. A vendor with no TIN on file is shown as
+such rather than with a fabricated number, and nothing is filed with anyone.
+
+### Products and services catalog
+
+A catalog item carries a name, an SKU, a type (`Service`, `Inventory`,
+`Non-inventory`), a default rate, and its own income and COGS accounts. Selecting
+one on an invoice line prices it and posts the revenue to that item's account rather
+than the default, which is what makes a mixed catalog report correctly.
+
+### Sales tax
+
+A tax rate is a jurisdiction with a basis-point rate and a liability account. Tax is
+computed per line and rounded once at the line, so the tax total is the sum of the
+tax printed beside each line. It posts to the `sales_tax` account, and the
+**sales tax liability** report reads collected tax off the invoice lines by rate,
+subtracts tax paid on bills, and shows the ledger's own liability balance beside it.
+
+### Classes and budgets
+
+A class is a dimension tagged on a journal line. The tag is carried from the
+document line onto the journal, grouped by account **and** class so two departments
+never fold into one posting. **P&L by class** reports each class's revenue, cost and
+profit, and the untagged remainder as its own row — so the rows add to the company
+total, and a class figure answers what that department did rather than the company
+apportioned.
+
+**Budget versus actual** puts the plan beside the result per account and, in
+`budgetVarianceSeries`, month by month for the chart. Variance reads green when
+favourable and red when not, on the same rule the rest of the terminal uses.
+
+### Payroll register
+
+A payroll run is one balanced journal, not a set of loose numbers. It debits gross
+wages and the employer's share of payroll tax to expense, credits the employee
+withholdings and the employer tax to payroll liabilities, and credits net pay to the
+cash account it is funded from:
+
+```
+gross wages + employer tax  =  employee withholdings + employer tax + net pay
+```
+
+Every figure is an integer of minor units and every rate is basis points, so the
+entry balances to the cent. `pricePayroll` is a pure function, so a screen can show
+the run before it is committed and a test can assert the arithmetic directly.
+
+### The closing date and the receipt inbox
+
+A **closing date** is a coarser lock than a period close: it refuses every write
+dated on or before one day — a journal, an invoice, a bill, a payment, a split, a
+transfer, a payroll run, a void. It is checked on the *date of the entry*, not the
+day it is typed, so a back-dated document is refused exactly like a back-dated
+journal. Setting it needs the accountant role; **unlocking it is a HoldCo owner's
+call**, and the reason is written to the trail. The date is never deleted, so the
+trail still says what was locked and who opened it again.
+
+A **receipt** is metadata plus, optionally, the file on this machine. It starts in
+the inbox `unmatched` and is matched to a bill or an expense when the operator has
+the document it belongs to. Nothing here posts a journal: the cost is already on the
+books, and the receipt is the evidence behind it.
+
+The **audit trail** records every accounting mutation through `recordAudit`, with
+the actor, the action, the entity, and the value before and after. The before/after
+is a compact summary of the fields that moved rather than a full row dump, so a
+reviewer can see what changed without the trail growing a copy of the ledger.
+
 ## Export
 
-- **CSV** — `GET /api/books/export?companyId=…&report=pnl|balance|cash|trial|gl|ar|ap|sales|spend|budget|companies&period=YYYY-MM`. It calls the identical `query.ts` functions the screen does, so the file and the page can never disagree. The wall is checked first.
+- **CSV** — `GET /api/books/export?companyId=…&report=pnl|balance|cash|trial|gl|ar|ap|sales|spend|budget|class|salestax|1099|payroll|budgetvariance|companies&period=YYYY-MM`. It calls the identical `query.ts` functions the screen does, so the file and the page can never disagree. The wall is checked first.
 - **PDF** — the browser's own print dialog plus the print stylesheet on the invoice and the report pages. There is no second renderer and no hosted document service.
 
 ## What is stubbed
 
-Live bank feeds, payment processing, payroll, tax filing, and emailing invoices. Each one says so on the Setup screen and carries no figures at all.
+Live bank feeds, payment processing, payroll *filings*, tax filing, and emailing
+invoices. Each one says so on the Setup screen and carries no figures at all. The
+payroll *register* is built: it runs and posts a balanced entry. Filing the returns
+is not, because that needs tax tables that change every year and a filing
+relationship.
 
 ## Follow-up: registering with the BI analyst
 
@@ -163,6 +285,16 @@ That is a change to another pass's merged contract, not the "small and wall-safe
 - depreciation reaches salvage exactly, and a month is never charged twice;
 - FIFO takes the oldest layer and reports a shortfall rather than inventing stock;
 - a member sees only their own company's books, is refused another company's, and is refused a consolidated view;
-- the seeded ledger reconciles to the statements the terminal already shows.
+- the seeded ledger reconciles to the statements the terminal already shows;
+- a bank rule books a real journal when Apply Rules runs, and a split whose parts do not add to the statement is refused;
+- an estimate converts to an invoice with every line, and a partial payment leaves the rest open;
+- a purchase order converts to a bill once, and a vendor credit takes the cost back out;
+- 1099 payments aggregate and flag at the threshold;
+- sales tax posts to the liability account and the report ties to its balance;
+- the P&L by class rows plus the untagged remainder equal the company total;
+- the payroll entry balances by construction, and a second identical run is refused;
+- the closing date refuses a journal, an invoice, a bill and a void inside it, and only an owner can unlock it;
+- the audit trail carries a before and after on a change;
+- a viewer is refused a **403** on every new write endpoint, and a company outside the wall is refused before a row is read.
 
 Run them with `npm test`.

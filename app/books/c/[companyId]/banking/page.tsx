@@ -2,16 +2,20 @@ import { Panel, Tag, Empty } from "@/components/terminal/kit"
 import { ServerTable } from "@/components/books/table"
 import { Cash, Kpis } from "@/components/books/kit"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
-import { ActionForm, Disclose, FieldInput, FieldSelect } from "@/components/books/forms"
+import { ActionForm, Disclose, FieldInput, FieldSelect, SplitRows } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
 import { CanWrite } from "@/components/books/can-write"
 import { roleCan } from "@/lib/books/access"
 import {
+  applyRulesRow,
   categorizeAction,
   completeReconciliationAction,
+  createBankRuleAction,
   importStatementAction,
   matchAction,
+  setBankRuleActiveRow,
   setClearedRow,
+  splitBankTxnAction,
   startReconciliationAction,
   transferAction,
 } from "@/lib/books/actions"
@@ -24,7 +28,8 @@ import {
   listTransfers,
   suggestMatches,
 } from "@/lib/books/banking"
-import { accountsByCode } from "@/lib/books/repo"
+import { accountsByCode, listDimensions } from "@/lib/books/repo"
+import { listVendors as vendorsForCompany } from "@/lib/books/expenses"
 import { todayISO, periodEnd } from "@/lib/books/money"
 import { money } from "@/lib/format"
 
@@ -32,9 +37,10 @@ import { money } from "@/lib/format"
  * Banking.
  *
  * The statement import, the review queue with its rules and its match suggestions,
- * the reconciliation and its identity, and transfers between accounts. A
- * transaction is only ever categorized or matched, never silently accepted, and the
- * reconciliation refuses to complete until the identity ties.
+ * the reconciliation and its identity, transfers between accounts, and the rule
+ * engine that books a line on the way in. A transaction is only ever categorized,
+ * split, or matched — never silently accepted — and the reconciliation refuses to
+ * complete until the identity ties.
  */
 export default async function BankingPage({
   params,
@@ -54,7 +60,7 @@ export default async function BankingPage({
   // Narrowed once, so the loaders and the hidden form fields all see a plain string.
   const scopeId = context.companyId
 
-  const [banks, queue, rules, reconciliations, transfers, accounts, summary] = await Promise.all([
+  const [banks, queue, rules, reconciliations, transfers, accounts, summary, dimensions, vendors] = await Promise.all([
     listBankAccounts(context.principal, scopeId),
     listBankQueue(context.principal, scopeId),
     listBankRules(context.principal, scopeId),
@@ -62,6 +68,8 @@ export default async function BankingPage({
     listTransfers(context.principal, scopeId),
     accountsByCode(scopeId),
     bankQueueSummary(context.principal, scopeId),
+    listDimensions(context.principal, scopeId),
+    vendorsForCompany(context.principal, scopeId),
   ])
 
   const active = reconId ?? reconciliations.find((row) => row.status === "open")?.id
@@ -75,6 +83,8 @@ export default async function BankingPage({
   const period = context.period || today.slice(0, 7)
   const accountOptions = accounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))
   const cashAccounts = accounts.filter((account) => ["cash", "undeposited"].includes(account.subtype))
+  const classes = dimensions.filter((row) => row.kind === "class")
+  const canWrite = roleCan(role, "books.write")
 
   return (
     <BooksChrome
@@ -82,13 +92,13 @@ export default async function BankingPage({
       section="Banking"
       activeHref={`/books/c/${companyId}/banking`}
       title={`${context.company?.name ?? "Books"} · banking`}
-      job="Import a statement, work the queue, reconcile the month, and move money between your own accounts."
-      lede="An import is idempotent on the bank's own reference, so the same file twice changes nothing. A match never posts a second entry."
+      job="Import a statement, work the queue with rules and splits, reconcile the month, and move money between your own accounts."
+      lede="An import is idempotent on the bank's own reference, so the same file twice changes nothing. A rule books a real journal; a split keeps the bank side true to the statement to the cent."
       actions={<Tag tone={waiting.length ? "warn" : "up"}>{waiting.length} to review</Tag>}
     >
       <Kpis
         items={[
-          { label: "Waiting", value: <span className="font-mono tabular-nums">{summary.waiting}</span>, hint: "Imported and not yet categorized or matched." },
+          { label: "Waiting", value: <span className="font-mono tabular-nums">{summary.waiting}</span>, hint: "Imported and not yet categorized, split, or matched." },
           { label: "Money in", value: <Cash minor={summary.inflow} />, hint: "The inflow still sitting in the queue." },
           { label: "Money out", value: <Cash minor={summary.outflow} /> },
           { label: "Suggestions", value: <span className="font-mono tabular-nums">{matches.length}</span>, hint: "Transactions that look like a journal already on the books." },
@@ -104,53 +114,64 @@ export default async function BankingPage({
       ) : null}
 
       <CanWrite role={role} what="Importing a statement">
-      <div className="flex flex-wrap items-start gap-2">
-        {banks.length ? (
-          <Disclose label="Import a statement" open>
-            <Panel title="Import" sub="CSV or OFX. Columns are found by name, so any export order works.">
-              <ActionForm action={importStatementAction} submit="Import">
-                <input type="hidden" name="companyId" value={scopeId} />
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  <FieldSelect name="bankAccountId" label="Account" required options={banks.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.mask}` }))} />
-                  <div>
-                    <label htmlFor="statement" className="text-[9.5px] tracking-[0.14em] text-muted-foreground uppercase">
-                      Statement file
-                    </label>
-                    <input id="statement" name="statement" type="file" accept=".csv,.ofx,.qfx,text/csv" className="mt-0.5 block w-full font-mono text-[10px] text-muted-foreground" />
+        <div className="flex flex-wrap items-start gap-2">
+          {banks.length ? (
+            <Disclose label="Import a statement" open>
+              <Panel title="Import" sub="CSV or OFX. Columns are found by name, so any export order works.">
+                <ActionForm action={importStatementAction} submit="Import">
+                  <input type="hidden" name="companyId" value={scopeId} />
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <FieldSelect name="bankAccountId" label="Account" required options={banks.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.mask}` }))} />
+                    <div>
+                      <label htmlFor="statement" className="text-[9.5px] tracking-[0.14em] text-muted-foreground uppercase">
+                        Statement file
+                      </label>
+                      <input id="statement" name="statement" type="file" accept=".csv,.ofx,.qfx,text/csv" className="mt-0.5 block w-full font-mono text-[10px] text-muted-foreground" />
+                    </div>
+                    <FieldInput name="paste" label="Or paste rows" placeholder="Date,Description,Amount" />
                   </div>
-                  <FieldInput name="paste" label="Or paste rows" placeholder="Date,Description,Amount" />
-                </div>
-              </ActionForm>
-            </Panel>
-          </Disclose>
-        ) : null}
-        {cashAccounts.length >= 2 ? (
-          <Disclose label="Transfer between accounts">
-            <Panel title="Transfer" sub="One debit, one credit, no income">
-              <ActionForm action={transferAction} submit="Record the transfer">
-                <input type="hidden" name="companyId" value={scopeId} />
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  <FieldSelect name="fromAccountId" label="From" required options={cashAccounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))} />
-                  <FieldSelect name="toAccountId" label="To" required options={cashAccounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))} />
-                  <FieldInput name="amount" label="Amount" type="number" step="0.01" min="0" required defaultValue="0.00" />
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <FieldInput name="date" label="Date" type="date" defaultValue={today} required />
-                  <FieldInput name="memo" label="Memo" />
-                </div>
-              </ActionForm>
-            </Panel>
-          </Disclose>
-        ) : null}
-      </div>
-
+                </ActionForm>
+              </Panel>
+            </Disclose>
+          ) : null}
+          {cashAccounts.length >= 2 ? (
+            <Disclose label="Transfer between accounts">
+              <Panel title="Transfer" sub="One debit, one credit, no income">
+                <ActionForm action={transferAction} submit="Record the transfer">
+                  <input type="hidden" name="companyId" value={scopeId} />
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <FieldSelect name="fromAccountId" label="From" required options={cashAccounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))} />
+                    <FieldSelect name="toAccountId" label="To" required options={cashAccounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))} />
+                    <FieldInput name="amount" label="Amount" type="number" step="0.01" min="0" required defaultValue="0.00" />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <FieldInput name="date" label="Date" type="date" defaultValue={today} required />
+                    <FieldInput name="memo" label="Memo" />
+                  </div>
+                </ActionForm>
+              </Panel>
+            </Disclose>
+          ) : null}
+        </div>
       </CanWrite>
 
       <Panel
         title="Review queue"
-        sub="Each line needs a decision: match it to an entry already on the books, categorize it, or exclude it."
+        sub="Each line needs a decision: match it to an entry already on the books, categorize it, split it, or exclude it."
         flush
-        action={<Tag tone={waiting.length ? "warn" : "up"}>{waiting.length} waiting</Tag>}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Tag tone={waiting.length ? "warn" : "up"}>{waiting.length} waiting</Tag>
+            {canWrite && waiting.length ? (
+              <form action={applyRulesRow}>
+                <input type="hidden" name="companyId" value={scopeId} />
+                <button type="submit" className="border border-amber bg-amber/15 px-2 py-1 font-mono text-[9.5px] tracking-wider text-amber uppercase hover:bg-amber hover:text-primary-foreground">
+                  Apply Rules
+                </button>
+              </form>
+            ) : null}
+          </div>
+        }
       >
         {waiting.length === 0 ? (
           <Empty>Nothing waiting. Every imported line has been handled.</Empty>
@@ -159,7 +180,7 @@ export default async function BankingPage({
             {waiting.map((txn) => {
               const suggestion = suggestionFor.get(txn.id)
               return (
-                <div key={txn.id} className="grid gap-2 px-2.5 py-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                <div key={txn.id} className="grid gap-2 px-2.5 py-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[10px] text-muted-foreground">{txn.date}</span>
@@ -168,7 +189,7 @@ export default async function BankingPage({
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
                       <Tag tone="warn">{txn.status}</Tag>
-                      {txn.ruleId ? <Tag tone="info">rule applied</Tag> : null}
+                      {txn.ruleId ? <Tag tone="accent">rule applied</Tag> : null}
                       {txn.accountId ? <Tag tone="neutral">{accounts.find((account) => account.id === txn.accountId)?.name ?? "account"}</Tag> : null}
                     </div>
                   </div>
@@ -187,18 +208,22 @@ export default async function BankingPage({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <ActionForm action={categorizeAction} submit="Categorize" compact>
-                      <input type="hidden" name="companyId" value={scopeId} />
-                      <input type="hidden" name="txnId" value={txn.id} />
-                      <input type="hidden" name="description" value={txn.description} />
-                      <div className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto]">
-                        <FieldSelect name="accountId" label="Post to" required options={[{ value: "", label: "Choose an account" }, ...accountOptions]} />
-                        <label className="flex items-end gap-1 pb-1 text-[10px] text-muted-foreground">
-                          <input type="checkbox" name="makeRule" className="size-3 accent-[var(--amber)]" />
-                          rule
-                        </label>
-                      </div>
-                    </ActionForm>
+                    {canWrite ? (
+                      <ActionForm action={categorizeAction} submit="Categorize" compact>
+                        <input type="hidden" name="companyId" value={scopeId} />
+                        <input type="hidden" name="txnId" value={txn.id} />
+                        <input type="hidden" name="description" value={txn.description} />
+                        <div className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto]">
+                          <FieldSelect name="accountId" label="Post to" required options={[{ value: "", label: "Choose an account" }, ...accountOptions]} />
+                          <label className="flex items-end gap-1 pb-1 text-[10px] text-muted-foreground">
+                            <input type="checkbox" name="makeRule" className="size-3 accent-[var(--amber)]" />
+                            rule
+                          </label>
+                        </div>
+                      </ActionForm>
+                    ) : (
+                      <Tag tone="neutral">read-only</Tag>
+                    )}
                   </div>
                 </div>
               )
@@ -235,7 +260,7 @@ export default async function BankingPage({
                 </span>
                 {reconciliation.status === "completed" ? (
                   <Tag tone="up">Completed by {reconciliation.completedByName}</Tag>
-                ) : !roleCan(role, "books.write") ? (
+                ) : !canWrite ? (
                   <Tag tone="neutral">read-only</Tag>
                 ) : (
                   <ActionForm action={completeReconciliationAction} submit="Complete the reconciliation" compact>
@@ -255,7 +280,7 @@ export default async function BankingPage({
                     header: "Cleared",
                     width: "72px",
                     render: (row) =>
-                      reconciliation.status === "completed" || !roleCan(role, "books.write") ? (
+                      reconciliation.status === "completed" || !canWrite ? (
                         <span className="font-mono text-[10px] text-muted-foreground">{row.cleared ? "yes" : "no"}</span>
                       ) : (
                         <form action={setClearedRow}>
@@ -275,7 +300,7 @@ export default async function BankingPage({
                   { key: "date", header: "Date", render: (row) => <span className="font-mono text-[10px]">{row.date}</span> },
                   { key: "description", header: "Line", render: (row) => <span className="truncate">{row.description}</span> },
                   { key: "amount", header: "Amount", align: "right", render: (row) => <Cash minor={row.amount} signed /> },
-                  { key: "status", header: "Queue", render: (row) => <Tag tone={row.status === "matched" ? "up" : row.status === "categorized" ? "info" : "warn"}>{row.status}</Tag> },
+                  { key: "status", header: "Queue", render: (row) => <Tag tone={row.status === "matched" ? "up" : row.status === "categorized" ? "accent" : "warn"}>{row.status}</Tag> },
                 ]}
               />
             </div>
@@ -296,7 +321,7 @@ export default async function BankingPage({
         </Panel>
 
         <div className="flex flex-col gap-3">
-          <Panel title="Rules" sub="A rule fills in an account on the way in" flush>
+          <Panel title="Rules" sub="A rule fills in an account on the way in, or books the line" flush>
             <ServerTable
               rows={rules}
               getKey={(row) => row.id}
@@ -307,12 +332,61 @@ export default async function BankingPage({
                 {
                   key: "when",
                   header: "When",
-                  render: (row) => <span className="font-mono text-[10px] text-muted-foreground">{row.conditions.map((condition) => `${condition.field} ${condition.op} "${condition.value}"`).join(" and ")}</span>,
+                  render: (row) => (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {row.conditions.map((condition) => `${condition.field} ${condition.op} "${condition.value}"`).join(" and ")}
+                    </span>
+                  ),
                 },
                 { key: "hits", header: "Used", align: "right", render: (row) => <span className="font-mono tabular-nums">{row.timesApplied}</span> },
-                { key: "auto", header: "", align: "right", render: (row) => (row.autoApply ? <Tag tone="up">auto</Tag> : <Tag tone="neutral">manual</Tag>) },
+                {
+                  key: "auto",
+                  header: "",
+                  align: "right",
+                  render: (row) =>
+                    canWrite ? (
+                      <form action={setBankRuleActiveRow}>
+                        <input type="hidden" name="companyId" value={scopeId} />
+                        <input type="hidden" name="ruleId" value={row.id} />
+                        <input type="hidden" name="active" value={row.autoApply ? "false" : "true"} />
+                        <button type="submit" className="font-mono text-[9.5px] tracking-wider uppercase hover:underline">
+                          {row.autoApply ? <span className="text-up">auto</span> : <span className="text-muted-foreground">manual</span>}
+                        </button>
+                      </form>
+                    ) : row.autoApply ? (
+                      <Tag tone="up">auto</Tag>
+                    ) : (
+                      <Tag tone="neutral">manual</Tag>
+                    ),
+                },
               ]}
             />
+            {canWrite ? (
+              <div className="border-t border-border p-2">
+                <ActionForm action={createBankRuleAction} submit="Save the rule" compact>
+                  <input type="hidden" name="companyId" value={scopeId} />
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    <FieldInput name="name" label="Rule name" placeholder="Fuel charges" />
+                    <FieldInput name="matchDescription" label="Description contains" placeholder="fuel" />
+                  </div>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    <FieldInput name="amountMin" label="Amount at least" type="number" step="0.01" min="0" placeholder="0.00" />
+                    <FieldInput name="amountMax" label="Amount at most" type="number" step="0.01" min="0" placeholder="500.00" />
+                  </div>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    <FieldSelect name="accountId" label="Post to" options={[{ value: "", label: "Tag only" }, ...accountOptions]} />
+                    <FieldSelect name="vendorId" label="Vendor" options={[{ value: "", label: "None" }, ...vendors.map((vendor) => ({ value: vendor.id, label: vendor.name }))]} />
+                  </div>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    <FieldSelect name="classId" label="Class" options={[{ value: "", label: "None" }, ...classes.map((row) => ({ value: row.id, label: row.name }))]} />
+                    <label className="flex items-end gap-1 pb-1 text-[10px] text-muted-foreground">
+                      <input type="checkbox" name="autoApply" defaultChecked className="size-3 accent-[var(--amber)]" />
+                      auto-apply
+                    </label>
+                  </div>
+                </ActionForm>
+              </div>
+            ) : null}
           </Panel>
           <Panel title="Reconciliations" sub="Closed statements stay locked" flush>
             <ServerTable
@@ -337,12 +411,53 @@ export default async function BankingPage({
                 { key: "date", header: "Date", render: (row) => <span className="font-mono text-[10px]">{row.date}</span> },
                 { key: "desc", header: "Line", render: (row) => <span className="truncate">{row.description}</span> },
                 { key: "amt", header: "Amount", align: "right", render: (row) => <Cash minor={row.amount} signed /> },
-                { key: "status", header: "", align: "right", render: (row) => <Tag tone={row.status === "matched" ? "up" : row.status === "categorized" ? "info" : "neutral"}>{row.status}</Tag> },
+                {
+                  key: "status",
+                  header: "",
+                  align: "right",
+                  render: (row) =>
+                    row.splits.length ? (
+                      <Tag tone="warn">{row.splits.length}-way split</Tag>
+                    ) : (
+                      <Tag tone={row.status === "matched" ? "up" : row.status === "categorized" ? "accent" : "neutral"}>{row.status}</Tag>
+                    ),
+                },
               ]}
             />
           </Panel>
         </div>
       </div>
+
+      <CanWrite role={role} what="Splitting a bank line">
+        <Panel
+          title="Split a bank line"
+          sub="One statement line across several accounts. The parts must add to the statement amount to the cent."
+          flush
+        >
+          {waiting.length ? (
+            <div className="p-2">
+              <ActionForm action={splitBankTxnAction} submit="Split and post">
+                <input type="hidden" name="companyId" value={scopeId} />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <FieldSelect
+                    name="txnId"
+                    label="Statement line"
+                    required
+                    options={waiting.map((txn) => ({ value: txn.id, label: `${txn.date} · ${txn.description} · ${money(txn.amount / 100)}` }))}
+                  />
+                  <FieldInput name="memo" label="Memo" placeholder="What the split was for" />
+                </div>
+                <SplitRows accounts={accountOptions} rows={2} />
+                <p className="text-[10px] text-muted-foreground">
+                  Each part posts to the account you choose, with its own amount. The bank account moves once, by the statement amount.
+                </p>
+              </ActionForm>
+            </div>
+          ) : (
+            <Empty>Nothing in the queue to split. Import a statement first.</Empty>
+          )}
+        </Panel>
+      </CanWrite>
 
       <Panel title="Transfers" sub="Between your own accounts, so no income and no expense" flush>
         <ServerTable
@@ -379,7 +494,6 @@ export default async function BankingPage({
           from balancing when it is not.
         </p>
       </Panel>
-
     </BooksChrome>
   )
 }

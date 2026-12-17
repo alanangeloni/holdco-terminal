@@ -107,8 +107,13 @@ const STATEMENTS: string[] = [
     entity text not null,
     entity_id text not null default '',
     detail text not null default '',
+    before_value text not null default '',
+    after_value text not null default '',
     created_at timestamptz not null default now()
   )`,
+  // An existing database predates the before/after columns; add them without a reset.
+  `alter table bk_audit add column if not exists before_value text not null default ''`,
+  `alter table bk_audit add column if not exists after_value text not null default ''`,
   `create index if not exists bk_audit_company on bk_audit (company_id, created_at)`,
   `create table if not exists bk_roles (
     id text primary key,
@@ -287,6 +292,7 @@ const STATEMENTS: string[] = [
     tax_total bigint not null default 0,
     total bigint not null default 0,
     amount_paid bigint not null default 0,
+    credit_total bigint not null default 0,
     status text not null default 'draft',
     memo text not null default '',
     purchase_order_id text,
@@ -297,6 +303,8 @@ const STATEMENTS: string[] = [
   )`,
   `create index if not exists bk_bills_company on bk_bills (company_id)`,
   `create index if not exists bk_bills_vendor on bk_bills (vendor_id)`,
+  // An existing database predates bill credits; add the column without a reset.
+  `alter table bk_bills add column if not exists credit_total bigint not null default 0`,
   `create table if not exists bk_bill_payments (
     id text primary key,
     company_id text not null,
@@ -569,6 +577,86 @@ const STATEMENTS: string[] = [
     created_at timestamptz not null default now()
   )`,
   `create index if not exists bk_recurring_company on bk_recurring (company_id)`,
+  `create table if not exists bk_bank_txn_splits (
+    id text primary key,
+    company_id text not null,
+    txn_id text not null,
+    account_id text not null,
+    amount bigint not null default 0,
+    memo text not null default '',
+    class_id text,
+    sort_order integer not null default 0
+  )`,
+  `create index if not exists bk_bank_txn_splits_txn on bk_bank_txn_splits (txn_id)`,
+  `create table if not exists bk_vendor_credits (
+    id text primary key,
+    company_id text not null,
+    number text not null,
+    vendor_id text not null,
+    date text not null,
+    amount bigint not null default 0,
+    applied bigint not null default 0,
+    reason text not null default '',
+    journal_id text,
+    status text not null default 'open',
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists bk_vendor_credits_company on bk_vendor_credits (company_id)`,
+  `create index if not exists bk_vendor_credits_vendor on bk_vendor_credits (vendor_id)`,
+  `create table if not exists bk_vendor_credit_apps (
+    id text primary key,
+    credit_id text not null,
+    bill_id text not null,
+    amount bigint not null default 0
+  )`,
+  `create index if not exists bk_vendor_credit_apps_credit on bk_vendor_credit_apps (credit_id)`,
+  `create table if not exists bk_payroll_runs (
+    id text primary key,
+    company_id text not null,
+    date text not null,
+    period text not null,
+    memo text not null default '',
+    gross bigint not null default 0,
+    employee_tax bigint not null default 0,
+    employer_tax bigint not null default 0,
+    net bigint not null default 0,
+    headcount integer not null default 0,
+    lines text not null default '[]',
+    journal_id text,
+    created_by_name text not null default '',
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists bk_payroll_runs_company on bk_payroll_runs (company_id, period)`,
+  `create table if not exists bk_period_locks (
+    company_id text primary key,
+    closing_date text not null,
+    note text not null default '',
+    locked_at timestamptz not null default now(),
+    locked_by_actor_id text,
+    locked_by_name text not null default '',
+    unlocked_at timestamptz,
+    unlocked_by_name text not null default '',
+    unlock_reason text not null default ''
+  )`,
+  `create table if not exists bk_receipts (
+    id text primary key,
+    company_id text not null,
+    vendor_id text,
+    date text not null,
+    amount bigint not null default 0,
+    tax_amount bigint not null default 0,
+    memo text not null default '',
+    file_name text not null default '',
+    file_path text not null default '',
+    file_bytes integer not null default 0,
+    status text not null default 'unmatched',
+    matched_entity text,
+    matched_id text,
+    notes text not null default '',
+    created_at timestamptz not null default now(),
+    matched_at timestamptz
+  )`,
+  `create index if not exists bk_receipts_company on bk_receipts (company_id, status)`,
   `create table if not exists bk_meta (
     key text primary key,
     value text not null
@@ -595,6 +683,12 @@ async function run() {
 /** Tables to clear, in an order that respects the implicit foreign keys. */
 export const BOOKS_TABLES = [
   "bk_meta",
+  "bk_receipts",
+  "bk_period_locks",
+  "bk_payroll_runs",
+  "bk_vendor_credit_apps",
+  "bk_vendor_credits",
+  "bk_bank_txn_splits",
   "bk_recurring",
   "bk_inventory_moves",
   "bk_inventory_layers",

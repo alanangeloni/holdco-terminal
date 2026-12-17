@@ -14,7 +14,7 @@ import {
   booksTimeEntries,
 } from "@/lib/db/books-schema"
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
-import { newBooksId, postJournal, recordAudit } from "@/lib/books/ledger"
+import { assertAfterClosingDate, newBooksId, postJournal, recordAudit } from "@/lib/books/ledger"
 import { addMonths, periodEnd, periodOf, shiftPeriod } from "@/lib/books/money"
 import { accountsByCode } from "@/lib/books/repo"
 import { createInvoice, type LineInput } from "@/lib/books/sales"
@@ -121,6 +121,7 @@ export async function runRecurring(principal: Principal, companyId: string, recu
   if (!template.isActive) throw booksError(409, "That recurring template is paused.", "paused")
   const payload = template.payload
   const date = options.date ?? template.nextDate
+  await assertAfterClosingDate(companyId, date, "A recurring run")
   let created: { kind: string; id: string; number: string } | null = null
 
   if (template.kind === "invoice") {

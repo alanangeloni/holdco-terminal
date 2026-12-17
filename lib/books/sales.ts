@@ -14,6 +14,7 @@ import {
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
 import { migrateBooks } from "@/lib/books/migrate"
 import { allocate, newBooksId, nextNumber, postJournal, recordAudit, voidJournal } from "@/lib/books/ledger"
+import { assertAfterClosingDate } from "@/lib/books/ledger"
 import { addDays, lineAmount, periodOf, roundHalfUp, taxOn } from "@/lib/books/money"
 import { accountsByCode, rateFor } from "@/lib/books/repo"
 import type { Principal } from "@/lib/ops/access"
@@ -241,6 +242,7 @@ function accountIdOf(accounts: { id: string; code: string; subtype: string }[], 
 export async function createInvoice(principal: Principal, companyId: string, input: InvoiceInput): Promise<InvoiceWithLines> {
   await migrateBooks()
   await assertBooksCapability(principal, companyId, "books.write")
+  if (input.post !== false) await assertAfterClosingDate(companyId, input.issueDate, "An invoice")
   const db = await getDb()
   const [customer] = await db.select().from(booksCustomers).where(and(eq(booksCustomers.id, input.customerId), eq(booksCustomers.companyId, companyId)))
   if (!customer) throw booksError(422, "That customer is not on these books.", "unknown_customer")
@@ -272,13 +274,18 @@ export async function createInvoice(principal: Principal, companyId: string, inp
         docDebit: priced.total,
       },
     ]
-    const revenueLines: { accountId: string; amount: number; description: string; itemId: string | null }[] = []
+    /**
+     * Revenue is grouped by account **and class**, so a line tagged to a class keeps
+     * that tag on the journal. Grouping by account alone would fold two classes into
+     * one posting and quietly break the P&L by class.
+     */
+    const revenueLines: { accountId: string; classId: string | null; amount: number; description: string; itemId: string | null }[] = []
     for (const line of priced.lines) {
       const accountId = line.accountId ?? accountIdOf(accounts, "4000")
       if (!accountId) throw booksError(422, "These books have no revenue account to post this line to.", "missing_revenue")
-      const existing = revenueLines.find((row) => row.accountId === accountId)
+      const existing = revenueLines.find((row) => row.accountId === accountId && row.classId === (line.classId ?? null))
       if (existing) existing.amount += line.amount
-      else revenueLines.push({ accountId, amount: line.amount, description: line.description, itemId: line.itemId })
+      else revenueLines.push({ accountId, classId: line.classId ?? null, amount: line.amount, description: line.description, itemId: line.itemId })
     }
     for (const revenue of revenueLines) {
       lines.push({
@@ -287,6 +294,7 @@ export async function createInvoice(principal: Principal, companyId: string, inp
         memo: revenue.description,
         customerId: customer.id,
         itemId: revenue.itemId,
+        classId: revenue.classId,
         projectId: input.projectId ?? null,
         docCredit: revenue.amount,
       })
@@ -571,6 +579,7 @@ export interface PaymentInput {
 export async function recordPayment(principal: Principal, companyId: string, input: PaymentInput) {
   await assertBooksCapability(principal, companyId, "books.write")
   if (input.amount <= 0) throw badRequest("A payment needs an amount above zero.")
+  await assertAfterClosingDate(companyId, input.date, "A payment")
   const db = await getDb()
   const [customer] = await db.select().from(booksCustomers).where(and(eq(booksCustomers.id, input.customerId), eq(booksCustomers.companyId, companyId)))
   if (!customer) throw booksError(422, "That customer is not on these books.", "unknown_customer")
@@ -588,6 +597,7 @@ export async function recordPayment(principal: Principal, companyId: string, inp
     const [invoice] = await db.select().from(booksInvoices).where(and(eq(booksInvoices.id, application.invoiceId), eq(booksInvoices.companyId, companyId)))
     if (!invoice) throw booksError(422, "One of those invoices is not on these books.", "unknown_invoice")
     if (invoice.customerId !== customer.id) throw booksError(422, "That invoice belongs to a different customer.", "wrong_customer")
+    if (invoice.status === "draft") throw booksError(409, `${invoice.number} is a draft and has not posted. Post it before taking payment.`, "draft_invoice")
     if (invoice.status === "void") throw booksError(409, `${invoice.number} is void and cannot be paid.`, "void_invoice")
     const open = Number(invoice.total) - Number(invoice.amountPaid) - Number(invoice.creditTotal)
     if (application.amount <= 0) throw badRequest("An application needs an amount above zero.")
@@ -695,6 +705,7 @@ export async function createCreditMemo(
 ) {
   await assertBooksCapability(principal, companyId, "books.write")
   if (input.amount <= 0) throw badRequest("A credit memo needs an amount above zero.")
+  await assertAfterClosingDate(companyId, input.date, "A credit memo")
   const db = await getDb()
   const [customer] = await db.select().from(booksCustomers).where(and(eq(booksCustomers.id, input.customerId), eq(booksCustomers.companyId, companyId)))
   if (!customer) throw booksError(422, "That customer is not on these books.", "unknown_customer")

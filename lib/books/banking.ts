@@ -4,13 +4,14 @@ import {
   booksBankAccounts,
   booksBankRules,
   booksBankTxns,
+  booksBankTxnSplits,
   booksReconCleared,
   booksReconciliations,
   booksTransfers,
 } from "@/lib/db/books-schema"
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
 import { migrateBooks } from "@/lib/books/migrate"
-import { newBooksId, postJournal, recordAudit } from "@/lib/books/ledger"
+import { newBooksId, postJournal, recordAudit, assertAfterClosingDate } from "@/lib/books/ledger"
 import { daysBetween, periodEnd, periodOf, roundHalfUp, toMinor } from "@/lib/books/money"
 import { accountsByCode } from "@/lib/books/repo"
 import type { Principal } from "@/lib/ops/access"
@@ -336,6 +337,14 @@ export function matchesRule(rule: { conditions: string }, txn: ParsedTxn) {
         return Number(haystack) > Number(condition.value)
       case "lt":
         return Number(haystack) < Number(condition.value)
+      case "between": {
+        // "min:max" as major units, inclusive. An amount range is what a rule needs
+        // for "any fuel charge between 50 and 200".
+        const [low, high] = condition.value.split(":").map((part) => Number(part.trim()))
+        const amount = Math.abs(txn.amount) / 100
+        if (!Number.isFinite(low) || !Number.isFinite(high)) return false
+        return amount >= Math.min(low, high) && amount <= Math.max(low, high)
+      }
       default:
         return false
     }
@@ -392,7 +401,15 @@ export async function setBankRuleActive(principal: Principal, companyId: string,
   return { id: ruleId, isActive: active }
 }
 
-/** Apply every active rule that auto-applies to the transactions still waiting. */
+/**
+ * Apply every active rule that auto-applies to the transactions still waiting.
+ *
+ * A rule that carries an account posts the entry, exactly as a person pressing
+ * Categorize would, so the queue and the ledger move together: "Apply Rules" is one
+ * click that books real, balanced journals rather than merely tagging rows. A rule
+ * with no account (a memo-only rule) marks the line for review instead, because
+ * there is nothing to post it against.
+ */
 export async function applyRulesToQueue(principal: Principal, companyId: string, bankAccountId?: string) {
   await assertBooksCapability(principal, companyId, "books.write")
   const db = await getDb()
@@ -405,16 +422,34 @@ export async function applyRulesToQueue(principal: Principal, companyId: string,
   if (bankAccountId) clauses.push(eq(booksBankTxns.bankAccountId, bankAccountId))
   const txns = await db.select().from(booksBankTxns).where(and(...clauses))
   let applied = 0
+  let posted = 0
   for (const txn of txns) {
-    const rule = rules.find((candidate) => matchesRule(candidate, { date: txn.date, description: txn.description, payee: txn.payee, amount: Number(txn.amount), externalId: txn.externalId }))
+    const rule = rules.find((candidate) =>
+      matchesRule(candidate, { date: txn.date, description: txn.description, payee: txn.payee, amount: Number(txn.amount), externalId: txn.externalId }),
+    )
     if (!rule) continue
     const actions = JSON.parse(rule.actions) as BankRuleAction
-    if (!actions.accountId) continue
-    await db.update(booksBankTxns).set({ status: "categorized", ruleId: rule.id, accountId: actions.accountId }).where(eq(booksBankTxns.id, txn.id))
+    if (!actions.accountId) {
+      await db.update(booksBankTxns).set({ status: "categorized", ruleId: rule.id }).where(eq(booksBankTxns.id, txn.id))
+      applied += 1
+      continue
+    }
+    await categorizeTransaction(principal, companyId, txn.id, {
+      accountId: actions.accountId,
+      memo: actions.memo,
+      vendorId: actions.vendorId ?? null,
+      customerId: actions.customerId ?? null,
+      classId: actions.classId ?? null,
+      ruleId: rule.id,
+    })
     await db.update(booksBankRules).set({ timesApplied: sql`${booksBankRules.timesApplied} + 1` }).where(eq(booksBankRules.id, rule.id))
     applied += 1
+    posted += 1
   }
-  return { applied }
+  if (applied) {
+    await recordAudit({ companyId, principal, action: "bank.rules_applied", entity: "bank_account", entityId: bankAccountId ?? companyId, detail: `${applied} line${applied === 1 ? "" : "s"} matched a rule, ${posted} posted.` })
+  }
+  return { applied, posted }
 }
 
 /* ------------------------------------------------------------------ */
@@ -428,6 +463,7 @@ export async function listBankQueue(principal: Principal, companyId: string, fil
   if (filter.bankAccountId) clauses.push(eq(booksBankTxns.bankAccountId, filter.bankAccountId))
   if (filter.status?.length) clauses.push(inArray(booksBankTxns.status, filter.status))
   const rows = await db.select().from(booksBankTxns).where(and(...clauses)).orderBy(desc(booksBankTxns.date))
+  const splits = await db.select().from(booksBankTxnSplits).where(eq(booksBankTxnSplits.companyId, companyId))
   return rows.map((row) => ({
     id: row.id,
     bankAccountId: row.bankAccountId,
@@ -440,6 +476,10 @@ export async function listBankQueue(principal: Principal, companyId: string, fil
     matchedJournalId: row.matchedJournalId,
     ruleId: row.ruleId,
     note: row.note,
+    splits: splits
+      .filter((split) => split.txnId === row.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((split) => ({ accountId: split.accountId, amount: Number(split.amount), memo: split.memo })),
   }))
 }
 
@@ -570,7 +610,7 @@ export async function categorizeTransaction(
   principal: Principal,
   companyId: string,
   txnId: string,
-  input: { accountId: string; memo?: string; createRule?: { name: string; autoApply?: boolean } | null },
+  input: { accountId: string; memo?: string; vendorId?: string | null; customerId?: string | null; classId?: string | null; ruleId?: string | null; createRule?: { name: string; autoApply?: boolean } | null },
 ) {
   await assertBooksCapability(principal, companyId, "books.write")
   const db = await getDb()
@@ -586,14 +626,16 @@ export async function categorizeTransaction(
 
   const amount = Number(txn.amount)
   const memo = input.memo?.trim() || txn.description
+  await assertAfterClosingDate(companyId, txn.date, "A categorized bank line")
+  const dims = { vendorId: input.vendorId ?? null, customerId: input.customerId ?? null, classId: input.classId ?? null }
   const lines =
     amount > 0
       ? [
           { accountId: bank.glAccountId, debit: amount, memo },
-          { accountId: counter.id, credit: amount, memo },
+          { accountId: counter.id, credit: amount, memo, ...dims },
         ]
       : [
-          { accountId: counter.id, debit: -amount, memo },
+          { accountId: counter.id, debit: -amount, memo, ...dims },
           { accountId: bank.glAccountId, credit: -amount, memo },
         ]
   const posted = await postJournal(principal, {
@@ -604,7 +646,7 @@ export async function categorizeTransaction(
     sourceId: txn.id,
     lines,
   })
-  await db.update(booksBankTxns).set({ status: "categorized", accountId: counter.id, matchedJournalId: posted.id }).where(eq(booksBankTxns.id, txnId))
+  await db.update(booksBankTxns).set({ status: "categorized", accountId: counter.id, matchedJournalId: posted.id, ruleId: input.ruleId ?? txn.ruleId }).where(eq(booksBankTxns.id, txnId))
   if (input.createRule) {
     await createBankRule(principal, companyId, {
       name: input.createRule.name,
@@ -617,8 +659,119 @@ export async function categorizeTransaction(
   return { id: txnId, status: "categorized" as const, journalId: posted.id, accountId: counter.id }
 }
 
-export async function excludeTransaction(principal: Principal, companyId: string, txnId: string, note = "") {
+/* ------------------------------------------------------------------ */
+/* Splitting one bank line across several accounts                     */
+/* ------------------------------------------------------------------ */
+
+export interface SplitLineInput {
+  accountId: string
+  /** Positive for a withdrawal-side line, matched against the statement amount. */
+  amount: number
+  memo?: string
+  classId?: string | null
+}
+
+/**
+ * Split one bank transaction across several expense or income accounts.
+ *
+ * The bank account moves by the statement amount exactly once, and the counter
+ * accounts take the parts. The parts must add to the statement amount to the cent —
+ * a split that does not balance is refused rather than rounded into place, because
+ * the whole point of the split is that the bank side stays true to the statement.
+ *
+ * The sign follows the statement: a withdrawal is split across debits (cost) and a
+ * deposit across credits (income). A caller passes positive parts in both cases and
+ * the direction comes from the transaction itself.
+ */
+export async function splitBankTransaction(
+  principal: Principal,
+  companyId: string,
+  txnId: string,
+  input: { lines: SplitLineInput[]; memo?: string },
+) {
   await assertBooksCapability(principal, companyId, "books.write")
+  const db = await getDb()
+  const [txn] = await db.select().from(booksBankTxns).where(and(eq(booksBankTxns.id, txnId), eq(booksBankTxns.companyId, companyId)))
+  if (!txn) throw booksError(404, "That transaction is not in the queue.", "not_found")
+  if (txn.status === "matched" || txn.status === "categorized") throw booksError(409, "That transaction is already handled.", "already_handled")
+  const lines = (input.lines ?? []).filter((line) => line.accountId && Math.trunc(line.amount) > 0)
+  if (lines.length < 2) throw booksError(422, "A split needs at least two parts with an amount.", "split_too_short")
+  const total = lines.reduce((sum, line) => sum + Math.trunc(line.amount), 0)
+  const statement = Math.abs(Number(txn.amount))
+  if (total !== statement) {
+    throw booksError(422, `The split adds to ${total} but the statement line is ${statement}. They must agree to the cent.`, "split_unbalanced")
+  }
+  const [bank] = await db.select().from(booksBankAccounts).where(eq(booksBankAccounts.id, txn.bankAccountId))
+  if (!bank) throw booksError(404, "That bank account is not linked.", "not_found")
+  const accounts = await accountsByCode(companyId)
+  for (const line of lines) {
+    const account = accounts.find((row) => row.id === line.accountId)
+    if (!account) throw booksError(422, "One of the split accounts is not on these books.", "missing_account")
+    if (account.id === bank.glAccountId) throw booksError(422, "A split cannot post back to the account it came from.", "same_account")
+  }
+  const deposit = Number(txn.amount) > 0
+  const memo = input.memo?.trim() || txn.description
+  await assertAfterClosingDate(companyId, txn.date, "A split bank line")
+  const journalLines: Parameters<typeof postJournal>[1]["lines"] = lines.map((line) => ({
+    accountId: line.accountId,
+    credit: deposit ? Math.trunc(line.amount) : undefined,
+    debit: deposit ? undefined : Math.trunc(line.amount),
+    memo: line.memo?.trim() || memo,
+    classId: line.classId ?? null,
+  }))
+  journalLines.push({
+    accountId: bank.glAccountId,
+    debit: deposit ? statement : undefined,
+    credit: deposit ? undefined : statement,
+    memo,
+  })
+  const posted = await postJournal(principal, {
+    companyId,
+    date: txn.date,
+    memo: `Bank split · ${txn.description}`,
+    source: "bank_import",
+    sourceId: txn.id,
+    lines: journalLines,
+  })
+  const splitId = newBooksId("bsplit")
+  let order = 0
+  for (const line of lines) {
+    await db.insert(booksBankTxnSplits).values({
+      id: `${splitId}_${order}`,
+      companyId,
+      txnId,
+      accountId: line.accountId,
+      amount: Math.trunc(line.amount),
+      memo: line.memo?.trim() ?? "",
+      classId: line.classId ?? null,
+      sortOrder: order,
+    })
+    order += 1
+  }
+  await db.update(booksBankTxns).set({ status: "categorized", matchedJournalId: posted.id, note: `Split across ${lines.length} accounts` }).where(eq(booksBankTxns.id, txnId))
+  await recordAudit({
+    companyId,
+    principal,
+    action: "bank.split",
+    entity: "bank_txn",
+    entityId: txnId,
+    detail: `${txn.description} split across ${lines.length} accounts for ${total}`,
+    after: { amount: total, memo },
+  })
+  return { id: txnId, status: "categorized" as const, journalId: posted.id, parts: lines.length, total }
+}
+
+/** The parts a transaction was split into, for the queue to show. */
+export async function listSplits(principal: Principal, companyId: string, txnId?: string) {
+  await assertBooksCompany(principal, companyId)
+  const db = await getDb()
+  const clauses = [eq(booksBankTxnSplits.companyId, companyId)]
+  if (txnId) clauses.push(eq(booksBankTxnSplits.txnId, txnId))
+  const rows = await db.select().from(booksBankTxnSplits).where(and(...clauses)).orderBy(asc(booksBankTxnSplits.sortOrder))
+  return rows.map((row) => ({ id: row.id, txnId: row.txnId, accountId: row.accountId, amount: Number(row.amount), memo: row.memo, classId: row.classId }))
+}
+
+export async function excludeTransaction(principal: Principal, companyId: string, txnId: string, note = "") {  await assertBooksCapability(principal, companyId, "books.write")
   const db = await getDb()
   const [txn] = await db.select().from(booksBankTxns).where(and(eq(booksBankTxns.id, txnId), eq(booksBankTxns.companyId, companyId)))
   if (!txn) throw booksError(404, "That transaction is not in the queue.", "not_found")
@@ -871,6 +1024,7 @@ export async function recordTransfer(
   await assertBooksCapability(principal, companyId, "books.write")
   if (input.amount <= 0) throw badRequest("A transfer needs an amount above zero.")
   if (input.fromAccountId === input.toAccountId) throw badRequest("A transfer needs two different accounts.")
+  await assertAfterClosingDate(companyId, input.date, "A transfer")
   const accounts = await accountsByCode(companyId)
   const from = accounts.find((account) => account.id === input.fromAccountId)
   const to = accounts.find((account) => account.id === input.toAccountId)
