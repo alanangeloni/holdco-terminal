@@ -186,7 +186,7 @@ export function Rail({
                 {filtered ? null : isOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
                 <span className="font-mono text-[10px] tracking-[0.16em] uppercase">{group.group}</span>
                 {isActive ? <span className="size-1 rounded-full bg-amber" aria-hidden /> : null}
-                <span className="ml-auto flex items-center gap-1.5">
+                <span className="ml-auto flex items-center gap-1">
                   {badge !== null ? (
                     <span
                       className="border border-down/60 bg-down/15 px-1 font-mono text-[8.5px] tabular-nums text-down"
@@ -195,7 +195,14 @@ export function Rail({
                       {badge}
                     </span>
                   ) : null}
-                  {!isOpen ? <span className="font-mono text-[8.5px] text-muted-foreground/70">{count}</span> : null}
+                  {!isOpen ? (
+                    <>
+                      {badge !== null ? <span className="text-[8px] text-border" aria-hidden>/</span> : null}
+                      <span className="font-mono text-[8.5px] text-muted-foreground/70" title={`${count} desks`}>
+                        {count}
+                      </span>
+                    </>
+                  ) : null}
                 </span>
               </button>
               {isOpen ? (
