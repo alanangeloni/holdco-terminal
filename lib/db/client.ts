@@ -124,6 +124,74 @@ const MIGRATIONS: string[] = [
     key text primary key,
     value text not null
   )`,
+  `create table if not exists fo_scout_overrides (
+    subject_id text primary key,
+    scout_ovr integer not null,
+    note text not null default '',
+    created_by_actor_id text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`,
+  `create index if not exists fo_scout_overrides_created on fo_scout_overrides (created_at)`,
+  `create table if not exists fo_rating_audit (
+    id text primary key,
+    actor_id text,
+    kind text not null,
+    subject_id text,
+    message text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists fo_rating_audit_created on fo_rating_audit (created_at)`,
+  `create index if not exists fo_rating_audit_subject on fo_rating_audit (subject_id)`,
+  `create table if not exists brain_handoffs (
+    id text primary key,
+    from_actor_id text,
+    to_actor_id text,
+    company_id text,
+    summary text not null,
+    blockers text not null default '',
+    status text not null default 'open',
+    created_at timestamptz not null default now(),
+    resolved_at timestamptz
+  )`,
+  `create index if not exists brain_handoffs_company on brain_handoffs (company_id)`,
+  `create index if not exists brain_handoffs_status on brain_handoffs (status)`,
+  `create table if not exists brain_decisions (
+    id text primary key,
+    company_id text,
+    title text not null,
+    detail text not null default '',
+    raised_by_actor_id text,
+    status text not null default 'pending',
+    decided_by_actor_id text,
+    decided_at timestamptz,
+    note text not null default '',
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists brain_decisions_company on brain_decisions (company_id)`,
+  `create index if not exists brain_decisions_status on brain_decisions (status)`,
+  `create table if not exists brain_events (
+    id text primary key,
+    company_id text,
+    kind text not null,
+    message text not null,
+    payload text not null default '{}',
+    actor_id text,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists brain_events_created on brain_events (created_at)`,
+  `create index if not exists brain_events_company on brain_events (company_id)`,
+  `create table if not exists brain_subscriptions (
+    id text primary key,
+    label text not null,
+    url text not null,
+    company_id text,
+    kinds text[] not null default '{}',
+    active boolean not null default true,
+    created_by_actor_id text,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists brain_subscriptions_company on brain_subscriptions (company_id)`,
 ]
 
 /**
@@ -194,6 +262,12 @@ export async function resetDb() {
     "ops_memberships",
     "ops_actors",
     "ops_meta",
+    "fo_scout_overrides",
+    "fo_rating_audit",
+    "brain_handoffs",
+    "brain_decisions",
+    "brain_events",
+    "brain_subscriptions",
   ]) {
     await db.execute(sql.raw(`delete from ${table}`))
   }

@@ -13,6 +13,12 @@ export interface NavItem {
    * finished desk cannot quietly leave the flag on.
    */
   reserved?: string
+  /**
+   * Owner-only: the entry is not rendered for anyone but the holdco owner, and the
+   * page behind it refuses a non-owner on the server. The ratings desks set this;
+   * everything else leaves it off and is governed by the company wall.
+   */
+  ownerOnly?: boolean
 }
 
 export type NavGroupId = "command" | "portfolio" | "money" | "operations" | "people" | "corporate" | "look"
@@ -106,11 +112,16 @@ export const NAV: NavGroup[] = [
       { href: "/operations/collab", code: "CHN", label: "Channels", hint: "Company and holdco rooms" },
       { href: "/operations/team", code: "TEA", label: "Roster", hint: "Memberships, roles, agent tokens" },
       { href: "/operations/activity", code: "ACT", label: "Activity", hint: "The global feed" },
+      { href: "/operations/agent-brain", code: "BRN", label: "Agent brain", hint: "The live briefing every agent shares" },
       { href: "/people", code: "PPL", label: "People economics", hint: "Cost, allocation and open roles, linked to each profile" },
       { href: "/goals", code: "OKR", label: "Goals", hint: "Objectives, key results, and the work behind them" },
       { href: "/hiring", code: "HIR", label: "Hiring", hint: "Open roles and the candidates against them" },
       { href: "/scorecard", code: "SCR", label: "Scorecard", hint: "Inputs, outputs, and the gap to target" },
       { href: "/kpis", code: "KPI", label: "KPI definitions", hint: "Targets, sources, and alert thresholds" },
+      // Owner-only. The nav omits these for every other session, the page gate refuses
+      // them on the server, and every /api/ratings route answers 403 to a non-owner.
+      { href: "/front-office", code: "FOC", label: "Front office", hint: "Owner-only: the squad OVR and the moneyball board", ownerOnly: true },
+      { href: "/front-office/cards", code: "CRD", label: "Player cards", hint: "Owner-only: the 0–99 card, six sub-scores, and the scout read", ownerOnly: true },
     ],
   },
   {
@@ -164,17 +175,52 @@ const HOLDCO_ONLY = new Set([
   "/scenarios",
 ])
 
-export function navFor(holdcoWide: boolean): NavGroup[] {
-  if (holdcoWide) return NAV
+/**
+ * The scope a rail is built for.
+ *
+ * `holdcoWide` is the company wall. `owner` is the narrower ratings wall: the
+ * front-office desks are omitted for everyone except the holdco owner, and the page
+ * gate refuses a direct URL to anyone else. The default is `owner: false`, so a call
+ * site that has not been taught about the ratings wall cannot accidentally show one.
+ */
+export interface NavScope {
+  holdcoWide: boolean
+  owner?: boolean
+}
+
+function scopeOf(value: boolean | NavScope): NavScope {
+  return typeof value === "boolean" ? { holdcoWide: value } : value
+}
+
+/**
+ * The desks a session may see.
+ *
+ * `navFor(true)` is the legacy "every desk" form: it returns `NAV` itself and is what
+ * the preservation guard checks. Everything in the app calls `navForScope` with an
+ * explicit owner flag, so the owner-only desks are never rendered for an admin or a
+ * member even though the full list still contains them.
+ */
+export function navFor(scope: boolean | NavScope): NavGroup[] {
+  if (scope === true) return NAV
+  const { holdcoWide, owner = false } = scopeOf(scope)
   return NAV.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !HOLDCO_ONLY.has(item.href)),
+    items: group.items.filter((item) => {
+      if (item.ownerOnly && !owner) return false
+      if (!holdcoWide && HOLDCO_ONLY.has(item.href)) return false
+      return true
+    }),
   })).filter((group) => group.items.length > 0)
 }
 
+/** The scope-aware form the rail, the console, the palette and the breadcrumbs use. */
+export function navForScope(scope: NavScope): NavGroup[] {
+  return navFor(scope)
+}
+
 /** Flat desk list, for the console, the palette and the breadcrumbs. */
-export function allNavItems(holdcoWide: boolean) {
-  return navFor(holdcoWide).flatMap((group) => group.items.map((item) => ({ ...item, group: group.group, groupId: group.id })))
+export function allNavItems(scope: boolean | NavScope) {
+  return navFor(scope).flatMap((group) => group.items.map((item) => ({ ...item, group: group.group, groupId: group.id })))
 }
 
 export interface Crumb {
@@ -202,7 +248,15 @@ export function crumbsFor(pathname: string): Crumb[] {
     trail.push({ href: "/operations/tasks", label: "Tasks" }, { href: pathname, label: "Task" })
     return trail
   }
-  const match = allNavItems(true)
+  if (pathname.startsWith("/front-office/") && pathname !== "/front-office/cards") {
+    // A card is reached from the board, so the trail names both.
+    trail.push({ href: "/front-office", label: "Front office" }, { href: pathname, label: "Card" })
+    return trail
+  }
+  // The trail is built for an owner session, because a trail is only rendered inside a
+  // page the gate has already admitted — and the only pages with an owner-only entry
+  // are owner pages.
+  const match = allNavItems({ holdcoWide: true, owner: true })
     .filter((item) => item.href !== "/" && (pathname === item.href || pathname.startsWith(`${item.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]
   if (match) {

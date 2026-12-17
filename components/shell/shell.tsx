@@ -41,10 +41,10 @@ function useHoldcoStyle() {
   return parseStyleSnapshot(snapshot)
 }
 
-function RailLinks({ onNavigate, holdcoWide, companyIds }: { onNavigate?: () => void; holdcoWide: boolean; companyIds: string[] | null }) {
+function RailLinks({ onNavigate, holdcoWide, owner, companyIds }: { onNavigate?: () => void; holdcoWide: boolean; owner: boolean; companyIds: string[] | null }) {
   const pathname = usePathname()
   const alerts = usePortfolio((state) => deriveAlerts(filterBook(state, companyIds), todayISO()).length)
-  const groups = useMemo(() => navFor(holdcoWide), [holdcoWide])
+  const groups = useMemo(() => navFor({ holdcoWide, owner }), [holdcoWide, owner])
   return (
     <nav className="flex flex-col gap-3 px-2 py-3">
       {groups.map((group) => (
@@ -89,6 +89,11 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
   const full = usePortfolio()
   const book = useMemo(() => filterBook(full, scope.companyIds), [full, scope.companyIds])
   const holdcoWide = scope.companyIds === null
+  /**
+   * The ratings wall is narrower than the company wall: only the holdco owner sees the
+   * front-office desks, in the rail, the console and the palette alike.
+   */
+  const owner = scope.role === "owner"
   const reset = usePortfolio((state) => state.reset)
   const setAsOf = usePortfolio((state) => state.setAsOf)
   const replyActivity = usePortfolio((state) => state.replyActivity)
@@ -262,7 +267,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="no-print hidden w-52 shrink-0 overflow-y-auto border-r border-border bg-sidebar lg:block">
-          <RailLinks holdcoWide={holdcoWide} companyIds={scope.companyIds} />
+          <RailLinks holdcoWide={holdcoWide} owner={owner} companyIds={scope.companyIds} />
         </aside>
         <main className="min-w-0 flex-1 overflow-auto">{children}</main>
       </div>
@@ -293,7 +298,7 @@ export function Shell({ children, scope }: { children: React.ReactNode; scope: S
             <SheetTitle className="font-mono text-xs tracking-[0.16em] text-amber">HOLDCO TERMINAL</SheetTitle>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <RailLinks onNavigate={() => setMenu(false)} holdcoWide={holdcoWide} companyIds={scope.companyIds} />
+            <RailLinks onNavigate={() => setMenu(false)} holdcoWide={holdcoWide} owner={owner} companyIds={scope.companyIds} />
           </div>
         </SheetContent>
       </Sheet>

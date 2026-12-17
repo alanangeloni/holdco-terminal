@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "cn"
-import { useIsHoldcoWide, useScopedBook } from "@/lib/scope"
+import { useIsHoldcoWide, useScope, useScopedBook } from "@/lib/scope"
 import { askHitFor, buildSearchIndex, searchAll, type SearchHit } from "@/lib/unified-search"
 
 /**
@@ -24,12 +24,14 @@ import { askHitFor, buildSearchIndex, searchAll, type SearchHit } from "@/lib/un
 export function SearchPalette({ onClose }: { onClose: () => void }) {
   const book = useScopedBook()
   const holdcoWide = useIsHoldcoWide()
+  const scope = useScope()
+  const owner = scope.role === "owner"
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement | null>(null)
 
-  const index = useMemo(() => buildSearchIndex(book, holdcoWide), [book, holdcoWide])
+  const index = useMemo(() => buildSearchIndex(book, holdcoWide, owner), [book, holdcoWide, owner])
   const ask = useMemo(() => askHitFor(query), [query])
   const groups = useMemo(() => searchAll(index, query, 60, ask ? [ask] : []), [index, query, ask])
   const flat = useMemo(() => groups.flatMap((group) => group.hits), [groups])

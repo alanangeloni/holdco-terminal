@@ -86,7 +86,7 @@ export function canSeeChannel(
   return canSeeCompany(principal, channel.companyId)
 }
 
-export type PageScope = "holdco" | "company" | "open"
+export type PageScope = "holdco" | "company" | "open" | "owner"
 
 /**
  * Which built-in screens a principal may open. `company` pages stay reachable for
@@ -147,12 +147,23 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   // because the gate cannot tell a company page from the rollup.
   "/books": "company",
   "/bi": "company",
+  // The front-office ratings desks are owner-only: narrower than holdco, because an
+  // admin is a person on the book and must never see that they are being graded.
+  "/front-office": "owner",
+  "/front-office/cards": "owner",
+  // The shared agent brain is a company desk: a member reads their own company's
+  // packet and the wall narrows it in `lib/brain/repo.ts`.
+  "/operations/agent-brain": "company",
 }
 
 export function pageScopeFor(pathname: string): PageScope {
   if (pathname.startsWith("/companies/")) return "company"
   if (pathname.startsWith("/holdings/")) return "holdco"
   if (pathname.startsWith("/operations/team/")) return "company"
+  // A card detail page and any future rating route are owner-only by prefix, so a new
+  // page under /front-office cannot be added without the gate covering it.
+  if (pathname === "/front-office" || pathname.startsWith("/front-office/")) return "owner"
+  if (pathname === "/ratings" || pathname.startsWith("/ratings/")) return "owner"
   const exact = PAGE_SCOPE[pathname]
   if (exact) return exact
   const prefix = Object.keys(PAGE_SCOPE)
@@ -164,6 +175,7 @@ export function pageScopeFor(pathname: string): PageScope {
 export function canOpenPage(principal: Principal, pathname: string) {
   const scope = pageScopeFor(pathname)
   if (scope === "open") return true
+  if (scope === "owner") return principal.role === "owner"
   if (scope === "holdco") return isHoldcoWide(principal)
   return true
 }

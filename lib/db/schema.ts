@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core"
 
 /**
  * The command center keeps its own tables next to the demo book. The book itself
@@ -147,3 +147,131 @@ export const opsMeta = pgTable("ops_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 })
+
+/* ------------------------------------------------------------------ */
+/* Front office: the owner-only rating system                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The owner's scout override for one seat.
+ *
+ * Kept apart from the telemetry on purpose: the computed OVR is never overwritten,
+ * so a card can show both readings side by side and a reader can see where the
+ * owner's judgement departs from the book. Every write is also logged in
+ * `fo_audit`, so an override is never a silent edit.
+ */
+export const scoutOverrides = pgTable(
+  "fo_scout_overrides",
+  {
+    subjectId: text("subject_id").primaryKey(),
+    scoutOvr: integer("scout_ovr").notNull(),
+    note: text("note").notNull().default(""),
+    createdByActorId: text("created_by_actor_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("fo_scout_overrides_created").on(table.createdAt)],
+)
+
+/** The rating audit trail: every scout override written, changed or cleared. */
+export const ratingAudit = pgTable(
+  "fo_rating_audit",
+  {
+    id: text("id").primaryKey(),
+    actorId: text("actor_id"),
+    kind: text("kind").notNull(),
+    subjectId: text("subject_id"),
+    message: text("message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("fo_rating_audit_created").on(table.createdAt), index("fo_rating_audit_subject").on(table.subjectId)],
+)
+
+/* ------------------------------------------------------------------ */
+/* The shared agent brain                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A structured handoff between an agent and a human, or between two agents.
+ *
+ * The existing `handoff` post kind is a message in a channel; this is the record
+ * behind it — who is handing what to whom, in which company, what is in the way, and
+ * whether it has been picked up. A handoff is open until the receiving seat resolves
+ * it, so a stuck handoff is visible rather than buried in a channel.
+ */
+export const brainHandoffs = pgTable(
+  "brain_handoffs",
+  {
+    id: text("id").primaryKey(),
+    fromActorId: text("from_actor_id"),
+    toActorId: text("to_actor_id"),
+    companyId: text("company_id"),
+    summary: text("summary").notNull(),
+    blockers: text("blockers").notNull().default(""),
+    status: text("status").notNull().default("open"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [index("brain_handoffs_company").on(table.companyId), index("brain_handoffs_status").on(table.status)],
+)
+
+/**
+ * The decision escalation queue.
+ *
+ * An agent or an operator raises a decision that needs owner sign-off. It sits in the
+ * queue until it is approved, rejected or deferred, and the outcome is written back
+ * with who decided and when, so the queue is a record and not an inbox.
+ */
+export const brainDecisions = pgTable(
+  "brain_decisions",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id"),
+    title: text("title").notNull(),
+    detail: text("detail").notNull().default(""),
+    raisedByActorId: text("raised_by_actor_id"),
+    status: text("status").notNull().default("pending"),
+    decidedByActorId: text("decided_by_actor_id"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("brain_decisions_company").on(table.companyId), index("brain_decisions_status").on(table.status)],
+)
+
+/** The event feed the brain broadcasts and the webhook config subscribes to. */
+export const brainEvents = pgTable(
+  "brain_events",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id"),
+    kind: text("kind").notNull(),
+    message: text("message").notNull(),
+    payload: text("payload").notNull().default("{}"),
+    actorId: text("actor_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("brain_events_created").on(table.createdAt), index("brain_events_company").on(table.companyId)],
+)
+
+/**
+ * A webhook subscription.
+ *
+ * Stored, not delivered: this is a demo book with no outbound network, so the
+ * subscription is a durable configuration a receiver could be pointed at. The desk
+ * says so in words rather than implying a delivery that never happens.
+ */
+export const brainSubscriptions = pgTable(
+  "brain_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    label: text("label").notNull(),
+    url: text("url").notNull(),
+    companyId: text("company_id"),
+    kinds: text("kinds").array().notNull().default([]),
+    active: boolean("active").notNull().default(true),
+    createdByActorId: text("created_by_actor_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("brain_subscriptions_company").on(table.companyId)],
+)

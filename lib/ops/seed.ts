@@ -694,7 +694,12 @@ export async function seedOps(force = false) {
 
 export async function ensureSeed() {
   try {
-    return await seedOps()
+    const result = await seedOps()
+    // The shared agent brain's demo data rides with the roster seed, so a fresh
+    // database has handoffs and decisions on the desk without a second step.
+    const { ensureBrainSeed } = await import("@/lib/brain/repo")
+    await ensureBrainSeed()
+    return result
   } catch {
     return { seeded: false }
   }
