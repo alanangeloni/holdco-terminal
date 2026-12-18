@@ -1,6 +1,6 @@
-import { WikiDesk } from "@/components/desks/firm-desks"
+import { WikiWorkspace } from "@/components/work/wiki-workspace"
 import { gate } from "@/lib/ops/gate"
 
 export default async function Page() {
-  return gate("/wiki", <WikiDesk />)
+  return gate("/wiki", <WikiWorkspace />)
 }

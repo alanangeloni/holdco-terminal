@@ -15,7 +15,7 @@ import { OPS_COMPANIES } from "@/lib/ops/companies"
 import type { Actor, Task, TaskComment, TaskPriority, TaskStatus } from "@/lib/ops/types"
 import { TASK_PRIORITIES, TASK_PRIORITY_LABEL, TASK_STATUSES, TASK_STATUS_LABEL } from "@/lib/ops/types"
 
-const BOARD: TaskStatus[] = ["backlog", "todo", "doing", "blocked", "done"]
+const BOARD: TaskStatus[] = ["backlog", "todo", "doing", "review", "blocked", "done"]
 const EMPTY_ACTORS: Actor[] = []
 const EMPTY_TASKS: Task[] = []
 
@@ -127,7 +127,7 @@ export function TasksPage({ focusTaskId }: { focusTaskId?: string } = {}) {
         </div>
 
         {view === "board" ? (
-          <div className="grid gap-2 lg:grid-cols-5">
+          <div className="grid gap-2 lg:grid-cols-6">
             {BOARD.map((status) => {
               const lane = grouped.get(status) ?? []
               return (

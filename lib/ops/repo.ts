@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import { getDb } from "@/lib/db/client"
-import { activity, agentTokens, channels, memberships, posts, taskComments, tasks, actors } from "@/lib/db/schema"
+import { activity, agentTokens, channels, docs, memberships, posts, subtasks, taskComments, tasks, actors } from "@/lib/db/schema"
 import {
   badRequest,
   canSeeChannel,
@@ -18,8 +18,10 @@ import {
   ACTOR_KINDS,
   ACTOR_STATUSES,
   POST_KINDS,
+  TASK_EFFORTS,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  DOC_KINDS,
   newId,
   nowIso,
   type AccessRole,
@@ -27,9 +29,13 @@ import {
   type ActorKind,
   type ActorStatus,
   type AgentPlatform,
+  type DocKind,
+  type DocRecord,
   type PostKind,
+  type Subtask,
   type Task,
   type TaskComment,
+  type TaskEffort,
   type TaskPriority,
   type TaskStatus,
   type Channel,
@@ -62,7 +68,19 @@ function actorRow(row: typeof actors.$inferSelect, companyIds: string[]): Actor 
   }
 }
 
-function taskRow(row: typeof tasks.$inferSelect): Task {
+function subtaskRow(row: typeof subtasks.$inferSelect): Subtask {
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    title: row.title,
+    done: row.done,
+    rank: row.rank,
+    createdAt: iso(row.createdAt) ?? nowIso(),
+    completedAt: iso(row.completedAt),
+  }
+}
+
+function taskRow(row: typeof tasks.$inferSelect, subtaskRows: Subtask[] = []): Task {
   return {
     id: row.id,
     title: row.title,
@@ -78,6 +96,12 @@ function taskRow(row: typeof tasks.$inferSelect): Task {
     createdAt: iso(row.createdAt) ?? nowIso(),
     updatedAt: iso(row.updatedAt) ?? nowIso(),
     completedAt: iso(row.completedAt),
+    effort: (TASK_EFFORTS.includes(row.effort as TaskEffort) ? row.effort : "M") as TaskEffort,
+    rank: row.rank,
+    tag: row.tag,
+    wikiPageId: row.wikiPageId,
+    kpiId: row.kpiId,
+    subtasks: subtaskRows.sort((left, right) => left.rank - right.rank || left.createdAt.localeCompare(right.createdAt)),
   }
 }
 
@@ -338,7 +362,22 @@ export async function listTasks(principal: Principal, filter: TaskFilter = {}) {
     .where(clauses.length ? and(...clauses) : undefined)
     .orderBy(desc(tasks.updatedAt))
     .limit(filter.limit ?? 400)
-  return rows.map(taskRow)
+  const byTask = await subtasksFor(rows.map((row) => row.id))
+  return rows.map((row) => taskRow(row, byTask.get(row.id) ?? []))
+}
+
+/** Every subtask for a set of task ids, grouped by task, in one round trip. */
+async function subtasksFor(taskIds: string[]) {
+  const map = new Map<string, Subtask[]>()
+  if (!taskIds.length) return map
+  const db = await getDb()
+  const rows = await db.select().from(subtasks).where(inArray(subtasks.taskId, taskIds)).orderBy(subtasks.rank)
+  for (const row of rows) {
+    const list = map.get(row.taskId) ?? []
+    list.push(subtaskRow(row))
+    map.set(row.taskId, list)
+  }
+  return map
 }
 
 export interface TaskInput {
@@ -350,6 +389,11 @@ export interface TaskInput {
   dueDate?: string | null
   assigneeActorId?: string | null
   blockedReason?: string
+  effort?: TaskEffort
+  rank?: number
+  tag?: string
+  wikiPageId?: string | null
+  kpiId?: string | null
 }
 
 function normaliseTaskInput(principal: Principal, input: TaskInput) {
@@ -360,6 +404,17 @@ function normaliseTaskInput(principal: Principal, input: TaskInput) {
   }
   if (input.status !== undefined && !TASK_STATUSES.includes(input.status)) throw badRequest("Unknown task status.")
   if (input.priority !== undefined && !TASK_PRIORITIES.includes(input.priority)) throw badRequest("Unknown priority.")
+  if (input.effort !== undefined && !TASK_EFFORTS.includes(input.effort)) throw badRequest("Unknown effort weight.")
+}
+
+/** The rank a new card takes at the end of its lane. */
+async function nextRank(companyId: string | null, status: TaskStatus) {
+  const db = await getDb()
+  const rows = await db
+    .select({ rank: tasks.rank })
+    .from(tasks)
+    .where(companyId ? and(eq(tasks.companyId, companyId), eq(tasks.status, status)) : eq(tasks.status, status))
+  return rows.reduce((max, row) => Math.max(max, row.rank), 0) + 1000
 }
 
 export async function createTask(principal: Principal, input: TaskInput) {
@@ -381,6 +436,11 @@ export async function createTask(principal: Principal, input: TaskInput) {
     assigneeActorId: input.assigneeActorId ?? null,
     createdByActorId: principal.actorId,
     blockedReason: input.blockedReason?.trim() ?? "",
+    effort: input.effort && TASK_EFFORTS.includes(input.effort) ? input.effort : "M",
+    rank: input.rank ?? (await nextRank(input.companyId ?? null, status)),
+    tag: input.tag?.trim() ?? "",
+    wikiPageId: input.wikiPageId ?? null,
+    kpiId: input.kpiId ?? null,
     createdAt: stamp,
     updatedAt: stamp,
     completedAt: status === "done" ? stamp : null,
@@ -399,7 +459,8 @@ export async function getTask(principal: Principal, id: string) {
   const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
   if (!row) throw notFound("That task is not on the board.")
   if (!canSeeCompany(principal, row.companyId)) throw forbidden("That task belongs to a company outside your access.")
-  return taskRow(row)
+  const map = await subtasksFor([id])
+  return taskRow(row, map.get(id) ?? [])
 }
 
 export async function updateTask(principal: Principal, id: string, input: TaskInput) {
@@ -417,6 +478,11 @@ export async function updateTask(principal: Principal, id: string, input: TaskIn
   if (input.dueDate !== undefined) patch.dueDate = input.dueDate
   if (input.assigneeActorId !== undefined) patch.assigneeActorId = input.assigneeActorId
   if (input.blockedReason !== undefined) patch.blockedReason = input.blockedReason.trim()
+  if (input.effort !== undefined) patch.effort = input.effort
+  if (input.rank !== undefined) patch.rank = input.rank
+  if (input.tag !== undefined) patch.tag = input.tag.trim()
+  if (input.wikiPageId !== undefined) patch.wikiPageId = input.wikiPageId
+  if (input.kpiId !== undefined) patch.kpiId = input.kpiId
   if (input.status !== undefined) {
     patch.status = input.status
     patch.completedAt = input.status === "done" ? new Date() : null
@@ -439,6 +505,110 @@ export async function updateTask(principal: Principal, id: string, input: TaskIn
     })
   }
   return next
+}
+
+/**
+ * Move a card to a lane and an index in one write.
+ *
+ * The move is resolved on the server from the lane the card will land in, so two
+ * operators dragging at once cannot both take the same rank: the midpoint is
+ * computed from what is stored, and a collision re-spaces the lane.
+ */
+export async function moveTask(principal: Principal, id: string, toStatus: TaskStatus, toIndex: number) {
+  const current = await getTask(principal, id)
+  if (!TASK_STATUSES.includes(toStatus)) throw badRequest("Unknown task status.")
+  const db = await getDb()
+  const laneRows = await db
+    .select()
+    .from(tasks)
+    .where(current.companyId ? and(eq(tasks.companyId, current.companyId), eq(tasks.status, toStatus)) : eq(tasks.status, toStatus))
+  const lane = laneRows
+    .filter((row) => row.id !== id)
+    .sort((left, right) => left.rank - right.rank || left.title.localeCompare(right.title))
+  const index = Math.max(0, Math.min(lane.length, Math.round(toIndex)))
+  const before = index > 0 ? lane[index - 1].rank : null
+  const after = index < lane.length ? lane[index].rank : null
+  let rank: number
+  if (before === null && after === null) rank = 1000
+  else if (before === null) rank = (after as number) - 1000
+  else if (after === null) rank = before + 1000
+  else if (after - before > 1) rank = before + Math.floor((after - before) / 2)
+  else {
+    // No integer between the neighbours: re-space the lane, then take the midpoint.
+    for (let cursor = 0; cursor < lane.length; cursor += 1) {
+      await db.update(tasks).set({ rank: (cursor + 1) * 1000 }).where(eq(tasks.id, lane[cursor].id))
+    }
+    rank = (index + 1) * 1000
+  }
+  const shipped = toStatus === "done" && current.status !== "done"
+  await db
+    .update(tasks)
+    .set({ status: toStatus, rank, updatedAt: new Date(), completedAt: shipped ? new Date() : toStatus !== "done" ? null : current.completedAt ? new Date(current.completedAt) : null })
+    .where(eq(tasks.id, id))
+  const next = await getTask(principal, id)
+  await logActivity(principal, {
+    kind: shipped ? "task.completed" : "task.status",
+    taskId: id,
+    companyId: next.companyId,
+    message: shipped ? `“${next.title}” shipped.` : `“${next.title}” moved to ${toStatus}.`,
+  })
+  return next
+}
+
+/** Bulk lane change, for the spreadsheet's multi-select. */
+export async function moveTasks(principal: Principal, ids: string[], toStatus: TaskStatus) {
+  const moved: Task[] = []
+  for (const id of ids) moved.push(await moveTask(principal, id, toStatus, 1_000_000))
+  return moved
+}
+
+/* ------------------------------------------------------------------ */
+/* Subtasks                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function addSubtask(principal: Principal, taskId: string, title: string) {
+  const task = await getTask(principal, taskId)
+  const text = title.trim()
+  if (!text) throw badRequest("A checklist item needs a title.")
+  const db = await getDb()
+  const id = newId("st")
+  const rows = await db.select({ rank: subtasks.rank }).from(subtasks).where(eq(subtasks.taskId, taskId))
+  const rank = rows.reduce((max, row) => Math.max(max, row.rank), 0) + 1000
+  await db.insert(subtasks).values({ id, taskId, title: text, rank })
+  await logActivity(principal, { kind: "task.status", taskId, companyId: task.companyId, message: `Added a checklist item to “${task.title}”.` })
+  return getTask(principal, taskId)
+}
+
+export async function toggleSubtask(principal: Principal, taskId: string, subtaskId: string, done?: boolean) {
+  await getTask(principal, taskId)
+  const db = await getDb()
+  const [row] = await db.select().from(subtasks).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId)))
+  if (!row) throw notFound("That checklist item is not on this card.")
+  const next = done ?? !row.done
+  await db.update(subtasks).set({ done: next, completedAt: next ? new Date() : null }).where(eq(subtasks.id, subtaskId))
+  return getTask(principal, taskId)
+}
+
+export async function updateSubtask(principal: Principal, taskId: string, subtaskId: string, input: { title?: string; rank?: number }) {
+  await getTask(principal, taskId)
+  const db = await getDb()
+  const [row] = await db.select().from(subtasks).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId)))
+  if (!row) throw notFound("That checklist item is not on this card.")
+  const patch: Partial<typeof subtasks.$inferInsert> = {}
+  if (input.title !== undefined) {
+    if (!input.title.trim()) throw badRequest("A checklist item needs a title.")
+    patch.title = input.title.trim()
+  }
+  if (input.rank !== undefined) patch.rank = input.rank
+  if (Object.keys(patch).length) await db.update(subtasks).set(patch).where(eq(subtasks.id, subtaskId))
+  return getTask(principal, taskId)
+}
+
+export async function deleteSubtask(principal: Principal, taskId: string, subtaskId: string) {
+  await getTask(principal, taskId)
+  const db = await getDb()
+  await db.delete(subtasks).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId)))
+  return getTask(principal, taskId)
 }
 
 export async function commentTask(principal: Principal, taskId: string, body: string) {
@@ -741,4 +911,143 @@ export async function revokeAgentToken(principal: Principal, id: string) {
   await db.update(agentTokens).set({ revokedAt: new Date(), revoked: true }).where(eq(agentTokens.id, id))
   await logActivity(principal, { kind: "token.revoked", actorId: row.actorId, message: `Revoked token ${row.prefix}…` })
   return { id, revoked: true }
+}
+
+/* ------------------------------------------------------------------ */
+/* Live block docs                                                     */
+/* ------------------------------------------------------------------ */
+
+function docRow(row: typeof docs.$inferSelect): DocRecord {
+  return {
+    id: row.id,
+    companyId: row.companyId,
+    kind: (DOC_KINDS.includes(row.kind as DocKind) ? row.kind : "brief") as DocKind,
+    title: row.title,
+    body: row.body,
+    parentId: row.parentId,
+    template: row.template,
+    pinned: row.pinned,
+    createdByActorId: row.createdByActorId,
+    createdAt: iso(row.createdAt) ?? nowIso(),
+    updatedAt: iso(row.updatedAt) ?? nowIso(),
+    archivedAt: iso(row.archivedAt),
+  }
+}
+
+export interface DocFilter {
+  companyId?: string | null
+  kind?: DocKind
+  includeArchived?: boolean
+  limit?: number
+}
+
+/**
+ * Every doc the principal may read.
+ *
+ * A member reads only their own companies' docs. A holdco-level doc (`companyId`
+ * null) reaches a holdco-wide session only, exactly as a holdco-level task does,
+ * so the Master View can carry a shared page without leaking it to a member.
+ */
+export async function listDocs(principal: Principal, filter: DocFilter = {}) {
+  const db = await getDb()
+  const scope = companyScope(principal)
+  const clauses = []
+  if (scope !== null) {
+    if (scope.length === 0) return []
+    clauses.push(inArray(docs.companyId, scope))
+  }
+  if (filter.companyId !== undefined && filter.companyId !== null) {
+    if (!canSeeCompany(principal, filter.companyId)) throw forbidden("That company is outside your access.")
+    clauses.push(eq(docs.companyId, filter.companyId))
+  }
+  if (filter.kind) clauses.push(eq(docs.kind, filter.kind))
+  if (!filter.includeArchived) clauses.push(isNull(docs.archivedAt))
+  const rows = await db
+    .select()
+    .from(docs)
+    .where(clauses.length ? and(...clauses) : undefined)
+    .orderBy(desc(docs.pinned), desc(docs.updatedAt))
+    .limit(filter.limit ?? 300)
+  return rows.map(docRow)
+}
+
+export async function getDoc(principal: Principal, id: string) {
+  const db = await getDb()
+  const [row] = await db.select().from(docs).where(eq(docs.id, id))
+  if (!row) throw notFound("That page is not in the book.")
+  if (!canSeeCompany(principal, row.companyId)) throw forbidden("That page belongs to a company outside your access.")
+  return docRow(row)
+}
+
+export interface DocInput {
+  title?: string
+  body?: string
+  companyId?: string | null
+  kind?: DocKind
+  parentId?: string | null
+  template?: string
+  pinned?: boolean
+}
+
+function normaliseDocInput(principal: Principal, input: DocInput) {
+  if (input.companyId) {
+    if (!canSeeCompany(principal, input.companyId)) throw forbidden("That company is outside your access.")
+  } else if (!isHoldcoWide(principal)) {
+    throw forbidden("A holdco-wide page is limited to holdco owners and admins.")
+  }
+  if (input.kind !== undefined && !DOC_KINDS.includes(input.kind)) throw badRequest("Unknown page kind.")
+}
+
+export async function createDoc(principal: Principal, input: DocInput) {
+  const title = input.title?.trim()
+  if (!title) throw badRequest("A page needs a title.")
+  normaliseDocInput(principal, input)
+  const db = await getDb()
+  const id = newId("dc")
+  const stamp = new Date()
+  await db.insert(docs).values({
+    id,
+    companyId: input.companyId ?? null,
+    kind: input.kind && DOC_KINDS.includes(input.kind) ? input.kind : "brief",
+    title,
+    body: input.body ?? "",
+    parentId: input.parentId ?? null,
+    template: input.template ?? "",
+    pinned: Boolean(input.pinned),
+    createdByActorId: principal.actorId,
+    createdAt: stamp,
+    updatedAt: stamp,
+  })
+  await logActivity(principal, { kind: "note", companyId: input.companyId ?? null, message: `Wrote “${title}”.` })
+  return getDoc(principal, id)
+}
+
+export async function updateDoc(principal: Principal, id: string, input: DocInput) {
+  const current = await getDoc(principal, id)
+  if (input.companyId !== undefined && input.companyId !== current.companyId) {
+    if (!canSeeCompany(principal, input.companyId)) throw forbidden("That company is outside your access.")
+  }
+  normaliseDocInput(principal, { ...input, companyId: input.companyId === undefined ? current.companyId : input.companyId })
+  const db = await getDb()
+  const patch: Partial<typeof docs.$inferInsert> = { updatedAt: new Date() }
+  if (input.title !== undefined) {
+    if (!input.title.trim()) throw badRequest("A page needs a title.")
+    patch.title = input.title.trim()
+  }
+  if (input.body !== undefined) patch.body = input.body
+  if (input.companyId !== undefined) patch.companyId = input.companyId
+  if (input.kind !== undefined) patch.kind = input.kind
+  if (input.parentId !== undefined) patch.parentId = input.parentId
+  if (input.template !== undefined) patch.template = input.template
+  if (input.pinned !== undefined) patch.pinned = input.pinned
+  await db.update(docs).set(patch).where(eq(docs.id, id))
+  return getDoc(principal, id)
+}
+
+export async function archiveDoc(principal: Principal, id: string, archived: boolean) {
+  const current = await getDoc(principal, id)
+  const db = await getDb()
+  await db.update(docs).set({ archivedAt: archived ? new Date() : null, updatedAt: new Date() }).where(eq(docs.id, id))
+  await logActivity(principal, { kind: "note", companyId: current.companyId, message: `${archived ? "Archived" : "Restored"} “${current.title}”.` })
+  return getDoc(principal, id)
 }

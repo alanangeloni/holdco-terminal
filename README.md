@@ -221,6 +221,43 @@ Allocation figures are derived in `lib/alloc.ts` from the ask, the company's clo
 
 `lib/missions.ts` builds the **daily priority queue** the same way: one item per real record, carrying the action that resolves it, the points it pays, and the weight that orders the queue. It is explicitly *desk telemetry*, kept apart from every financial figure — the book's numbers are never touched by the scoreboard. Clearing an item writes to the record it names first (a task to `done`, a close check to ticked, a routine advanced) and only then pays the points. The desk's own state — cleared items, streak, lifetime, points, focus minutes and the Analyst-to-Partner progression — lives under `holdco-operator-v1`, bucketed by actor, so two people on one browser do not share a streak and a book reset never touches it.
 
+### The work desk and the live docs
+
+`/work` is one task database read four ways, and `/wiki` is a block editor whose
+live blocks read that same database. Both are server-backed: the board, the
+roster, the pages and the metrics all come from `/api/ops/workspace`, built from
+the principal and never from a request body.
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Execution readout | `/work` | Velocity 0–100 in five capped bands, a momentum grade, the Lock-In streak, the weekly shipped-XP bar, and the live lane counts. A ship pulses the strip green once. |
+| Company execution leaderboard | `/work`, owner only | Every operating company ranked on completion, on-time delivery, velocity and zero-blocker uptime. `null` for a member — the Master View is the owner's. |
+| Board | `/work`, `1` | Pointer drag across five lanes and reorder inside one. Sparse ranks, so a drop rewrites one row; a WIP badge reads amber at the limit and red past it. `+ Quick add` in every lane. |
+| Sprint backlog | `/work`, `2` | Grouped by lane, company, owner or priority. `J`/`K` walk, `Space` ships, `N` adds. |
+| Spreadsheet | `/work`, `3` | Every cell is an editor; every column sorts; multi-select acts in bulk. |
+| Roadmap | `/work`, `4` | Bars on a real date axis with a today hairline and red overdue bars, grouped by company or tag. |
+| Inspector | any card | Right-side drawer: lane, priority, company, owner, date, effort, blocker, a subtask checklist with a live bar, notes, a linked page, and the card's activity. |
+| Lock-In | `Shift L`, or the readout | On the work desk it is the session overlay: pick three needle-movers, run a 25/50/90 timer, ship cards and tick subtasks, then read the recap. Every other desk keeps the queue stage. |
+| Live Block Docs | `/wiki` | `/` opens the block menu: headings, prose, callouts, checklists, lists, dividers, tables, code, and the three live blocks. Drag or Alt+arrow reorders a block. |
+| `/kpi` | any page | A live strip: MRR, cash, runway and net margin from the closed month, plus the shipped and velocity readings. Bound to a company, it reads that company's statement. |
+| `/board` | any page | A live mini Kanban, filterable to a company and a tag. |
+| `/metric` | any page | One live figure inline, so a memo cannot go stale. |
+| Templates | `/wiki` | SOP, Product Spec, Weekly Executive Review, Deal Memo, Meeting Notes. |
+
+The points model is one number, and it is derived: `lib/ops/work-engine.ts` sets
+what a ship pays by effort weight, and `lib/ops/execution.ts` turns the board into
+the velocity reading, the streak and the leaderboard. Nothing is stored twice, so
+the readout cannot drift from the work it describes.
+
+`lib/ops/work-engine.test.ts`, `lib/ops/execution.test.ts` and `lib/ops/doc.test.ts`
+cover the drop rules, the rank rewrite, the WIP readings, the points, the score,
+the streak, the leaderboard, and the parse/serialize round trip.
+`lib/ops/workspace.test.ts` proves the wall over the real routes: a member's
+payload carries only their own company's cards and pages, never the leaderboard,
+and a holdco-level page or task never reaches them. `lib/ops/zero-blue.test.ts`
+holds the colour rule across every new surface — no blue or cyan utility, and no
+literal outside the palette.
+
 ### The HUD wall
 
 The HUD is settled on the server too. `/api/ops/hud` builds the whole payload — health, pulse, radar, priority queue, feed — from the principal, narrowing the book with `lib/narrow.ts` (the same `filterBook` the browser uses) and reading the board and roster through `lib/ops/repo`, which already narrows on the same principal. There is no company parameter: the scope is the session's.

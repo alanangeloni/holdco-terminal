@@ -4,8 +4,10 @@ export type ActorKind = "human" | "agent"
 export type AccessRole = "owner" | "admin" | "member"
 export type ActorStatus = "active" | "idle" | "blocked" | "offline"
 export type AgentPlatform = "grok-bot" | "muse" | "other"
-export type TaskStatus = "backlog" | "todo" | "doing" | "blocked" | "done"
+export type TaskStatus = "backlog" | "todo" | "doing" | "review" | "blocked" | "done"
 export type TaskPriority = "low" | "normal" | "high" | "urgent"
+/** The effort weight a card carries. It sets the points a ship pays. */
+export type TaskEffort = "XS" | "S" | "M" | "L" | "XL"
 export type ChannelKind = "channel" | "thread"
 export type PostKind = "post" | "status" | "handoff"
 
@@ -13,8 +15,9 @@ export const ACTOR_KINDS: ActorKind[] = ["human", "agent"]
 export const ACCESS_ROLES: AccessRole[] = ["owner", "admin", "member"]
 export const ACTOR_STATUSES: ActorStatus[] = ["active", "idle", "blocked", "offline"]
 export const AGENT_PLATFORMS: AgentPlatform[] = ["grok-bot", "muse", "other"]
-export const TASK_STATUSES: TaskStatus[] = ["backlog", "todo", "doing", "blocked", "done"]
+export const TASK_STATUSES: TaskStatus[] = ["backlog", "todo", "doing", "review", "blocked", "done"]
 export const TASK_PRIORITIES: TaskPriority[] = ["low", "normal", "high", "urgent"]
+export const TASK_EFFORTS: TaskEffort[] = ["XS", "S", "M", "L", "XL"]
 export const POST_KINDS: PostKind[] = ["post", "status", "handoff"]
 
 export const PLATFORM_LABEL: Record<AgentPlatform, string> = {
@@ -32,17 +35,43 @@ export const STATUS_LABEL: Record<ActorStatus, string> = {
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   backlog: "Backlog",
-  todo: "To do",
-  doing: "Doing",
+  todo: "Up next",
+  doing: "In progress",
+  review: "In review",
   blocked: "Blocked",
-  done: "Done",
+  done: "Shipped",
 }
 
 export const TASK_PRIORITY_LABEL: Record<TaskPriority, string> = {
-  low: "Low",
-  normal: "Normal",
-  high: "High",
-  urgent: "Urgent",
+  low: "P3",
+  normal: "P2",
+  high: "P1",
+  urgent: "P0",
+}
+
+/** The executive reading of a priority: P0 is the one that cannot wait. */
+export const TASK_PRIORITY_RANK: Record<TaskPriority, number> = {
+  urgent: 0,
+  high: 1,
+  normal: 2,
+  low: 3,
+}
+
+/** Points a ship pays, by effort weight. A blocker cleared pays the same as a ship. */
+export const EFFORT_XP: Record<TaskEffort, number> = {
+  XS: 3,
+  S: 5,
+  M: 8,
+  L: 13,
+  XL: 21,
+}
+
+export const EFFORT_LABEL: Record<TaskEffort, string> = {
+  XS: "XS",
+  S: "S",
+  M: "M",
+  L: "L",
+  XL: "XL",
 }
 
 export const POST_KIND_LABEL: Record<PostKind, string> = {
@@ -84,6 +113,27 @@ export interface Task {
   sourcePostId: string | null
   createdAt: string
   updatedAt: string
+  completedAt: string | null
+  /** Effort weight, which sets the points a ship pays. */
+  effort: TaskEffort
+  /** Order inside a status lane. Lower sorts first. */
+  rank: number
+  /** Tag the board can filter on, e.g. the initiative a card belongs to. */
+  tag: string
+  /** The `/wiki` page this card is documented on, when there is one. */
+  wikiPageId: string | null
+  /** The KPI this card moves, when it names one. */
+  kpiId: string | null
+  subtasks: Subtask[]
+}
+
+export interface Subtask {
+  id: string
+  taskId: string
+  title: string
+  done: boolean
+  rank: number
+  createdAt: string
   completedAt: string | null
 }
 
@@ -159,6 +209,33 @@ export interface AgentTokenSummary {
   createdAt: string
   lastUsedAt: string | null
   revokedAt: string | null
+}
+
+export type DocKind = "brief" | "meeting" | "decision" | "sop"
+
+export const DOC_KINDS: DocKind[] = ["brief", "meeting", "decision", "sop"]
+
+export const DOC_KIND_LABEL: Record<DocKind, string> = {
+  brief: "Brief",
+  meeting: "Meeting",
+  decision: "Decision",
+  sop: "SOP",
+}
+
+/** A live block document. The body is the serialized block list. */
+export interface DocRecord {
+  id: string
+  companyId: string | null
+  kind: DocKind
+  title: string
+  body: string
+  parentId: string | null
+  template: string
+  pinned: boolean
+  createdByActorId: string | null
+  createdAt: string
+  updatedAt: string
+  archivedAt: string | null
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
