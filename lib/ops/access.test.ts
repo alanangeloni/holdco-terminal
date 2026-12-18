@@ -67,11 +67,21 @@ describe("channel walls", () => {
 
 describe("page walls", () => {
   it("classifies the rollup desks as holdco-only", () => {
-    for (const path of ["/owner", "/demand", "/week", "/capital", "/ideas", "/holdings", "/treasury", "/reports"]) {
+    for (const path of ["/owner", "/demand", "/week", "/capital", "/ideas", "/holdings", "/treasury", "/board-pack"]) {
       expect(pageScopeFor(path)).toBe("holdco")
       expect(canOpenPage(owner, path)).toBe(true)
       expect(canOpenPage(member, path)).toBe(false)
     }
+  })
+
+  it("lets a member into the report studio for their own company", () => {
+    // The studio is a company page: a member opens it for their own company, and the
+    // server refuses the holdco scope inside it. The printable board pack, which
+    // rolls every company up, stays holdco-only.
+    expect(pageScopeFor("/reports")).toBe("company")
+    expect(canOpenPage(member, "/reports")).toBe(true)
+    expect(canOpenPage(owner, "/reports")).toBe(true)
+    expect(canOpenPage(member, "/board-pack")).toBe(false)
   })
 
   it("lets a member into the company books and the command center", () => {

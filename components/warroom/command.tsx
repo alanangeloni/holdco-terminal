@@ -145,6 +145,13 @@ export function WarRoom() {
                 </button>
               ))}
             </div>
+            <Link
+              href="/reports?template=equity-research"
+              className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber/50 hover:text-amber"
+              title="Open the report studio"
+            >
+              Export PDF
+            </Link>
             <LockInButton />
             <OpsLink href="/operations/who">Team board</OpsLink>
           </div>

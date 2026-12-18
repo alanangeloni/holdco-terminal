@@ -119,7 +119,11 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/wiki": "company",
   "/corporate": "company",
   "/scorecard": "company",
-  "/reports": "holdco",
+  // The printable board pack rolls every company up, so it stays holdco-only. The
+  // report studio at /reports is a company page: a member opens it for their own
+  // company, and the server refuses the holdco scope inside the studio.
+  "/board-pack": "holdco",
+  "/reports": "company",
   "/styles": "open",
   "/operations/team": "company",
   "/operations/who": "company",

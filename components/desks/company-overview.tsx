@@ -89,6 +89,13 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <BiAskButton question={`How is ${company.name} doing this close?`} />
+            <Link
+              href={`/reports?scope=${company.id}&template=equity-research`}
+              className="border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:border-amber/50 hover:text-amber"
+              title="Open the report studio for this company"
+            >
+              Export PDF
+            </Link>
             <EditButton collection="work" companyId={company.id} size="sm" variant="outline" label="Add task" onClick={() => setSheet({ kind: "work", record: null })} />
             <EditButton collection="meetings" companyId={company.id} size="sm" variant="outline" label="Log decision" onClick={() => setSheet({ kind: "meetings", record: null })} />
             <EditButton collection="kpis" companyId={company.id} size="sm" variant="outline" label="Add KPI" onClick={() => setSheet({ kind: "kpis", record: null })} />
