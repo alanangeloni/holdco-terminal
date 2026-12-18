@@ -67,7 +67,14 @@ export const FAMILIES: DeskFamily[] = [
       "/front-office/cards",
     ],
   },
-  { id: "corporate", label: "Corporate", tabs: ["/corporate", "/meetings"] },
+  {
+    id: "corporate",
+    label: "Corporate",
+    // The report studio and the printable pack sit beside the record they are built
+    // from. `/board-pack` is holdco-only, so `familyTabs` drops it for a member while
+    // keeping the studio, which a member opens for their own company.
+    tabs: ["/corporate", "/meetings", "/reports", "/board-pack", "/documents", "/wiki", "/bi"],
+  },
 ]
 
 const GROUP_IDS = new Set<string>(NAV.map((group) => group.id))
