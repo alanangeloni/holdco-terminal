@@ -56,6 +56,30 @@ describe("the desk families", () => {
     expect(all.length).toBe(new Set(all).size)
   })
 
+  it("puts the capital and deals desks in their sections' strips", () => {
+    // `FAMILIES` is a curated set of lateral moves, not an exhaustive list — a few
+    // desks (collab, team, activity, hiring, kpis) are deliberately rail-only. So the
+    // guard is the desks this pass added: each must be reachable from the strip of the
+    // section it sits in, or it lands in the rail and the palette while being invisible
+    // one click away.
+    const portfolio = FAMILIES.find((family) => family.id === "portfolio")!
+    const portfolioTabs = hrefs(familyTabs(portfolio, OWNER))
+    expect(portfolioTabs).toContain("/deals")
+    // It must sit beside the other portfolio desks, not at the end of the list.
+    expect(portfolioTabs.indexOf("/deals")).toBeGreaterThan(portfolioTabs.indexOf("/holdings"))
+    expect(portfolioTabs.indexOf("/deals")).toBeLessThan(portfolioTabs.indexOf("/ideas"))
+
+    const money = FAMILIES.find((family) => family.id === "money")!
+    expect(hrefs(familyTabs(money, OWNER))).toContain("/capital")
+  })
+
+  it("drops the deals strip from a company member's portfolio", () => {
+    const portfolio = FAMILIES.find((family) => family.id === "portfolio")!
+    const tabs = hrefs(familyTabs(portfolio, MEMBER))
+    expect(tabs).not.toContain("/deals")
+    expect(tabs).not.toContain("/investments")
+  })
+
   it("resolves the family and the section a desk sits in", () => {
     expect(familyForPath("/books")?.id).toBe("money")
     expect(familyForPath("/books/c/c_vesper")?.id).toBe("money")
