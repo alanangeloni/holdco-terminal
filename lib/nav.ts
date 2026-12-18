@@ -72,6 +72,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/holdings", code: "HLD", label: "Holdings", hint: "Who owns whom, and the rollup" },
       { href: "/investments", code: "NW", label: "Portfolio & NAV", hint: "Total HoldCo NAV, every sleeve, every mark" },
+      { href: "/deals", code: "M&A", label: "Deals & incubation", hint: "The acquisition pipeline and the studio" },
       { href: "/ideas", code: "ORI", label: "Origination", hint: "Bets under research, and the ones that were killed" },
       { href: "/demand", code: "DMD", label: "Customer's math", hint: "Concentration, retention, and the close memo" },
     ],
@@ -85,7 +86,6 @@ export const NAV: NavGroup[] = [
       { href: "/treasury", code: "CSH", label: "Treasury", hint: "Cash, debt, loans, runway" },
       { href: "/owner", code: "OWN", label: "Owner's math", hint: "Owner earnings on capital employed" },
       { href: "/capital", code: "CAP", label: "Capital", hint: "Allocate the next dollar" },
-      { href: "/deals", code: "M&A", label: "Deals & incubation", hint: "The acquisition pipeline and the studio" },
       { href: "/scenarios", code: "SCN", label: "Scenarios", hint: "Labeled what-ifs over the closed month" },
       { href: "/customers", code: "CUS", label: "Customers", hint: "Invoices, aging, and who owes what" },
       { href: "/vendors", code: "VEN", label: "Vendors", hint: "Bills, aging, and the cost mix" },
