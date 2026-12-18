@@ -14,6 +14,7 @@ const RETARGET: Record<string, (companyId: string) => string> = {
   "/treasury": (id) => `/companies/${id}?tab=treasury`,
   "/reports": (id) => `/companies/${id}?tab=statements`,
   "/capital": (id) => `/companies/${id}`,
+  "/deals": (id) => `/companies/${id}`,
   "/holdings": (id) => `/companies/${id}`,
   "/scorecard": (id) => `/companies/${id}?tab=scorecard`,
 }
@@ -38,9 +39,10 @@ const SAFE = new Map<string, string>([
   ["/treasury", "/financials"],
   ["/reports", "/financials"],
   ["/capital", "/"],
+  ["/deals", "/"],
   ["/holdings", "/"],
   ["/books", "/"],
 ])
 
 /** Desks only a holdco owner or admin may open. */
-export const HOLDCO_ONLY_PATHS = new Set(["/owner", "/treasury", "/reports", "/capital", "/holdings", "/books"])
+export const HOLDCO_ONLY_PATHS = new Set(["/owner", "/treasury", "/reports", "/capital", "/deals", "/holdings", "/books"])

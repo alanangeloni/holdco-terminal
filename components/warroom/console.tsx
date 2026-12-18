@@ -98,6 +98,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
       // The analyst opens in place rather than navigating, so it works from any desk.
       { id: "bi:ask", label: "Ask the BI analyst", hint: "charts, comparisons, citations", keys: "⇧⌘B", run: () => { onClose(); openBiDesk() } },
       ...(holdcoWide ? [{ id: "go:capital", label: "Allocate the next dollar", hint: "capital allocation", run: () => go("/capital") }] : []),
+      ...(holdcoWide ? [{ id: "go:deals", label: "Open the deal pipeline", hint: "acquisitions and incubation", run: () => go("/deals") }] : []),
       { id: "go:switch", label: "Switch operator", hint: "demo session", run: () => go("/switch") },
       { id: "go:styles", label: "Change the look", hint: "every style", run: () => go("/styles") },
     ]

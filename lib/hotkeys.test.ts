@@ -37,6 +37,23 @@ describe("the hotkey table", () => {
     expect(DESK_JUMPS.filter((row) => row.href === "/investments")).toHaveLength(1)
   })
 
+  it("keeps the capital and deals jumps on distinct, documented letters", () => {
+    // The two desks this pass added. `a` was already the allocation jump; `m` is the
+    // one letter that names the acquisition desk without colliding with anything —
+    // including `n` (portfolio) and `p` (reports), which landed in the same window.
+    const capital = DESK_JUMPS.find((row) => row.href === "/capital")
+    const deals = DESK_JUMPS.find((row) => row.href === "/deals")
+    expect(capital?.key).toBe("a")
+    expect(deals?.key).toBe("m")
+    expect(capital?.key).not.toBe(deals?.key)
+    // And no other desk has claimed `m`.
+    expect(DESK_JUMPS.filter((row) => row.key === "m")).toHaveLength(1)
+    // Every jump letter is a single lowercase character the shell can match.
+    for (const row of DESK_JUMPS) {
+      expect(row.key).toMatch(/^[a-z]$/)
+    }
+  })
+
   it("waits long enough for a second key but not so long it surprises", () => {
     expect(JUMP_WINDOW_MS).toBeGreaterThanOrEqual(600)
     expect(JUMP_WINDOW_MS).toBeLessThanOrEqual(1500)

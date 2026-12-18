@@ -26,6 +26,7 @@ export const DESK_JUMPS: { key: string; href: string; label: string }[] = [
   { key: "r", href: "/brief", label: "Daily brief" },
   { key: "t", href: "/operations/tasks", label: "Tasks" },
   { key: "a", href: "/capital", label: "Allocation" },
+  { key: "m", href: "/deals", label: "M&A and incubation" },
   { key: "h", href: "/holdings", label: "Holdings" },
   { key: "n", href: "/investments", label: "Portfolio & NAV" },
   { key: "p", href: "/reports", label: "Reports studio" },
