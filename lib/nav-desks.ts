@@ -52,7 +52,7 @@ export const FAMILIES: DeskFamily[] = [
     label: "Money",
     tabs: ["/financials", "/treasury", "/books", "/capital", "/scenarios", "/owner", "/customers", "/vendors"],
   },
-  { id: "operations", label: "Operations", tabs: ["/work", "/routines", "/assets", "/audience", "/audit"] },
+  { id: "operations", label: "Operations", tabs: ["/work", "/crm", "/routines", "/assets", "/audience", "/audit"] },
   {
     id: "people",
     label: "People & Agents",
