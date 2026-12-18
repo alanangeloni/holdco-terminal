@@ -78,12 +78,18 @@ export async function createInvoiceAction(_state: ActionState, data: FormData): 
     const quantities = data.getAll("lineQty").map(String)
     const prices = data.getAll("linePrice").map(String)
     const accounts = data.getAll("lineAccount").map(String)
+    const taxRates = data.getAll("lineTaxRate").map(String)
+    const itemIds = data.getAll("lineItem").map(String)
+    const classIds = data.getAll("lineClass").map(String)
     const lines = descriptions
       .map((description, index) => ({
         description,
         qty: Number(quantities[index] || 0),
         unitPrice: toMinor(prices[index] || "0"),
         accountId: accounts[index] || null,
+        taxRateId: taxRates[index] || null,
+        itemId: itemIds[index] || null,
+        classId: classIds[index] || null,
       }))
       .filter((line) => line.description && line.qty > 0)
     if (!lines.length) throw badRequest("Add at least one line with a description and a quantity.")
@@ -685,9 +691,438 @@ export async function postDraftRow(data: FormData): Promise<void> {
   refresh(companyId)
 }
 
+export async function createRecurringAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const kind = (text(data, "kind") || "invoice") as "invoice" | "bill" | "journal"
+    const amount = moneyField(data, "amount")
+    const description = text(data, "description") || "Recurring line"
+    const payload: Record<string, unknown> = { memo: text(data, "memo") || text(data, "name") }
+    if (kind === "invoice") {
+      if (!text(data, "customerId")) throw badRequest("A recurring invoice needs a customer.")
+      payload.customerId = text(data, "customerId")
+      payload.lines = [{ description, qty: 1, unitPrice: amount }]
+    } else if (kind === "bill") {
+      if (!text(data, "vendorId")) throw badRequest("A recurring bill needs a vendor.")
+      payload.vendorId = text(data, "vendorId")
+      payload.lines = [{ description, qty: 1, unitPrice: amount, accountId: text(data, "accountId") || "" }]
+    } else {
+      const debit = text(data, "journalDebitAccountId")
+      const credit = text(data, "journalCreditAccountId")
+      if (!debit || !credit || amount <= 0) throw badRequest("A recurring journal needs both accounts and an amount.")
+      payload.journalLines = [
+        { accountId: debit, debit: amount },
+        { accountId: credit, credit: amount },
+      ]
+    }
+    const { createRecurring } = await import("@/lib/books/operations")
+    await createRecurring(principal, companyId, {
+      kind,
+      name: text(data, "name"),
+      frequency: (text(data, "frequency") || "monthly") as "weekly" | "monthly" | "quarterly" | "yearly",
+      nextDate: text(data, "nextDate"),
+      payload: payload as never,
+    })
+    refresh(companyId)
+    return { ok: true, message: `Recurring ${kind} template saved.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
 export async function runRecurringRow(data: FormData): Promise<void> {
   const principal = await acting()
   const { runRecurring } = await import("@/lib/books/operations")
   await runRecurring(principal, String(data.get("companyId")), String(data.get("recurringId")))
   refresh(String(data.get("companyId")))
+}
+
+export async function applyRulesRow(data: FormData): Promise<void> {
+  const principal = await acting()
+  const { applyRulesToQueue } = await import("@/lib/books/banking")
+  await applyRulesToQueue(principal, String(data.get("companyId")), String(data.get("bankAccountId") ?? "") || undefined)
+  refresh(String(data.get("companyId")))
+}
+
+export async function convertPurchaseOrderRow(data: FormData): Promise<void> {
+  const principal = await acting()
+  const { convertPurchaseOrderToBill } = await import("@/lib/books/expenses")
+  await convertPurchaseOrderToBill(principal, String(data.get("companyId")), String(data.get("poId")))
+  refresh(String(data.get("companyId")))
+}
+
+export async function convertEstimateRow(data: FormData): Promise<void> {
+  const principal = await acting()
+  const { convertEstimateToInvoice } = await import("@/lib/books/sales")
+  await convertEstimateToInvoice(principal, String(data.get("companyId")), String(data.get("estimateId")))
+  refresh(String(data.get("companyId")))
+}
+
+export async function setEstimateStatusRow(data: FormData): Promise<void> {
+  const principal = await acting()
+  const { setEstimateStatus } = await import("@/lib/books/sales")
+  await setEstimateStatus(principal, String(data.get("companyId")), String(data.get("estimateId")), String(data.get("status")) as "draft" | "sent" | "accepted" | "declined")
+  refresh(String(data.get("companyId")))
+}
+
+export async function pauseRecurringRow(data: FormData): Promise<void> {
+  const principal = await acting()
+  const { setRecurringActive } = await import("@/lib/books/operations")
+  await setRecurringActive(principal, String(data.get("companyId")), String(data.get("recurringId")), data.get("active") === "true")
+  refresh(String(data.get("companyId")))
+}
+
+export async function setBankRuleActiveRow(data: FormData): Promise<void> {
+  const principal = await acting()
+  const { setBankRuleActive } = await import("@/lib/books/banking")
+  await setBankRuleActive(principal, String(data.get("companyId")), String(data.get("ruleId")), data.get("active") === "true")
+  refresh(String(data.get("companyId")))
+}
+
+/* ------------------------------------------------------------------ */
+/* Bank rules, splits, and the closing date                            */
+/* ------------------------------------------------------------------ */
+
+export async function applyRulesAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { applyRulesToQueue } = await import("@/lib/books/banking")
+    const result = await applyRulesToQueue(principal, companyId, text(data, "bankAccountId") || undefined)
+    refresh(companyId)
+    return {
+      ok: true,
+      message: result.applied
+        ? `${result.applied} line${result.applied === 1 ? "" : "s"} matched a rule; ${result.posted} posted to the ledger.`
+        : "No waiting line matched an active rule.",
+    }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function createBankRuleAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const conditions: { field: "description" | "payee" | "amount"; op: "contains" | "equals" | "gt" | "lt" | "between"; value: string }[] = []
+    const description = text(data, "matchDescription")
+    if (description) conditions.push({ field: "description", op: "contains", value: description })
+    const amountMin = text(data, "amountMin")
+    const amountMax = text(data, "amountMax")
+    if (amountMin || amountMax) conditions.push({ field: "amount", op: "between", value: `${amountMin || "0"}:${amountMax || "100000000"}` })
+    if (!conditions.length) throw badRequest("A rule needs a description match or an amount range.")
+    const { createBankRule } = await import("@/lib/books/banking")
+    await createBankRule(principal, companyId, {
+      name: text(data, "name") || `Rule for ${description || "an amount range"}`,
+      conditions,
+      actions: {
+        accountId: text(data, "accountId") || undefined,
+        vendorId: text(data, "vendorId") || undefined,
+        classId: text(data, "classId") || undefined,
+        memo: text(data, "memo") || undefined,
+      },
+      autoApply: data.get("autoApply") === "on",
+      priority: Number(text(data, "priority") || 100),
+    })
+    refresh(companyId)
+    return { ok: true, message: "Rule saved. Apply Rules books the waiting lines it matches." }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function splitBankTxnAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const accounts = data.getAll("splitAccount").map(String)
+    const amounts = data.getAll("splitAmount").map(String)
+    const memos = data.getAll("splitMemo").map(String)
+    const lines = accounts
+      .map((accountId, index) => ({ accountId, amount: toMinor(amounts[index] || "0"), memo: memos[index] ?? "" }))
+      .filter((line) => line.accountId && line.amount > 0)
+    const { splitBankTransaction } = await import("@/lib/books/banking")
+    const result = await splitBankTransaction(principal, companyId, text(data, "txnId"), { lines, memo: text(data, "memo") })
+    refresh(companyId)
+    return { ok: true, message: `Split across ${result.parts} accounts for ${(result.total / 100).toFixed(2)} and posted.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function setClosingDateAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { setClosingDate } = await import("@/lib/books/ledger")
+    await setClosingDate(principal, companyId, { closingDate: text(data, "closingDate"), note: text(data, "note") })
+    refresh(companyId)
+    return { ok: true, message: `Books locked through ${text(data, "closingDate")}.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function unlockClosingDateAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { unlockClosingDate } = await import("@/lib/books/ledger")
+    await unlockClosingDate(principal, companyId, text(data, "reason"))
+    refresh(companyId)
+    return { ok: true, message: "Books unlocked. The closing date stays on the record." }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Estimates, vendor credits, purchase orders                          */
+/* ------------------------------------------------------------------ */
+
+export async function createEstimateAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const descriptions = data.getAll("lineDescription").map(String)
+    const quantities = data.getAll("lineQty").map(String)
+    const prices = data.getAll("linePrice").map(String)
+    const accounts = data.getAll("lineAccount").map(String)
+    const taxRates = data.getAll("lineTaxRate").map(String)
+    const lines = descriptions
+      .map((description, index) => ({
+        description,
+        qty: Number(quantities[index] || 0),
+        unitPrice: toMinor(prices[index] || "0"),
+        accountId: accounts[index] || null,
+        taxRateId: taxRates[index] || null,
+      }))
+      .filter((line) => line.description && line.qty > 0)
+    if (!lines.length) throw badRequest("Add at least one line with a description and a quantity.")
+    const { createEstimate } = await import("@/lib/books/sales")
+    const estimate = await createEstimate(principal, companyId, {
+      customerId: text(data, "customerId"),
+      issueDate: text(data, "issueDate"),
+      expiryDate: text(data, "expiryDate") || undefined,
+      memo: text(data, "memo"),
+      lines,
+    })
+    refresh(companyId)
+    return { ok: true, message: `Estimate ${estimate.number} created for ${(estimate.total / 100).toFixed(2)}.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function convertPurchaseOrderAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { convertPurchaseOrderToBill } = await import("@/lib/books/expenses")
+    const bill = await convertPurchaseOrderToBill(principal, companyId, text(data, "poId"), { issueDate: text(data, "issueDate") || undefined })
+    refresh(companyId)
+    return { ok: true, message: `Purchase order became bill ${bill.number}.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function createVendorCreditAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const billId = text(data, "billId")
+    const amount = moneyField(data, "amount")
+    const { createVendorCredit } = await import("@/lib/books/expenses")
+    const credit = await createVendorCredit(principal, companyId, {
+      vendorId: text(data, "vendorId"),
+      date: text(data, "date"),
+      amount,
+      accountId: text(data, "accountId") || undefined,
+      reason: text(data, "reason"),
+      bills: billId ? [{ billId, amount: Math.min(amount, moneyField(data, "applyAmount") || amount) }] : [],
+    })
+    refresh(companyId)
+    return { ok: true, message: `Vendor credit ${credit.number} posted for ${(credit.amount / 100).toFixed(2)}.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function createPurchaseOrderAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { createPurchaseOrder } = await import("@/lib/books/expenses")
+    const order = await createPurchaseOrder(principal, companyId, {
+      vendorId: text(data, "vendorId"),
+      issueDate: text(data, "issueDate"),
+      expectedDate: text(data, "expectedDate") || undefined,
+      memo: text(data, "memo"),
+      lines: [
+        {
+          description: text(data, "description") || "Order",
+          qty: Number(text(data, "qty") || 1),
+          unitPrice: moneyField(data, "amount"),
+          accountId: text(data, "accountId") || null,
+          taxRateId: text(data, "taxRateId") || null,
+        },
+      ],
+    })
+    refresh(companyId)
+    return { ok: true, message: `Purchase order ${order.number} opened for ${(order.total / 100).toFixed(2)}.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Payroll, receipts, and setup registers                              */
+/* ------------------------------------------------------------------ */
+
+export async function runPayrollAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const employees = data.getAll("employee").map(String)
+    const gross = data.getAll("gross").map(String)
+    const lines = employees
+      .map((employee, index) => ({ employee, gross: toMinor(gross[index] || "0") }))
+      .filter((line) => line.gross > 0)
+    const { runPayroll } = await import("@/lib/books/payroll")
+    const run = await runPayroll(principal, companyId, {
+      date: text(data, "date"),
+      memo: text(data, "memo"),
+      paidFromAccountId: text(data, "paidFromAccountId") || undefined,
+      employeeTaxBps: text(data, "employeeTaxBps") ? Number(text(data, "employeeTaxBps")) : undefined,
+      employerTaxBps: text(data, "employerTaxBps") ? Number(text(data, "employerTaxBps")) : undefined,
+      lines,
+    })
+    refresh(companyId)
+    return {
+      ok: true,
+      message: `Payroll ${run.number} posted: gross ${(run.gross / 100).toFixed(2)}, net ${(run.net / 100).toFixed(2)}, ${run.lines.length} employee${run.lines.length === 1 ? "" : "s"}.`,
+    }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function addReceiptAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const file = data.get("receipt")
+    let receipt: { name: string; bytes: number; data: string } | null = null
+    if (file && typeof file !== "string" && file.size > 0) {
+      const buffer = Buffer.from(await file.arrayBuffer())
+      receipt = { name: file.name, bytes: buffer.byteLength, data: buffer.toString("base64") }
+    }
+    const { addReceipt } = await import("@/lib/books/receipts")
+    const added = await addReceipt(principal, companyId, {
+      date: text(data, "date"),
+      amount: moneyField(data, "amount"),
+      taxAmount: moneyField(data, "taxAmount"),
+      vendorId: text(data, "vendorId") || null,
+      memo: text(data, "memo"),
+      notes: text(data, "notes"),
+      file: receipt,
+    })
+    refresh(companyId)
+    return { ok: true, message: added.fileName ? `Receipt ${added.fileName} added to the inbox.` : "Receipt added to the inbox." }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function matchReceiptAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { matchReceipt } = await import("@/lib/books/receipts")
+    await matchReceipt(principal, companyId, text(data, "receiptId"), {
+      entity: text(data, "entity") === "expense" ? "expense" : "bill",
+      id: text(data, "entityId"),
+      notes: text(data, "notes"),
+    })
+    refresh(companyId)
+    return { ok: true, message: "Receipt matched to its document." }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function createItemAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { createItem } = await import("@/lib/books/repo")
+    const item = await createItem(principal, companyId, {
+      name: text(data, "name"),
+      sku: text(data, "sku"),
+      kind: (text(data, "kind") || "service") as "service" | "inventory" | "non_inventory",
+      description: text(data, "description"),
+      salesPrice: moneyField(data, "salesPrice"),
+      purchasePrice: moneyField(data, "purchasePrice"),
+      incomeAccountId: text(data, "incomeAccountId") || null,
+      expenseAccountId: text(data, "expenseAccountId") || null,
+      inventoryAssetAccountId: text(data, "inventoryAssetAccountId") || null,
+      taxable: data.get("taxable") !== "off",
+      trackInventory: text(data, "kind") === "inventory",
+    })
+    refresh(companyId)
+    return { ok: true, message: `${item.name} added to the catalog.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function createTaxRateAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { createTaxRate } = await import("@/lib/books/repo")
+    const bps = Math.round(Number(text(data, "percent") || 0) * 100)
+    const rate = await createTaxRate(principal, companyId, {
+      name: text(data, "name"),
+      bps,
+      isDefault: data.get("isDefault") === "on",
+      liabilityAccountId: text(data, "liabilityAccountId") || null,
+    })
+    refresh(companyId)
+    return { ok: true, message: `${rate.name} at ${(rate.bps / 100).toFixed(2)}% saved.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function createClassAction(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { createDimension } = await import("@/lib/books/repo")
+    const dimension = await createDimension(principal, companyId, { kind: "class", name: text(data, "name"), code: text(data, "code") })
+    refresh(companyId)
+    return { ok: true, message: `Class ${dimension.name} added.` }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function updateVendor1099Action(_state: ActionState, data: FormData): Promise<ActionState> {
+  try {
+    const principal = await acting()
+    const companyId = text(data, "companyId")
+    const { updateVendor } = await import("@/lib/books/expenses")
+    const vendor = await updateVendor(principal, companyId, text(data, "vendorId"), {
+      is1099: data.get("is1099") === "on",
+      taxIdLast4: text(data, "taxIdLast4"),
+    })
+    refresh(companyId)
+    return { ok: true, message: `${vendor.name} ${vendor.is1099 ? "flagged for 1099" : "no longer 1099"}.` }
+  } catch (error) {
+    return failure(error)
+  }
 }

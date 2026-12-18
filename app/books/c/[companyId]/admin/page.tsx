@@ -67,7 +67,7 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
       section="Setup"
       activeHref={`/books/c/${companyId}/admin`}
       title={`${context.company?.name ?? "Books"} · setup`}
-      job="The chart, the registers, the roles, and an honest list of what is not built."
+      job="The chart, the registers, the roles, the closing date, and an honest list of what is not built."
       lede="Anything marked coming soon has no data behind it and never will until it is actually built. Nothing on this page invents a figure."
       actions={<Tag tone={context.role === "approver" ? "up" : "neutral"}>{context.role ?? "no role"}</Tag>}
     >
@@ -95,9 +95,9 @@ export default async function SetupPage({ params }: { params: Promise<{ companyI
             why="Needs a processor account, a merchant agreement, and cardholder data handling that this book is not built to hold. A payment is recorded here, not taken here."
           />
           <ComingSoon
-            title="Payroll"
-            what="Runs, withholding, filings, and the wage accounts behind them."
-            why="Needs tax tables that change every year and a filing relationship. Payroll expense is booked here; payroll itself is not run here."
+            title="Payroll filings"
+            what="Producing and submitting the quarterly and annual payroll returns."
+            why="The register runs and posts a balanced entry on the Planning desk. Filing needs tax tables that change every year and a filing relationship, which this book does not hold."
           />
           <ComingSoon
             title="Tax filing"

@@ -472,6 +472,14 @@ export async function seedBooks(options: { force?: boolean } = {}) {
   const chargeAmount =
     chargeSeller && chargeBuyer ? intercompanyChargeAmount(inCents(chargeSeller), inCents(chargeBuyer)) : 0
 
+  /**
+   * The class dimensions go in before any document, so a line can be tagged with a
+   * class that actually exists on the company. They are dimensions only — creating
+   * one posts nothing.
+   */
+  const { seedParityClasses } = await import("@/lib/books/seed-parity")
+  await seedParityClasses(DEMOS.map((demo) => demo.companyId))
+
   for (const demo of DEMOS) {
     const rawStatement = statementFor(browser, demo.companyId, period)
     const rawPrevious = statementFor(browser, demo.companyId, prior)
@@ -560,6 +568,27 @@ export async function seedBooks(options: { force?: boolean } = {}) {
      */
     await seedIntercompanyCharge(demo.companyId, chargeAmount, id)
 
+    /**
+     * 2b. The parity documents: a quote, a taxable invoice paid in full, a purchase
+     * order, a vendor credit, a payroll register, and a receipt. They are dated in the
+     * month before the close and land **before** the true-up, so the true-up absorbs
+     * every balance-sheet movement and the closing statement still reconciles to the
+     * cent. The closing month's profit is untouched.
+     *
+     * The tax rates go in first, because the taxable invoice needs a rate that
+     * exists — a rate created after the invoice would leave it untaxed.
+     */
+    await seedTaxRates(demo.companyId, byCode)
+    const { seedCompanyParity } = await import("@/lib/books/seed-parity")
+    await seedCompanyParity({
+      companyId: demo.companyId,
+      code: demo.code,
+      period,
+      byCode,
+      customers: customers.map((row) => ({ id: row.id })),
+      vendors: vendors.map((row) => ({ id: row.id })),
+    })
+
     // 3. One labeled true-up puts every remaining balance on the statement.
     await trueUpToStatement(SYSTEM, demo.companyId, statement, id, `Demo ledger reconciled to the ${period} statement`, currentSplit)
 
@@ -605,6 +634,16 @@ export async function seedBooks(options: { force?: boolean } = {}) {
 
   // 7. A credit memo and a recurring template, so those screens are not empty.
   await seedExtras("c_vesper", period)
+
+  /**
+   * 8. The class tags and the closing date. The tagging changes no figure — it only
+   *    puts a class on a line already posted — so it runs after the true-up and the
+   *    reconciliation stays exact. The closing date sits before the seeded window, so
+   *    it demonstrates the lock without touching the close the rest of the terminal
+   *    shows.
+   */
+  const { seedParityExtras } = await import("@/lib/books/seed-parity")
+  await seedParityExtras(period)
 
   await setBooksSeedMarker(period)
   return { seeded: true as const, companies: DEMOS.length }
@@ -1078,6 +1117,23 @@ async function seedBanking(companyId: string, code: string, mask: string, period
   ]
   const csv = `Date,Description,Amount\n${rows.map((row) => row.join(",")).join("\n")}\n`
   await importTransactions(SYSTEM, companyId, bank.id, csv)
+
+  /**
+   * One rule is created **after** the import on purpose, so a fuel line is waiting
+   * for it and "Apply Rules" has something real to book. A rule that existed at
+   * import time would already have categorized its line, which is why the hosting
+   * rule above leaves nothing behind.
+   */
+  const fuelAccount = accounts.find((row) => row.code === "6810") ?? accounts.find((row) => row.code === "6800")
+  if (fuelAccount) {
+    await createBankRule(SYSTEM, companyId, {
+      name: "Fuel stops",
+      conditions: [{ field: "description", op: "contains", value: "fuel" }],
+      actions: { accountId: fuelAccount.id, memo: "Fuel" },
+      autoApply: true,
+      priority: 30,
+    })
+  }
 
   /**
    * Open a reconciliation that ties, and be plain about why it ties.

@@ -128,6 +128,9 @@ export const booksAudit = pgTable(
     entity: text("entity").notNull(),
     entityId: text("entity_id").notNull().default(""),
     detail: text("detail").notNull().default(""),
+    /** The record as it stood before the change, and as it stood after it. */
+    beforeValue: text("before_value").notNull().default(""),
+    afterValue: text("after_value").notNull().default(""),
     createdAt: stamp("created_at").notNull().defaultNow(),
   },
   (table) => [index("bk_audit_company").on(table.companyId, table.createdAt)],
@@ -350,6 +353,7 @@ export const booksBills = pgTable(
     taxTotal: money("tax_total").notNull().default(0),
     total: money("total").notNull().default(0),
     amountPaid: money("amount_paid").notNull().default(0),
+    creditTotal: money("credit_total").notNull().default(0),
     status: text("status").notNull().default("draft"),
     memo: text("memo").notNull().default(""),
     purchaseOrderId: text("purchase_order_id"),
@@ -721,6 +725,114 @@ export const booksRecurring = pgTable(
     createdAt: stamp("created_at").notNull().defaultNow(),
   },
   (table) => [index("bk_recurring_company").on(table.companyId)],
+)
+
+/** The lines a single bank transaction was split across, balanced to the cent. */
+export const booksBankTxnSplits = pgTable(
+  "bk_bank_txn_splits",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id").notNull(),
+    txnId: text("txn_id").notNull(),
+    accountId: text("account_id").notNull(),
+    amount: money("amount").notNull().default(0),
+    memo: text("memo").notNull().default(""),
+    classId: text("class_id"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [index("bk_bank_txn_splits_txn").on(table.txnId)],
+)
+
+/** A vendor credit: the mirror of a customer credit memo, applied against bills. */
+export const booksVendorCredits = pgTable(
+  "bk_vendor_credits",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id").notNull(),
+    number: text("number").notNull(),
+    vendorId: text("vendor_id").notNull(),
+    date: text("date").notNull(),
+    amount: money("amount").notNull().default(0),
+    applied: money("applied").notNull().default(0),
+    reason: text("reason").notNull().default(""),
+    journalId: text("journal_id"),
+    status: text("status").notNull().default("open"),
+    createdAt: stamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("bk_vendor_credits_company").on(table.companyId), index("bk_vendor_credits_vendor").on(table.vendorId)],
+)
+
+export const booksVendorCreditApps = pgTable(
+  "bk_vendor_credit_apps",
+  {
+    id: text("id").primaryKey(),
+    creditId: text("credit_id").notNull(),
+    billId: text("bill_id").notNull(),
+    amount: money("amount").notNull().default(0),
+  },
+  (table) => [index("bk_vendor_credit_apps_credit").on(table.creditId)],
+)
+
+/** One balanced payroll register entry: gross, withholdings, employer tax, net pay. */
+export const booksPayrollRuns = pgTable(
+  "bk_payroll_runs",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id").notNull(),
+    date: text("date").notNull(),
+    period: text("period").notNull(),
+    memo: text("memo").notNull().default(""),
+    gross: money("gross").notNull().default(0),
+    employeeTax: money("employee_tax").notNull().default(0),
+    employerTax: money("employer_tax").notNull().default(0),
+    net: money("net").notNull().default(0),
+    headcount: integer("headcount").notNull().default(0),
+    lines: text("lines").notNull().default("[]"),
+    journalId: text("journal_id"),
+    createdByName: text("created_by_name").notNull().default(""),
+    createdAt: stamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("bk_payroll_runs_company").on(table.companyId, table.period)],
+)
+
+/**
+ * The closing date: the last day a company's books may be changed. A row exists
+ * only when a lock is set, so a company with no row is open all the way back.
+ */
+export const booksPeriodLocks = pgTable("bk_period_locks", {
+  companyId: text("company_id").primaryKey(),
+  closingDate: text("closing_date").notNull(),
+  note: text("note").notNull().default(""),
+  lockedAt: stamp("locked_at").notNull().defaultNow(),
+  lockedByActorId: text("locked_by_actor_id"),
+  lockedByName: text("locked_by_name").notNull().default(""),
+  unlockedAt: stamp("unlocked_at"),
+  unlockedByName: text("unlocked_by_name").notNull().default(""),
+  unlockReason: text("unlock_reason").notNull().default(""),
+})
+
+/** The receipt inbox: metadata for a receipt that has not been matched to a cost yet. */
+export const booksReceipts = pgTable(
+  "bk_receipts",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id").notNull(),
+    vendorId: text("vendor_id"),
+    date: text("date").notNull(),
+    amount: money("amount").notNull().default(0),
+    taxAmount: money("tax_amount").notNull().default(0),
+    memo: text("memo").notNull().default(""),
+    fileName: text("file_name").notNull().default(""),
+    filePath: text("file_path").notNull().default(""),
+    fileBytes: integer("file_bytes").notNull().default(0),
+    status: text("status").notNull().default("unmatched"),
+    matchedEntity: text("matched_entity"),
+    matchedId: text("matched_id"),
+    notes: text("notes").notNull().default(""),
+    createdAt: stamp("created_at").notNull().defaultNow(),
+    matchedAt: stamp("matched_at"),
+  },
+  (table) => [index("bk_receipts_company").on(table.companyId, table.status)],
 )
 
 export const booksMeta = pgTable("bk_meta", {

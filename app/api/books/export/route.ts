@@ -7,16 +7,20 @@ import {
   apAging,
   arAging,
   balanceSheet,
+  budgetVarianceSeries,
   budgetVsActual,
   cashFlowStatement,
   companySummaries,
   expensesByCategory,
   expensesByVendor,
   glDetail,
+  pnlByClass,
   profitAndLoss,
   salesByCustomer,
   salesByItem,
+  salesTaxReport,
   trialBalance,
+  vendor1099Summary,
 } from "@/lib/books/query"
 import { getInvoice } from "@/lib/books/sales"
 import { periodEnd, shiftPeriod, todayISO } from "@/lib/books/money"
@@ -163,6 +167,45 @@ export async function GET(request: Request) {
           ...[row.revenue, row.cogs, row.expenses, row.netIncome, row.cash, row.ar, row.ap, row.assets, row.liabilities, row.equity].map((value) => (value / 100).toFixed(2)),
         ])
       }
+    } else if (report === "salestax") {
+      const quarterStart = (() => {
+        const [year, month] = period.split("-").map(Number)
+        return `${year}-${String(Math.floor((month - 1) / 3) * 3 + 1).padStart(2, "0")}-01`
+      })()
+      const tax = await salesTaxReport(principal, { ...scope, from: quarterStart, to })
+      rows = [["Jurisdiction", "Rate %", "Taxable sales", "Tax collected", "Tax paid", "Net due"]]
+      for (const row of tax.rows) {
+        rows.push([row.name, (row.bps / 100).toFixed(2), (row.taxableSales / 100).toFixed(2), (row.taxCollected / 100).toFixed(2), (row.taxPaid / 100).toFixed(2), (row.net / 100).toFixed(2)])
+      }
+      rows.push(["Total", "", (tax.totals.taxableSales / 100).toFixed(2), (tax.totals.taxCollected / 100).toFixed(2), (tax.totals.taxPaid / 100).toFixed(2), (tax.totals.net / 100).toFixed(2)])
+      rows.push([])
+      rows.push(["Sales tax payable on the balance sheet", "", "", "", "", (tax.liabilityBalance / 100).toFixed(2)])
+    } else if (report === "class") {
+      const byClass = await pnlByClass(principal, { ...scope, from, to })
+      rows = [["Class", "Revenue", "Other income", "Cost of revenue", "Expense", "Net income"]]
+      for (const row of [...byClass.rows, byClass.unclassified]) {
+        rows.push([row.className, ...[row.revenue, row.otherIncome, row.cogs, row.expenses, row.netIncome].map((value) => (value / 100).toFixed(2))])
+      }
+      rows.push(["Total", ...[byClass.totals.revenue, byClass.totals.otherIncome, byClass.totals.cogs, byClass.totals.expenses, byClass.totals.netIncome].map((value) => (value / 100).toFixed(2))])
+    } else if (report === "1099") {
+      const year = Number(url.searchParams.get("year") ?? period.slice(0, 4))
+      const summary = await vendor1099Summary(principal, { ...scope, year })
+      rows = [["Vendor", "TIN on file", "Tax id (last four)", "Paid", "At or above 600"]]
+      for (const row of summary.rows) {
+        rows.push([row.vendorName, row.hasTin ? "yes" : "no", row.taxIdLast4 ? `···${row.taxIdLast4}` : "", (row.paid / 100).toFixed(2), row.meetsThreshold ? "yes" : "no"])
+      }
+      rows.push(["Total at or above the threshold", "", "", (summary.total / 100).toFixed(2), String(summary.flaggedCount)])
+    } else if (report === "payroll") {
+      const { listPayrollRuns } = await import("@/lib/books/payroll")
+      const runs = await listPayrollRuns(principal, companyId)
+      rows = [["Date", "Memo", "Headcount", "Gross", "Employee tax", "Employer tax", "Net pay"]]
+      for (const run of runs) {
+        rows.push([run.date, run.memo, String(run.headcount), (run.gross / 100).toFixed(2), (run.employeeTax / 100).toFixed(2), (run.employerTax / 100).toFixed(2), (run.net / 100).toFixed(2)])
+      }
+    } else if (report === "budgetvariance") {
+      const series = await budgetVarianceSeries(principal, { ...scope, from: `${shiftPeriod(period, -5)}-01`, to })
+      rows = [["Month", "Budget", "Actual", "Variance"]]
+      for (const row of series) rows.push([row.period, (row.budget / 100).toFixed(2), (row.actual / 100).toFixed(2), (row.variance / 100).toFixed(2)])
     } else {
       throw booksError(400, "That report has no export.", "bad_report")
     }

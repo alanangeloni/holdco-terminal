@@ -217,13 +217,14 @@ export default async function BooksHome() {
           <div className="grid gap-2 text-xs sm:grid-cols-2 xl:grid-cols-3">
             {(
               [
-                ["Ledger", "Chart of accounts, journals, trial balance, recurring and reversing entries, period close, audit trail, void instead of delete.", "up"],
-                ["Sales", "Customers, items, estimates to invoices, printable invoices, payments, credit memos, recurring invoices, A/R aging, statements.", "up"],
-                ["Expenses", "Vendors, bills, bill payments, expenses with a local receipt, purchase orders, A/P aging, the 1099 flag.", "up"],
-                ["Banking", "Accounts, CSV and OFX import, a categorize and match queue with rules, reconciliation and its report, transfers.", "up"],
-                ["Reports", "P&L, balance sheet, cash flow, GL detail, aging, sales and expense breakdowns, budget versus actual, CSV and PDF.", "up"],
-                ["Beyond the core", "Budgets, classes and locations, sales tax rates, multi-currency, fixed assets, time and projects, FIFO inventory, a scoped accountant role.", "up"],
-                ["Stubbed", "Live bank feeds, payment processing, payroll, tax filing, emailing invoices. Each says so plainly and shows no figures.", "warn"],
+                ["Ledger", "Chart of accounts, journals, trial balance, recurring and reversing entries, period close, closing date, audit trail with before and after, void instead of delete.", "up"],
+                ["Sales", "Customers, items, estimates to invoices, printable invoices, payments, credit memos, partial payments, recurring invoices, A/R aging, statements.", "up"],
+                ["Expenses", "Vendors, bills, bill payments, expenses with a local receipt, purchase orders that convert to bills, vendor credits, A/P aging, the 1099-NEC summary.", "up"],
+                ["Banking", "Accounts, CSV and OFX import, a rule engine that books a line, splits across several accounts, a categorize and match queue, reconciliation, transfers.", "up"],
+                ["Planning", "Quotes, purchase orders, recurring templates with a due-now run, the products and services catalog, vendor credits, and the payroll register.", "up"],
+                ["Reports", "P&L, balance sheet, cash flow, GL detail, aging, sales and expense breakdowns, budget versus actual with a variance chart, P&L by class, sales tax by jurisdiction, 1099-NEC, payroll, CSV and PDF.", "up"],
+                ["Beyond the core", "Budgets, classes and locations, sales tax rates and liability, multi-currency, fixed assets, time and projects, FIFO inventory, a scoped accountant role.", "up"],
+                ["Stubbed", "Live bank feeds, payment processing, tax filing, emailing invoices. Each says so plainly and shows no figures.", "warn"],
               ] as [string, string, "up" | "warn"][]
             ).map(([title, body, tone]) => (
               <div key={title} className="border border-border px-2 py-1.5">

@@ -6,10 +6,12 @@ import {
   booksCompanies,
   booksJournals,
   booksJournalLines,
+  booksPeriodLocks,
   booksPeriods,
 } from "@/lib/db/books-schema"
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
 import type { Principal } from "@/lib/ops/access"
+import { isHoldcoWide } from "@/lib/ops/access"
 import { migrateBooks } from "@/lib/books/migrate"
 import { periodEnd, periodOf, roundHalfUp } from "@/lib/books/money"
 import { CASH_FLOW_BY_SUBTYPE, NORMAL_BALANCE, PNL_TYPES, type AccountSubtype, type AccountType, type JournalLine, type JournalSource } from "@/lib/books/types"
@@ -172,6 +174,155 @@ export async function assertPeriodOpen(companyId: string, period: string) {
 }
 
 /* ------------------------------------------------------------------ */
+/* The closing date                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface ClosingDate {
+  companyId: string
+  closingDate: string
+  note: string
+  lockedAt: string
+  lockedByName: string
+  /** True when a HoldCo owner explicitly unlocked the books; the date stays for the record. */
+  unlocked: boolean
+  unlockedAt: string | null
+  unlockedByName: string
+  unlockReason: string
+}
+
+/**
+ * The closing date is a second, coarser lock than the period close.
+ *
+ * A period close locks one month; a closing date locks everything on or before one
+ * day. It is the "nothing before this may change" control an accountant sets after
+ * a review, and it is deliberately enforced on every write rather than only on a
+ * journal: a bill, an invoice, a split, a payroll run, and a void are all dated, and
+ * any of them dated on or before the closing date is refused.
+ */
+export async function closingDateFor(companyId: string): Promise<ClosingDate | null> {
+  await migrateBooks()
+  const db = await getDb()
+  const [row] = await db.select().from(booksPeriodLocks).where(eq(booksPeriodLocks.companyId, companyId))
+  if (!row) return null
+  return {
+    companyId: row.companyId,
+    closingDate: row.closingDate,
+    note: row.note,
+    lockedAt: row.lockedAt.toISOString(),
+    lockedByName: row.lockedByName,
+    unlocked: row.unlockedAt !== null,
+    unlockedAt: row.unlockedAt?.toISOString() ?? null,
+    unlockedByName: row.unlockedByName,
+    unlockReason: row.unlockReason,
+  }
+}
+
+/** The date a write may not fall on or before, or `null` when the books are unlocked. */
+export async function lockedThrough(companyId: string): Promise<string | null> {
+  const lock = await closingDateFor(companyId)
+  if (!lock || lock.unlocked) return null
+  return lock.closingDate
+}
+
+/**
+ * Refuse a write dated on or before the closing date.
+ *
+ * It is checked on the *date of the entry*, not the date it is being entered, so a
+ * back-dated bill is refused exactly like a back-dated journal. Unlocking is a
+ * HoldCo-owner act and is recorded with its reason, which is what makes the wall
+ * something a reviewer can audit rather than a switch anyone can flip.
+ */
+export async function assertAfterClosingDate(companyId: string, date: string, what = "A dated entry") {
+  const through = await lockedThrough(companyId)
+  if (through && date <= through) {
+    throw booksError(
+      409,
+      `${what} dated ${date} falls on or before the closing date of ${through}. A HoldCo owner can unlock the books on the Setup screen.`,
+      "period_locked",
+    )
+  }
+}
+
+export async function setClosingDate(
+  principal: Principal,
+  companyId: string,
+  input: { closingDate: string; note?: string },
+) {
+  await migrateBooks()
+  await assertBooksCapability(principal, companyId, "books.period.close")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.closingDate)) throw booksError(400, "A closing date is a day, like 2026-08-31.", "bad_date")
+  const db = await getDb()
+  const [existing] = await db.select().from(booksPeriodLocks).where(eq(booksPeriodLocks.companyId, companyId))
+  const stamp = new Date()
+  if (existing) {
+    await db
+      .update(booksPeriodLocks)
+      .set({
+        closingDate: input.closingDate,
+        note: input.note?.trim() ?? "",
+        lockedAt: stamp,
+        lockedByActorId: principal.actorId,
+        lockedByName: principal.name,
+        unlockedAt: null,
+        unlockedByName: "",
+        unlockReason: "",
+      })
+      .where(eq(booksPeriodLocks.companyId, companyId))
+  } else {
+    await db.insert(booksPeriodLocks).values({
+      companyId,
+      closingDate: input.closingDate,
+      note: input.note?.trim() ?? "",
+      lockedAt: stamp,
+      lockedByActorId: principal.actorId,
+      lockedByName: principal.name,
+    })
+  }
+  await recordAudit({
+    companyId,
+    principal,
+    action: "closing_date.set",
+    entity: "closing_date",
+    entityId: companyId,
+    detail: `Books locked through ${input.closingDate}. ${input.note?.trim() ?? ""}`.trim(),
+    before: existing ? { closingDate: existing.closingDate } : undefined,
+    after: { closingDate: input.closingDate },
+  })
+  return closingDateFor(companyId)
+}
+
+/**
+ * Unlock the books for a HoldCo owner, keeping the closing date on the record.
+ *
+ * Only an owner or admin may unlock: the books role that sets a closing date is the
+ * accountant, but lifting it is the owner's call. The date is not deleted, so the
+ * trail still says what was locked and who opened it again.
+ */
+export async function unlockClosingDate(principal: Principal, companyId: string, reason: string) {
+  await migrateBooks()
+  await assertBooksCompany(principal, companyId)
+  if (!isHoldcoWide(principal)) throw booksError(403, "Only a HoldCo owner or admin can unlock the books.", "forbidden")
+  const db = await getDb()
+  const [existing] = await db.select().from(booksPeriodLocks).where(eq(booksPeriodLocks.companyId, companyId))
+  if (!existing) throw booksError(409, "These books have no closing date to unlock.", "not_locked")
+  if (existing.unlockedAt) return closingDateFor(companyId)
+  await db
+    .update(booksPeriodLocks)
+    .set({ unlockedAt: new Date(), unlockedByName: principal.name, unlockReason: reason.trim() })
+    .where(eq(booksPeriodLocks.companyId, companyId))
+  await recordAudit({
+    companyId,
+    principal,
+    action: "closing_date.unlocked",
+    entity: "closing_date",
+    entityId: companyId,
+    detail: `Unlocked through ${existing.closingDate}: ${reason.trim() || "no reason given"}`,
+    before: { closingDate: existing.closingDate },
+  })
+  return closingDateFor(companyId)
+}
+
+/* ------------------------------------------------------------------ */
 /* Audit                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -183,6 +334,10 @@ export async function recordAudit(input: {
   entity: string
   entityId: string
   detail: string
+  /** The record before the change, when the caller has it. */
+  before?: unknown
+  /** The record after the change, when the caller has it. */
+  after?: unknown
 }) {
   const db = await getDb()
   await db.insert(booksAudit).values({
@@ -194,14 +349,44 @@ export async function recordAudit(input: {
     entity: input.entity,
     entityId: input.entityId,
     detail: input.detail,
+    beforeValue: summarise(input.before),
+    afterValue: summarise(input.after),
   })
+}
+
+/**
+ * A before/after snapshot, kept small enough for a trail row.
+ *
+ * The audit table stores text, and a whole document would bloat it. Only the
+ * fields an accountant would want to see on a change are kept, and only when
+ * they differ — so the trail names what moved rather than dumping the row.
+ */
+const AUDIT_FIELDS = [
+  "number", "date", "issueDate", "dueDate", "amount", "total", "status", "memo", "name",
+  "debit", "credit", "accountId", "vendorId", "customerId", "classId", "taxTotal", "amountPaid",
+  "closingDate", "gross", "net", "reason", "period",
+]
+
+function summarise(value: unknown): string {
+  if (value === null || value === undefined) return ""
+  if (typeof value !== "object") return String(value).slice(0, 400)
+  const source = value as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const field of AUDIT_FIELDS) {
+    const inner = source[field]
+    if (inner === undefined || inner === null) continue
+    if (typeof inner === "object") continue
+    out[field] = inner
+  }
+  if (!Object.keys(out).length) return ""
+  return JSON.stringify(out).slice(0, 1200)
 }
 
 /* ------------------------------------------------------------------ */
 /* Numbering                                                           */
 /* ------------------------------------------------------------------ */
 
-export async function nextNumber(companyId: string, kind: "journal" | "invoice" | "estimate" | "payment" | "credit" | "bill" | "bill_payment" | "po") {
+export async function nextNumber(companyId: string, kind: "journal" | "invoice" | "estimate" | "payment" | "credit" | "bill" | "bill_payment" | "po" | "vendor_credit") {
   const db = await getDb()
   const prefix: Record<typeof kind, string> = {
     journal: "JE",
@@ -212,6 +397,7 @@ export async function nextNumber(companyId: string, kind: "journal" | "invoice" 
     bill: "BILL",
     bill_payment: "BP",
     po: "PO",
+    vendor_credit: "VC",
   }
   const table = {
     journal: "bk_journals",
@@ -222,6 +408,7 @@ export async function nextNumber(companyId: string, kind: "journal" | "invoice" 
     bill: "bk_bills",
     bill_payment: "bk_bill_payments",
     po: "bk_purchase_orders",
+    vendor_credit: "bk_vendor_credits",
   }[kind]
   const rows = await db.execute<{ n: string | number }>(
     sql.raw(`select count(*)::int as n from ${table} where company_id = '${companyId.replace(/'/g, "''")}'`),
@@ -256,7 +443,10 @@ export async function postJournal(principal: Principal, draft: DraftJournal): Pr
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw booksError(400, "A journal needs a date in YYYY-MM-DD form.", "bad_date")
   const period = periodOf(date)
   const status = draft.status === "draft" ? "draft" : "posted"
-  if (status === "posted" && !draft.allowClosedPeriod) await assertPeriodOpen(draft.companyId, period)
+  if (status === "posted" && !draft.allowClosedPeriod) {
+    await assertPeriodOpen(draft.companyId, period)
+    await assertAfterClosingDate(draft.companyId, date, "A journal")
+  }
   assertBalanced(draft.lines)
   await assertAccountsBelong(draft.companyId, draft.lines.map((line) => line.accountId))
 
@@ -355,6 +545,7 @@ export async function voidJournal(principal: Principal, companyId: string, journ
   if (!row || row.companyId !== companyId) throw booksError(404, "That journal is not on these books.", "not_found")
   if (row.status === "voided") throw booksError(409, "That journal is already void.", "already_void")
   await assertPeriodOpen(companyId, row.period)
+  await assertAfterClosingDate(companyId, row.date, "A void of an entry")
   await db.update(booksJournals).set({ status: "voided", voidedAt: new Date(), voidReason: reason.trim() }).where(eq(booksJournals.id, journalId))
   await recordAudit({
     companyId,
