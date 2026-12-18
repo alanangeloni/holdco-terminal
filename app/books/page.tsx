@@ -102,10 +102,15 @@ export default async function BooksHome() {
         <Kpis
           items={[
             { label: "Revenue", value: <Cash minor={totals.revenue} />, sub: `${period}`, hint: "Everything invoiced in the closing month." },
-            { label: "Net income", value: <Cash minor={totals.netIncome} signed />, hint: "Revenue less cost, expense, interest and tax." },
-            { label: "Cash", value: <Cash minor={totals.cash} />, hint: "Cash and undeposited funds at the close." },
+            {
+              label: "Net income",
+              value: <Cash minor={totals.netIncome} signed />,
+              hint: "Revenue less cost, expense, interest and tax.",
+              accent: totals.netIncome >= 0 ? "up" : "down",
+            },
+            { label: "Cash", value: <Cash minor={totals.cash} />, hint: "Cash and undeposited funds at the close.", accent: "amber" },
             { label: "Receivable", value: <Cash minor={totals.ar} />, sub: overview ? <span className="text-down">{money(overview.arOverdue / 100)} past due</span> : undefined },
-            { label: "Payable", value: <Cash minor={totals.ap} />, sub: overview ? <span className="text-down">{money(overview.apOverdue / 100)} past due</span> : undefined },
+            { label: "Payable", value: <Cash minor={totals.ap} />, sub: overview ? <span className="text-down">{money(overview.apOverdue / 100)} past due</span> : undefined, accent: "down" },
             {
               label: "Queue",
               value: <span className="font-mono tabular-nums">{overview?.unreviewedBankTxns ?? 0}</span>,

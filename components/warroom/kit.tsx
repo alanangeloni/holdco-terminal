@@ -88,6 +88,7 @@ export function Readout({
   delta,
   hint,
   glow,
+  accent,
 }: {
   label: string
   code?: string
@@ -97,13 +98,29 @@ export function Readout({
   delta?: ReactNode
   hint?: string
   glow?: boolean
+  /**
+   * The two-pixel rule down the left edge. Defaults to the readout's own tone, so a
+   * negative figure carries a red rule without the caller saying so; it turns amber
+   * on hover, which is what makes a strip of eight read as one instrument.
+   */
+  accent?: "amber" | "up" | "down" | "muted"
 }) {
   const toneClass = tone === "down" ? "text-down" : tone === "up" ? "text-up" : tone === "warn" ? "text-amber" : "text-foreground"
+  const rule = accent ?? (tone === "down" ? "down" : tone === "up" ? "up" : tone === "warn" ? "amber" : "muted")
+  const ruleColor = rule === "up" ? "var(--up)" : rule === "down" ? "var(--down)" : rule === "amber" ? "var(--amber)" : "var(--border)"
   return (
     <div
-      className={cn("min-w-0 px-2.5 py-2", glow && tone === "down" ? "bg-down/[0.06]" : glow && tone === "warn" ? "bg-amber/[0.05]" : "")}
+      className={cn(
+        "group relative min-w-0 px-2.5 py-2 pl-3",
+        glow && tone === "down" ? "bg-down/[0.06]" : glow && tone === "warn" ? "bg-amber/[0.05]" : "",
+      )}
       title={hint}
     >
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-[2px] transition-colors duration-150 group-hover:bg-amber"
+        style={{ background: ruleColor }}
+      />
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[9px] tracking-[0.18em] text-muted-foreground uppercase">{label}</span>
         {code ? <span className="font-mono text-[9px] text-amber/70">{code}</span> : null}

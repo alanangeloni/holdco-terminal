@@ -103,17 +103,31 @@ export interface KpiItem {
   hint?: string
   delta?: ReactNode
   deltaTone?: "up" | "down" | "flat"
+  /**
+   * The colour of the two-pixel rule down the tile's left edge. It turns amber on
+   * hover regardless, which is what makes a strip of six read as one instrument.
+   */
+  accent?: "amber" | "up" | "down" | "muted"
 }
 
 /** The figure strip at the top of a Books desk. */
 export function Kpis({ items }: { items: KpiItem[] }) {
   return (
     <div className="grid grid-cols-2 gap-px border border-border bg-border sm:grid-cols-3 xl:grid-cols-6">
-      {items.map((item) => (
-        <div key={item.label} className="min-w-0 bg-card px-2.5 py-2">
-          <Stat label={item.label} value={item.value} sub={item.sub} hint={item.hint} delta={item.delta} deltaTone={item.deltaTone} />
-        </div>
-      ))}
+      {items.map((item) => {
+        const accent = item.accent ?? (item.deltaTone === "up" ? "up" : item.deltaTone === "down" ? "down" : "muted")
+        const rule = accent === "up" ? "var(--up)" : accent === "down" ? "var(--down)" : accent === "amber" ? "var(--amber)" : "var(--border)"
+        return (
+          <div key={item.label} className="group relative min-w-0 bg-card px-2.5 py-2 pl-3">
+            <span
+              aria-hidden
+              className="absolute inset-y-0 left-0 w-[2px] transition-colors duration-150 group-hover:bg-amber"
+              style={{ background: rule }}
+            />
+            <Stat label={item.label} value={item.value} sub={item.sub} hint={item.hint} delta={item.delta} deltaTone={item.deltaTone} />
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -206,8 +220,11 @@ export function StatementRows({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.label} className={cn("border-b border-border/50 hover:bg-muted", row.kind ? kindClass[row.kind] : "")}>
+          {rows.map((row, index) => (
+            // A statement can legitimately repeat a line label across sections — two
+            // accounts called "Accounts Payable" is normal in a cash flow — so the key
+            // carries the position as well as the label.
+            <tr key={`${row.label}-${index}`} className={cn("border-b border-border/50 hover:bg-muted", row.kind ? kindClass[row.kind] : "")}>
               <td className="sticky left-0 z-[1] bg-card px-2 py-1 text-left whitespace-nowrap">{row.label}</td>
               {columns.map((column) => (
                 <td key={column.key} className="px-2 py-1 text-right font-mono tabular-nums whitespace-nowrap">

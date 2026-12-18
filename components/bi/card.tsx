@@ -1,9 +1,11 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { cn } from "cn"
 import { BiChart, BiChartTable, BiLegend } from "@/components/bi/chart"
+import { HeroChartHeader, TermDonut } from "@/components/charts/charts"
 import { chartCsv, formatChartValue } from "@/lib/bi/chart-spec"
+import { TIMEFRAMES, rangeDelta, sliceChartSpec, sparkValues, type Timeframe } from "@/lib/chart-range"
 import type { ChartSpec } from "@/lib/bi/types"
 
 /**
@@ -25,9 +27,28 @@ export function BiChartCard({
   compact?: boolean
 }) {
   const [mode, setMode] = useState<"chart" | "table">("chart")
+  const [shape, setShape] = useState<"plot" | "ring">("plot")
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [timeframe, setTimeframe] = useState<Timeframe>("ALL")
   const frame = useRef<HTMLDivElement | null>(null)
+
+  /**
+   * A time-series answer can be narrowed to a window; a ranked comparison cannot,
+   * because its axis is company names rather than dates. The range bar is only
+   * offered when every axis point is a month.
+   */
+  const timeSeries = chart.periods.length > 1 && chart.periods.every((period) => /^\d{4}-\d{2}$/.test(period))
+  const shown = useMemo(() => (timeSeries ? sliceChartSpec(chart, timeframe) : chart), [chart, timeframe, timeSeries])
+  const primary = shown.series[0]
+  const lastIndex = shown.periods.length - 1
+  const delta = useMemo(() => {
+    if (!primary || !timeSeries) return null
+    return rangeDelta(
+      shown.periods.map((period, index) => ({ period, value: primary.values[index] ?? 0 })),
+      "value",
+    )
+  }, [primary, shown.periods, timeSeries])
 
   const download = useCallback((blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob)
@@ -90,14 +111,37 @@ export function BiChartCard({
     }
   }, [chart.id, download])
 
-  const lastIndex = chart.periods.length - 1
+  const lastIndexRaw = chart.periods.length - 1
   const readout = chart.series
     .map((series) => ({
       name: series.name,
       color: series.color,
-      value: series.values[lastIndex] ?? null,
+      value: series.values[lastIndexRaw] ?? null,
     }))
     .filter((row) => row.value !== null)
+
+  /**
+   * A ranked comparison and a single-period split are both allocations, and both
+   * read better as a ring than as bars. The donut view is offered only where the
+   * arithmetic is a genuine split of one total, so a time series never gets one.
+   */
+  const ranked = !timeSeries && chart.periods.length > 1
+  const singlePeriodStack = chart.periods.length === 1 && chart.series.length > 1
+  const shareView = ranked || singlePeriodStack
+  const shareSlices = useMemo(() => {
+    if (ranked) {
+      const series = chart.series[0]
+      return chart.periods.map((period, index) => ({
+        label: period,
+        value: Math.max(0, series?.values[index] ?? 0),
+        color: chart.pointColors?.[index],
+      }))
+    }
+    if (singlePeriodStack) {
+      return chart.series.map((series) => ({ label: series.name, value: Math.max(0, series.values[0] ?? 0), color: series.color }))
+    }
+    return []
+  }, [chart.periods, chart.pointColors, chart.series, ranked, singlePeriodStack])
 
   return (
     <div className="wr-panel wr-corners-4 min-w-0" data-bi-card={chart.id}>
@@ -110,6 +154,11 @@ export function BiChartCard({
           {chart.note ? <div className="mt-0.5 truncate font-mono text-[9.5px] text-muted-foreground">{chart.note}</div> : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">
+          {shareView && mode === "chart" ? (
+            <CardButton on={shape === "ring"} onClick={() => setShape(shape === "ring" ? "plot" : "ring")}>
+              {shape === "ring" ? "Bars" : "Ring"}
+            </CardButton>
+          ) : null}
           <CardButton on={mode === "table"} onClick={() => setMode(mode === "table" ? "chart" : "table")}>
             {mode === "table" ? "Chart" : "Table"}
           </CardButton>
@@ -128,16 +177,44 @@ export function BiChartCard({
 
       <div className="p-2">
         {mode === "table" ? (
-          <BiChartTable chart={chart} />
+          <BiChartTable chart={shown} />
         ) : (
           <>
+            {timeSeries && primary ? (
+              <div className="mb-1.5">
+                <HeroChartHeader
+                  value={primary.values[lastIndex] ?? 0}
+                  kind={chart.unit === "currency" ? "money" : chart.unit === "percent" ? "percent" : chart.unit === "months" ? "months" : "number"}
+                  delta={delta}
+                  deltaLabel={`${timeframe} change`}
+                  spark={sparkValues(
+                    shown.periods.map((period, index) => ({ period, value: primary.values[index] ?? 0 })),
+                    "value",
+                  )}
+                  size="compact"
+                  range={timeframe}
+                  onRange={setTimeframe}
+                  timeframes={TIMEFRAMES.filter((option) => option !== "1D" && option !== "1W")}
+                />
+              </div>
+            ) : null}
             <div ref={frame}>
-              <BiChart chart={chart} height={compact ? "h-48" : "h-56"} />
+              {shape === "ring" && shareView ? (
+                <TermDonut
+                  slices={shareSlices}
+                  totalLabel="Total"
+                  kind={chart.unit === "currency" ? "money" : chart.unit === "percent" ? "percent" : chart.unit === "months" ? "months" : "number"}
+                  height={compact ? 148 : 172}
+                  emptyLabel="This answer has no split to show."
+                />
+              ) : (
+                <BiChart chart={shown} height={compact ? "h-48" : "h-56"} />
+              )}
             </div>
             <div className={cn("mt-1 flex flex-wrap items-center justify-between gap-2", readout.length ? "" : "hidden")}>
-              <BiLegend chart={chart} />
+              <BiLegend chart={shown} />
               <span className="font-mono text-[9.5px] text-muted-foreground">
-                {chart.periods.length > 1 ? `${chart.periods[0]} → ${chart.periods[lastIndex]}` : chart.periods[0]}
+                {shown.periods.length > 1 ? `${shown.periods[0]} → ${shown.periods[lastIndex]}` : shown.periods[0]}
               </span>
             </div>
           </>

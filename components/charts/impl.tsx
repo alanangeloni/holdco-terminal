@@ -36,6 +36,49 @@ import {
 import { ChartFrame, useChartExpanded, useChartSelection, useReducedMotion, useWidth, type ChartFrameProps } from "./frame"
 import { CHART_FALLBACK, useChartTheme, type ChartTheme } from "./theme"
 
+/** Green when the window closed up, red when it closed down. Never a category colour. */
+function directionStroke(theme: ChartTheme, values: number[]) {
+  if (values.length < 2) return theme.foreground
+  const first = values[0]
+  const last = values[values.length - 1]
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last === first) return theme.muted
+  return last > first ? theme.up : theme.down
+}
+
+/** The ring drawn on the point under the pointer: hollow, so the line still reads through it. */
+function hoverRing(color: string) {
+  return function HoverRing(props: { cx?: number; cy?: number }) {
+    const { cx, cy } = props
+    if (typeof cx !== "number" || typeof cy !== "number") return <g />
+    return (
+      <g>
+        <circle cx={cx} cy={cy} r={4.5} fill="var(--card)" stroke={color} strokeWidth={1.4} />
+        <circle cx={cx} cy={cy} r={1.5} fill={color} />
+      </g>
+    )
+  }
+}
+
+/**
+ * The quiet dot on the final point.
+ *
+ * It marks where the series has got to without competing with the line, which is
+ * why it is small, filled, and drawn in the series' own colour. Only the last point
+ * gets one: a dot on every point turns a trend into a bead necklace.
+ */
+function endDot(total: number, color: string) {
+  return function EndDot(props: { cx?: number; cy?: number; index?: number }) {
+    const { cx, cy, index } = props
+    if (index !== total - 1 || typeof cx !== "number" || typeof cy !== "number") return <g />
+    return (
+      <g>
+        <circle cx={cx} cy={cy} r={3.2} fill={color} fillOpacity={0.18} />
+        <circle cx={cx} cy={cy} r={1.7} fill={color} />
+      </g>
+    )
+  }
+}
+
 /**
  * The charts themselves.
  *
@@ -204,7 +247,7 @@ function TermTooltip({
   const index = data.findIndex((row) => String(row.period) === String(label))
   const priorRow = index > 0 ? data[index - 1] : undefined
   return (
-    <div className="pointer-events-none border border-border bg-popover px-2 py-1.5 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)]">
+    <div className="pointer-events-none border border-amber/40 bg-popover px-2 py-1.5 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.85)]">
       <div className="mb-1 flex items-baseline justify-between gap-3 font-mono text-[9px] tracking-[0.14em] text-amber uppercase">
         <span>{/^\d{4}-\d{2}/.test(String(label)) ? periodTick(String(label)) : String(label ?? "")}</span>
         {priorRow ? <span className="tracking-normal text-muted-foreground normal-case">vs {periodTick(String(priorRow.period))}</span> : null}
@@ -251,7 +294,9 @@ function tipProps(theme: ChartTheme) {
       padding: 0,
       boxShadow: "none",
     },
-    cursor: { stroke: theme.foreground, strokeOpacity: 0.25, strokeDasharray: "2 3" },
+    // A dashed hairline crosshair in the accent, so it reads as a guide rather
+    // than as another series.
+    cursor: { stroke: theme.amber, strokeOpacity: 0.38, strokeDasharray: "3 3", strokeWidth: 1 },
     wrapperStyle: { outline: "none", zIndex: 30 },
   }
 }
@@ -387,6 +432,7 @@ export function TermLine({
   scenarioFrom,
   endLabels = true,
   betterWhen = "up",
+  autoDirectionColor = false,
   csv,
   table,
 }: {
@@ -404,6 +450,13 @@ export function TermLine({
   scenarioFrom?: string | null
   endLabels?: boolean
   betterWhen?: "up" | "down"
+  /**
+   * Colour the single line green when the window ends up and red when it ends down.
+   *
+   * Only meaningful for a one-series line: with two lines there is no single
+   * direction to report, so the flag is ignored and the caller's colours stand.
+   */
+  autoDirectionColor?: boolean
   csv?: string
   table?: ReactNode
 }) {
@@ -420,6 +473,18 @@ export function TermLine({
   const split = useMemo(() => splitScenario(data as PointRow[], scenarioFrom), [data, scenarioFrom])
   const marks = useMemo(() => visibleAnnotations(data as PointRow[], annotations), [annotations, data])
   const empty = data.length === 0
+  /**
+   * The directional repaint. A single series whose window ends away from where it
+   * opened is redrawn in the up or down colour; a flat window keeps the caller's
+   * colour rather than claiming a direction it does not have.
+   */
+  const direction = useMemo(() => {
+    if (!autoDirectionColor || shown.length !== 1) return null
+    const line = data.map((row) => Number(row[shown[0].key] ?? 0)).filter((value) => Number.isFinite(value))
+    if (line.length < 2 || line[0] === line[line.length - 1]) return null
+    return line[line.length - 1] > line[0] ? theme.up : theme.down
+  }, [autoDirectionColor, data, shown, theme.down, theme.up])
+  const colorFor = (item: Series) => (direction && item.key === shown[0]?.key ? direction : item.color)
   const chart = (
     <div ref={ref} className={height}>
       <ResponsiveContainer width="100%" height="100%">
@@ -483,11 +548,11 @@ export function TermLine({
               type={theme.curve}
               dataKey={item.key}
               name={item.name}
-              stroke={item.color}
+              stroke={colorFor(item)}
               strokeWidth={1.8}
               strokeOpacity={selection.opacity(item.key)}
-              dot={false}
-              activeDot={{ r: 3, strokeWidth: 0, fill: item.color }}
+              dot={endDot(data.length, colorFor(item))}
+              activeDot={hoverRing(colorFor(item))}
               isAnimationActive={!reduced}
               animationDuration={420}
               animationEasing="ease-out"
@@ -532,6 +597,9 @@ export function TermArea({
   targetLabel,
   scenarioFrom,
   endLabels = true,
+  autoDirectionColor = false,
+  csv,
+  table,
 }: {
   data: Row[]
   dataKey: string
@@ -546,14 +614,21 @@ export function TermArea({
   targetLabel?: string
   scenarioFrom?: string | null
   endLabels?: boolean
+  /**
+   * Colour the stroke and the gradient green when the window ends up and red when
+   * it ends down. A flat window keeps the caller's colour.
+   */
+  autoDirectionColor?: boolean
+  csv?: string
+  table?: ReactNode
 }) {
   const theme = useChartTheme()
   const reduced = useReducedMotion()
   const gradientId = useId().replace(/:/g, "")
   const { ref, width } = useWidth<HTMLDivElement>()
-  const stroke = color ?? theme.palette[0]
-  const series: Series[] = [{ key: dataKey, name, color: stroke }]
   const values = data.map((row) => Number(row[dataKey] ?? 0)).filter((value) => Number.isFinite(value))
+  const stroke = autoDirectionColor ? directionStroke(theme, values) : color ?? theme.palette[0]
+  const series: Series[] = [{ key: dataKey, name, color: stroke }]
   const scale = niceTicks(Math.min(0, ...values), Math.max(0, ...values), 4)
   const split = splitScenario(data as PointRow[], scenarioFrom)
   const marks = visibleAnnotations(data as PointRow[], annotations)
@@ -616,7 +691,8 @@ export function TermArea({
             stroke={stroke}
             strokeWidth={1.8}
             fill={`url(#area-${gradientId})`}
-            activeDot={{ r: 3, strokeWidth: 0, fill: stroke }}
+            dot={endDot(data.length, stroke)}
+            activeDot={hoverRing(stroke)}
             isAnimationActive={!reduced}
             animationDuration={460}
             animationEasing="ease-out"
@@ -629,7 +705,14 @@ export function TermArea({
   )
   if (!frame) return empty ? <p className="px-2 py-8 text-sm text-muted-foreground">No closed months in this window.</p> : chart
   return (
-    <ChartFrame {...frame} series={series} state={frame.state ?? (empty ? "empty" : "ready")} height={height}>
+    <ChartFrame
+      {...frame}
+      series={series}
+      state={frame.state ?? (empty ? "empty" : "ready")}
+      table={frame.table ?? table}
+      csv={frame.csv ?? csv}
+      height={height}
+    >
       {chart}
     </ChartFrame>
   )

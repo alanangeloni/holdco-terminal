@@ -393,8 +393,10 @@ export function StatementTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.label} className={cn("border-b border-border/50 hover:bg-muted", row.kind ? kindClass[row.kind] : "")}>
+          {rows.map((row, index) => (
+            // A statement can repeat a line label across sections, so the key carries
+            // the position as well as the label.
+            <tr key={`${row.label}-${index}`} className={cn("border-b border-border/50 hover:bg-muted", row.kind ? kindClass[row.kind] : "")}>
               <td className="sticky left-0 z-[1] bg-card px-2 py-1 text-left whitespace-nowrap">{row.label}</td>
               {columns.map((column) => (
                 <td key={column.key} className="px-2 py-1 text-right font-mono tabular-nums whitespace-nowrap">
