@@ -45,8 +45,23 @@ With nothing set, the app boots an embedded Postgres (PGlite) under `.data/ops` 
 ## Navigation
 
 `lib/nav.ts` is the **single source of truth** for the desks. The rail, the mobile
-sheet, the Ctrl K console, the search palette and the breadcrumb trail all read
-from it, so a desk cannot appear in one place and be missing from another.
+sheet, the Ctrl K console, the launcher, the workspace sub-tab strip, the scope
+switcher and the breadcrumb trail all read from it, so a desk cannot appear in one
+place and be missing from another. `lib/nav-desks.ts` adds the shape the reader
+moves through — the families a desk belongs to, the pinned list, which sections are
+open, the recent list and the trail — and never adds a desk of its own.
+
+### Getting anywhere in one click or two keys
+
+| Surface | What it does |
+| --- | --- |
+| **Pinned** | The six or seven daily desks sit at the very top of the rail, before the sections. A pin/unpin star appears on hover on every row; the choice is saved in `localStorage`, and a pin the session may not open is dropped rather than rendered. Defaults: Executive desk, Holdings, Books, Statements, Ask BI, Agent brain, and (owner only) Front office. |
+| **Accordion sections** | Every section header collapses and expands. On arrival only the section you are standing in is open, so the whole rail fits one screen; the choice is saved in `localStorage`. A collapsed section shows its desk count, and `COMMAND` carries a red badge when alerts exist. |
+| **Quick filter** | The box at the top of the rail filters every desk in every section as you type. `/` focuses it from anywhere (unless you are typing or a dialog is open), `Escape` clears it. |
+| **Sub-tab strip** | A slim strip in the workspace header lists every other desk in the same family, so Money → Books → Statements is one click. Both walls are applied: no non-owner sees a front-office tab, and no member sees a holdco-only one. |
+| **Breadcrumbs & recent** | `HoldCo › Money › Books` sits under the strip, with the last four desks you visited as quick-jump pills (`sessionStorage`). |
+| **Scope switcher** | The `HOLDCO-WIDE ▾` pill in the header lists the holdco row and every company in scope with its revenue and health dot, each with Overview, Books and Ask BI. A member's pill is locked to their own companies and shows no holdco row. |
+| **Command launcher** | `Ctrl/Cmd K` opens on Pinned, Recent and Instant Actions (Lock-In `⇧L`, Ask BI `⌘⇧B`, Open Books `G B`, Executive Desk `G D`, Toggle Sound, Keyboard Shortcuts `?`), then fuzzy-searches every desk, company, person, agent and action, printing each row's shortcut pill. |
 
 Desks are grouped by the job the operator is doing rather than by the table the
 data happens to live in:
@@ -64,6 +79,11 @@ data happens to live in:
 Nothing was retired to build this grouping: every entry is a page that already
 existed, so every old URL still resolves and no redirect is needed. `REDIRECTS`
 in the same file is where a future consolidation declares one.
+
+The reader's own preferences — pinned desks, which sections are open, and the last
+few desks visited — are owned by `lib/nav-prefs.ts` and documented in
+[`docs/NAVIGATION.md`](docs/NAVIGATION.md), along with how the two walls are
+applied to every surface.
 
 **To add a desk:** add an entry to `NAV` and set its name in `PAGE_SCOPE` in
 `lib/ops/access.ts` (`holdco`, `company` or `open`). Nothing else needs touching —
@@ -156,7 +176,9 @@ Numbers use tabular figures and are right-aligned in every table.
 | Keyboard sheet | `?` | Every hotkey, from `lib/hotkeys.ts`, which is the same table the shell listens on. |
 | Executive desk layout | `/` | Command grid: feed ribbon, readouts, radar, priority queue and feed, portfolio grid, risk and alerts, capital deployment, allocation desk, agent operations, then the full statement tables. Toggle to **Classic** for the original Command desk. |
 | Allocation cockpit | `/capital` and the Command page | Every open ask side by side with the owner-earnings math, a conviction reading, a decision log, and Kill / Park / Double down. Those write to the existing ask record, so the Kills and parks table below it updates. |
-| Operator console | `Ctrl K` or `/` | Keyboard-first: desks, companies, open tasks, agents, customers, documents, and the capital asks. Arrows move, Enter opens, Escape closes. |
+| Command launcher | `Ctrl K` | Keyboard-first: pinned, recent and instant actions before you type, then every desk, company, person, agent and action with its shortcut pill. Arrows move, Enter opens, `Cmd/Ctrl-Enter` opens in a new tab, Escape closes. |
+| Operator console | `Ctrl J` | Keyboard-first: desks, companies, open tasks, agents, customers, documents, and the capital asks. Arrows move, Enter opens, Escape closes. |
+| Rail filter | `/` | Focuses the rail's quick filter from any desk; `Escape` clears it. |
 | Unit-status board | `/operations/who` | Every person and agent as an operator with the mission in front of them. Reads the same roster and task rows the board does. |
 | Sound | header toggle, `/styles` | Off by default. Short synthesised cues, no audio files, silent and safe in a headless browser. |
 | Replay the boot | `/styles` | Forgets the "seen" flag so the full sequence runs once more. |

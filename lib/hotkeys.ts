@@ -20,10 +20,10 @@ export interface HotkeyGroup {
 
 /** G then a letter. The letter is what the shell matches on. */
 export const DESK_JUMPS: { key: string; href: string; label: string }[] = [
-  { key: "w", href: "/", label: "Executive desk" },
+  { key: "d", href: "/", label: "Executive desk" },
   { key: "b", href: "/books", label: "Books" },
   { key: "i", href: "/bi", label: "Ask the book" },
-  { key: "d", href: "/brief", label: "Daily brief" },
+  { key: "r", href: "/brief", label: "Daily brief" },
   { key: "t", href: "/operations/tasks", label: "Tasks" },
   { key: "a", href: "/capital", label: "Allocation" },
   { key: "h", href: "/holdings", label: "Holdings" },
@@ -41,9 +41,9 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
     title: "Everywhere",
     blurb: "the shell's own keys",
     rows: [
-      { keys: ["Ctrl", "K"], label: "Search everything", note: "palette" },
+      { keys: ["Ctrl", "K"], label: "Search everything", note: "command launcher" },
       { keys: ["Ctrl", "J"], label: "Command console", note: "desks, tasks, asks" },
-      { keys: ["/"], label: "Command console", note: "bare slash" },
+      { keys: ["/"], label: "Filter the rail", note: "esc clears" },
       { keys: ["Ctrl", "Shift", "B"], label: "Ask the BI analyst", note: "any desk" },
       { keys: ["Shift", "L"], label: "Lock In", note: "focus mode" },
       { keys: ["?"], label: "This sheet" },

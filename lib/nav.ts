@@ -218,8 +218,11 @@ export function navForScope(scope: NavScope): NavGroup[] {
   return navFor(scope)
 }
 
+/** A desk with the section it was listed under, which is what the rail draws. */
+export type NavDesk = NavItem & { group: string; groupId: NavGroupId }
+
 /** Flat desk list, for the console, the palette and the breadcrumbs. */
-export function allNavItems(scope: boolean | NavScope) {
+export function allNavItems(scope: boolean | NavScope): NavDesk[] {
   return navFor(scope).flatMap((group) => group.items.map((item) => ({ ...item, group: group.group, groupId: group.id })))
 }
 
@@ -228,7 +231,13 @@ export interface Crumb {
   label: string
 }
 
-/** The breadcrumb trail for a path, derived from the same config. */
+/**
+ * The breadcrumb trail for a path, derived from the same config.
+ *
+ * Superseded by `trailFor` in `lib/nav-desks.ts`, which adds the section and the
+ * detail-page parent. Kept because the trail shape it returns is still the shape
+ * the page-scope table and older callers read.
+ */
 export function crumbsFor(pathname: string): Crumb[] {
   const trail: Crumb[] = [{ href: "/", label: "Command" }]
   if (pathname === "/") return trail
