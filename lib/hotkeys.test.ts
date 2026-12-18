@@ -24,6 +24,19 @@ describe("the hotkey table", () => {
     expect(Object.keys(JUMP_MAP).sort()).toEqual([...keys].sort())
   })
 
+  it("gives the portfolio desk its own jump, with no collision", () => {
+    const portfolio = DESK_JUMPS.find((row) => row.href === "/investments")
+    expect(portfolio).toBeDefined()
+    expect(portfolio?.key).toBe("n")
+    expect(portfolio?.label).toBe("Portfolio & NAV")
+    // Uniqueness across the whole map, stated as a count rather than a spot check.
+    const holders = DESK_JUMPS.filter((row) => row.key === "n")
+    expect(holders).toHaveLength(1)
+    expect(JUMP_MAP.n).toBe("/investments")
+    // No other jump may point at the portfolio, or one desk would answer to two keys.
+    expect(DESK_JUMPS.filter((row) => row.href === "/investments")).toHaveLength(1)
+  })
+
   it("waits long enough for a second key but not so long it surprises", () => {
     expect(JUMP_WINDOW_MS).toBeGreaterThanOrEqual(600)
     expect(JUMP_WINDOW_MS).toBeLessThanOrEqual(1500)
