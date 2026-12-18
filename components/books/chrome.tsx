@@ -44,6 +44,8 @@ export function BooksChrome({
         { href: `${base}/sales`, label: "Sales" },
         { href: `${base}/expenses`, label: "Expenses" },
         { href: `${base}/banking`, label: "Banking" },
+        { href: `${base}/planning`, label: "Planning" },
+        { href: `${base}/controls`, label: "Controls" },
         { href: `${base}/reports`, label: "Reports" },
         { href: `${base}/admin`, label: "Setup" },
       ]

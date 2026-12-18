@@ -48,7 +48,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
     inventoryValuation(context.principal, context.companyId),
     listFixedAssets(context.principal, context.companyId),
   ])
-  const openTotal = bills.filter((row) => row.status === "open" || row.status === "partial").reduce((sum, row) => sum + row.total - row.amountPaid, 0)
+  const openTotal = bills.filter((row) => row.status === "open" || row.status === "partial").reduce((sum, row) => sum + row.total - row.amountPaid - row.creditTotal, 0)
   const cashAccounts = accounts.filter((account) => ["cash", "undeposited", "credit_card"].includes(account.subtype))
   const expenseAccounts = accounts.filter((account) => ["expense", "cogs", "other_income"].includes(account.type))
   const today = todayISO()
@@ -172,7 +172,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
             { key: "issue", header: "Dated", render: (row) => <span className="font-mono text-[10px]">{row.issueDate}</span> },
             { key: "due", header: "Due", render: (row) => <span className="font-mono text-[10px]">{row.dueDate}</span> },
             { key: "total", header: "Total", align: "right", render: (row) => <Cash minor={row.total} /> },
-            { key: "open", header: "Open", align: "right", render: (row) => <Cash minor={row.total - row.amountPaid} /> },
+            { key: "open", header: "Open", align: "right", render: (row) => <Cash minor={row.total - row.amountPaid - row.creditTotal} /> },
             { key: "flag", header: "", align: "right", render: (row) => (row.is1099 ? <Tag tone="warn">1099</Tag> : null) },
             { key: "status", header: "Status", align: "right", render: (row) => <Status status={row.status} /> },
             {
@@ -180,7 +180,7 @@ export default async function ExpensesPage({ params }: { params: Promise<{ compa
               header: "",
               align: "right",
               render: (row) =>
-                roleCan(role, "books.void") && row.status !== "void" && row.amountPaid === 0 ? (
+                roleCan(role, "books.void") && row.status !== "void" && row.amountPaid === 0 && row.creditTotal === 0 ? (
                   <form action={voidBillRow}>
                     <input type="hidden" name="companyId" value={companyId} />
                     <input type="hidden" name="billId" value={row.id} />

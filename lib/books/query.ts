@@ -6,11 +6,14 @@ import {
   booksBudgets,
   booksCompanies,
   booksCustomers,
+  booksDimensions,
+  booksExpenses,
   booksInvoices,
   booksItems,
   booksDocLines,
   booksJournalLines,
   booksJournals,
+  booksTaxRates,
   booksVendors,
   booksBills,
 } from "@/lib/db/books-schema"
@@ -92,6 +95,7 @@ interface LineRow {
   vendorId: string | null
   itemId: string | null
   projectId: string | null
+  classId: string | null
 }
 
 async function linesFor(
@@ -129,6 +133,7 @@ async function linesFor(
       vendorId: booksJournalLines.vendorId,
       itemId: booksJournalLines.itemId,
       projectId: booksJournalLines.projectId,
+      classId: booksJournalLines.classId,
     })
     .from(booksJournalLines)
     .innerJoin(booksJournals, eq(booksJournalLines.journalId, booksJournals.id))
@@ -753,7 +758,7 @@ export async function apAging(
   for (const bill of bills) {
     if (bill.status === "void" || bill.status === "draft") continue
     if (bill.issueDate > options.asOf) continue
-    const open = Number(bill.total) - Number(bill.amountPaid)
+    const open = Number(bill.total) - Number(bill.amountPaid) - Number(bill.creditTotal)
     if (open <= 0) continue
     const key = bill.vendorId
     const row =
@@ -940,6 +945,318 @@ export async function budgetVsActual(
   }
   rows.sort((a, b) => a.code.localeCompare(b.code))
   return { rows, budgetTotal: rows.reduce((sum, row) => sum + row.budget, 0), actualTotal: rows.reduce((sum, row) => sum + row.actual, 0) }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sales tax liability                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface SalesTaxRow {
+  rateId: string
+  name: string
+  bps: number
+  taxableSales: number
+  taxCollected: number
+  taxPaid: number
+  net: number
+}
+
+export interface SalesTaxReport {
+  from: string
+  to: string
+  rows: SalesTaxRow[]
+  totals: { taxableSales: number; taxCollected: number; taxPaid: number; net: number }
+  liabilityBalance: number
+}
+
+/**
+ * Sales tax by jurisdiction, and the liability it left behind.
+ *
+ * Collected tax is read off the invoice lines that carry a tax rate, so the report
+ * names the rate that produced it rather than recomputing a percentage over a
+ * subtotal — a line with no tax is not in the numerator or the denominator. Tax paid
+ * on bills is subtracted, because a purchase tax is a credit against what is owed.
+ * `liabilityBalance` is the ledger's own balance on the sales tax account, so a
+ * reader can see the report tie to the balance sheet.
+ */
+export async function salesTaxReport(
+  principal: Principal,
+  options: { companyId?: string | null; consolidated?: boolean; from: string; to: string },
+): Promise<SalesTaxReport> {
+  const scope = await resolveScope(principal, options)
+  const db = await getDb()
+  const rates = await db.select().from(booksTaxRates).where(inArray(booksTaxRates.companyId, scope.companyIds))
+  const rateById = new Map(rates.map((row) => [row.id, row]))
+  const invoices = await db.select().from(booksInvoices).where(inArray(booksInvoices.companyId, scope.companyIds))
+  const eligible = new Set(
+    invoices
+      .filter((invoice) => invoice.status !== "void" && invoice.status !== "draft")
+      .filter((invoice) => invoice.issueDate >= options.from && invoice.issueDate <= options.to)
+      .map((invoice) => invoice.id),
+  )
+  const invoiceLines = await db.select().from(booksDocLines).where(eq(booksDocLines.docKind, "invoice"))
+  const bills = await db.select().from(booksBills).where(inArray(booksBills.companyId, scope.companyIds))
+  const billIds = new Set(
+    bills
+      .filter((bill) => bill.status !== "void" && bill.status !== "draft")
+      .filter((bill) => bill.issueDate >= options.from && bill.issueDate <= options.to)
+      .map((bill) => bill.id),
+  )
+  const billLines = await db.select().from(booksDocLines).where(eq(booksDocLines.docKind, "bill"))
+
+  const rows = new Map<string, SalesTaxRow>()
+  const keyFor = (rateId: string | null) => rateId ?? "untaxed"
+  const ensure = (rateId: string | null): SalesTaxRow => {
+    const key = keyFor(rateId)
+    const existing = rows.get(key)
+    if (existing) return existing
+    const rate = rateId ? rateById.get(rateId) : undefined
+    const row: SalesTaxRow = {
+      rateId: key,
+      name: rate?.name ?? "No tax rate",
+      bps: rate?.bps ?? 0,
+      taxableSales: 0,
+      taxCollected: 0,
+      taxPaid: 0,
+      net: 0,
+    }
+    rows.set(key, row)
+    return row
+  }
+  for (const line of invoiceLines) {
+    if (!eligible.has(line.docId)) continue
+    if (!line.taxRateId && Number(line.taxAmount) === 0) continue
+    const row = ensure(line.taxRateId)
+    row.taxableSales += Number(line.amount)
+    row.taxCollected += Number(line.taxAmount)
+  }
+  for (const line of billLines) {
+    if (!billIds.has(line.docId)) continue
+    if (Number(line.taxAmount) === 0) continue
+    const row = ensure(line.taxRateId)
+    row.taxPaid += Number(line.taxAmount)
+  }
+  const list = [...rows.values()]
+    .map((row) => ({ ...row, net: row.taxCollected - row.taxPaid }))
+    .filter((row) => row.taxCollected || row.taxPaid || row.taxableSales)
+    .sort((a, b) => b.taxCollected - a.taxCollected)
+  const totals = list.reduce(
+    (acc, row) => ({
+      taxableSales: acc.taxableSales + row.taxableSales,
+      taxCollected: acc.taxCollected + row.taxCollected,
+      taxPaid: acc.taxPaid + row.taxPaid,
+      net: acc.net + row.net,
+    }),
+    { taxableSales: 0, taxCollected: 0, taxPaid: 0, net: 0 },
+  )
+  const set = await balancesAt(scope.companyIds, periodEnd(periodOf(options.to)))
+  let liabilityBalance = 0
+  for (const [accountId, value] of set.byAccount) {
+    const meta = set.accounts.get(accountId)
+    if (meta?.subtype === "sales_tax") liabilityBalance += -value
+  }
+  return { from: options.from, to: options.to, rows: list, totals, liabilityBalance }
+}
+
+/* ------------------------------------------------------------------ */
+/* P&L by class                                                        */
+/* ------------------------------------------------------------------ */
+
+export interface ClassPnlRow {
+  classId: string
+  className: string
+  revenue: number
+  cogs: number
+  expenses: number
+  otherIncome: number
+  netIncome: number
+}
+
+/**
+ * Profit and loss by class, straight off the journal lines.
+ *
+ * A line carries a class only when a person or a document tagged it, so the sum of
+ * the class rows is *not* the company's total — the untagged remainder is reported
+ * as its own row rather than quietly folded into one class. That is what makes the
+ * report honest: a class figure answers "what did this department do", not "what
+ * did the company do, apportioned".
+ */
+export async function pnlByClass(
+  principal: Principal,
+  options: { companyId?: string | null; consolidated?: boolean; from: string; to: string },
+): Promise<{ rows: ClassPnlRow[]; unclassified: ClassPnlRow; totals: ClassPnlRow }> {
+  const scope = await resolveScope(principal, options)
+  const db = await getDb()
+  const dimensions = await db.select().from(booksDimensions).where(inArray(booksDimensions.companyId, scope.companyIds))
+  const nameById = new Map(dimensions.filter((row) => row.kind === "class").map((row) => [row.id, row.name]))
+  const accounts = await accountIndex(scope.companyIds)
+  const lines = await linesFor(scope.companyIds, { from: options.from, to: options.to })
+  const rows = new Map<string, ClassPnlRow>()
+  const blank: ClassPnlRow = { classId: "unclassified", className: "Unclassified", revenue: 0, cogs: 0, expenses: 0, otherIncome: 0, netIncome: 0 }
+  const ensure = (classId: string | null): ClassPnlRow => {
+    const key = classId && nameById.has(classId) ? classId : "unclassified"
+    const existing = rows.get(key)
+    if (existing) return existing
+    const row: ClassPnlRow = key === "unclassified" ? { ...blank } : { classId: key, className: nameById.get(key) ?? key, revenue: 0, cogs: 0, expenses: 0, otherIncome: 0, netIncome: 0 }
+    rows.set(key, row)
+    return row
+  }
+  for (const line of lines) {
+    const meta = accounts.get(line.accountId)
+    if (!meta || !PNL_TYPES.includes(meta.type)) continue
+    const row = ensure(line.classId ?? null)
+    const amount = line.credit - line.debit
+    if (meta.type === "revenue") row.revenue += amount
+    else if (meta.type === "other_income") row.otherIncome += amount
+    else if (meta.type === "cogs") row.cogs += -amount
+    else row.expenses += -amount
+  }
+  for (const row of rows.values()) row.netIncome = row.revenue + row.otherIncome - row.cogs - row.expenses
+  const list = [...rows.values()].filter((row) => row.classId !== "unclassified").sort((a, b) => b.netIncome - a.netIncome)
+  const unclassified = rows.get("unclassified") ?? { ...blank }
+  const totals = [...rows.values()].reduce(
+    (acc, row) => ({
+      ...acc,
+      revenue: acc.revenue + row.revenue,
+      cogs: acc.cogs + row.cogs,
+      expenses: acc.expenses + row.expenses,
+      otherIncome: acc.otherIncome + row.otherIncome,
+      netIncome: acc.netIncome + row.netIncome,
+    }),
+    { ...blank, classId: "total", className: "Total" },
+  )
+  return { rows: list, unclassified, totals }
+}
+
+/* ------------------------------------------------------------------ */
+/* Budget variance series                                              */
+/* ------------------------------------------------------------------ */
+
+export interface BudgetMonthRow {
+  period: string
+  budget: number
+  actual: number
+  variance: number
+}
+
+/**
+ * Budget versus actual, one row per month, for a chart and its table.
+ *
+ * The budget is entered one figure per account per month, so a month's planned
+ * profit is the revenue and other income budgeted for it less the cost and expense
+ * budgeted for it. Actuals come from the same P&L the statement uses, so the chart
+ * and the statement can never disagree; a month with no budget line carries zero
+ * rather than an invented share.
+ */
+export async function budgetVarianceSeries(
+  principal: Principal,
+  options: { companyId?: string | null; consolidated?: boolean; from: string; to: string },
+): Promise<BudgetMonthRow[]> {
+  const scope = await resolveScope(principal, options)
+  const db = await getDb()
+  const months = monthsBetween(options.from, options.to)
+  const periods: string[] = []
+  for (let index = 0; index < months; index += 1) {
+    const period = shiftPeriod(periodOf(options.from), index)
+    if (period > periodOf(options.to)) break
+    periods.push(period)
+  }
+  const budgets = periods.length ? await db.select().from(booksBudgets).where(inArray(booksBudgets.companyId, scope.companyIds)) : []
+  const wanted = budgets.filter((budget) => periods.includes(budget.period))
+  const lines = wanted.length ? await db.select().from(booksBudgetLines) : []
+  const budgetIds = new Set(wanted.map((budget) => budget.id))
+  const accounts = await accountIndex(scope.companyIds)
+  const budgetByPeriod = new Map<string, number>()
+  for (const budget of wanted) {
+    let planned = 0
+    for (const line of lines) {
+      if (line.budgetId !== budget.id || !budgetIds.has(line.budgetId)) continue
+      const meta = accounts.get(line.accountId)
+      if (!meta || !PNL_TYPES.includes(meta.type)) continue
+      const amount = Number(line.amount)
+      planned += meta.type === "revenue" || meta.type === "other_income" ? amount : -amount
+    }
+    budgetByPeriod.set(budget.period, planned)
+  }
+  const out: BudgetMonthRow[] = []
+  for (const period of periods) {
+    const from = periodStart(period)
+    const to = periodEnd(period)
+    const actual = await pnlFor(scope.companyIds, from, to)
+    const budget = budgetByPeriod.get(period) ?? 0
+    out.push({ period, budget, actual: actual.netIncome, variance: actual.netIncome - budget })
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ */
+/* 1099-NEC summary                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface Vendor1099SummaryRow {
+  vendorId: string
+  vendorName: string
+  taxIdLast4: string
+  hasTin: boolean
+  paid: number
+  meetsThreshold: boolean
+}
+
+export interface Vendor1099Summary {
+  year: number
+  threshold: number
+  rows: Vendor1099SummaryRow[]
+  total: number
+  flaggedCount: number
+}
+
+export const NEC_THRESHOLD = 600_00
+
+/**
+ * The 1099-NEC working summary for a calendar year.
+ *
+ * It aggregates what each 1099-eligible vendor was paid in the year — bills entered
+ * plus expenses recorded — and flags the ones at or above the $600 threshold, which
+ * is the group a preparer needs. A vendor with no TIN on file is shown as such
+ * rather than with a made-up number, and the whole list is a working paper: nothing
+ * here is filed with anyone.
+ */
+export async function vendor1099Summary(
+  principal: Principal,
+  options: { companyId?: string | null; consolidated?: boolean; year: number; threshold?: number },
+): Promise<Vendor1099Summary> {
+  const scope = await resolveScope(principal, options)
+  const threshold = options.threshold ?? NEC_THRESHOLD
+  const from = `${options.year}-01-01`
+  const to = `${options.year}-12-31`
+  const db = await getDb()
+  const vendors = await db.select().from(booksVendors).where(inArray(booksVendors.companyId, scope.companyIds))
+  const bills = await db.select().from(booksBills).where(inArray(booksBills.companyId, scope.companyIds))
+  const expenses = await db.select().from(booksExpenses).where(inArray(booksExpenses.companyId, scope.companyIds))
+  const rows: Vendor1099SummaryRow[] = vendors
+    .filter((vendor) => vendor.is1099)
+    .map((vendor) => {
+      const mine = bills.filter((bill) => bill.vendorId === vendor.id && bill.status !== "void" && bill.issueDate >= from && bill.issueDate <= to)
+      const spent = expenses.filter((expense) => expense.vendorId === vendor.id && !expense.voidedAt && expense.date >= from && expense.date <= to)
+      const paid = mine.reduce((sum, bill) => sum + Number(bill.total), 0) + spent.reduce((sum, expense) => sum + Number(expense.amount), 0)
+      return {
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        taxIdLast4: vendor.taxIdLast4,
+        hasTin: Boolean(vendor.taxIdLast4),
+        paid,
+        meetsThreshold: paid >= threshold,
+      }
+    })
+    .filter((row) => row.paid > 0)
+    .sort((a, b) => b.paid - a.paid)
+  return {
+    year: options.year,
+    threshold,
+    rows,
+    total: rows.filter((row) => row.meetsThreshold).reduce((sum, row) => sum + row.paid, 0),
+    flaggedCount: rows.filter((row) => row.meetsThreshold).length,
+  }
 }
 
 /* ------------------------------------------------------------------ */

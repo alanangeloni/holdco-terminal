@@ -6,7 +6,7 @@ import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { ActionForm, Disclose, FieldInput, FieldSelect, LineRows } from "@/components/books/forms"
 import { loadBooksContext } from "@/lib/books/page-data"
 import { roleCan } from "@/lib/books/access"
-import { createCustomerAction, createInvoiceAction, recordPaymentAction, voidInvoiceRow } from "@/lib/books/actions"
+import { convertEstimateRow, createCustomerAction, createInvoiceAction, recordPaymentAction, voidInvoiceRow } from "@/lib/books/actions"
 import { listCustomers, listInvoices, listPayments, listEstimates, openInvoices } from "@/lib/books/sales"
 import { listItems, listTaxRates, accountsByCode, listDimensions } from "@/lib/books/repo"
 import { arAging, salesByCustomer, salesByItem } from "@/lib/books/query"
@@ -95,6 +95,9 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
               </div>
               <LineRows
                 accounts={revenueAccounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))}
+                taxRates={rates.map((rate) => ({ value: rate.id, label: `${rate.name} ${(rate.bps / 100).toFixed(2)}%` }))}
+                items={items.map((item) => ({ value: item.id, label: `${item.sku || item.name} · ${(item.salesPrice / 100).toFixed(2)}` }))}
+                classes={classes.map((row) => ({ value: row.id, label: row.name }))}
                 rows={2}
                 labels={{ description: "What was delivered", price: "Unit price" }}
               />
@@ -241,6 +244,21 @@ export default async function SalesPage({ params }: { params: Promise<{ companyI
               { key: "date", header: "Issued", render: (row) => <span className="font-mono text-[10px]">{row.issueDate}</span> },
               { key: "total", header: "Total", align: "right", render: (row) => <Cash minor={row.total} /> },
               { key: "status", header: "Status", align: "right", render: (row) => <Status status={row.status} /> },
+              {
+                key: "act",
+                header: "",
+                align: "right",
+                render: (row) =>
+                  canWrite && row.status !== "converted" && row.status !== "declined" ? (
+                    <form action={convertEstimateRow}>
+                      <input type="hidden" name="companyId" value={companyId} />
+                      <input type="hidden" name="estimateId" value={row.id} />
+                      <button type="submit" className="font-mono text-[9.5px] tracking-wider text-amber uppercase hover:underline">
+                        Convert
+                      </button>
+                    </form>
+                  ) : null,
+              },
             ]}
           />
         </Panel>

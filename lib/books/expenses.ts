@@ -7,11 +7,13 @@ import {
   booksDocLines,
   booksExpenses,
   booksPurchaseOrders,
+  booksVendorCreditApps,
+  booksVendorCredits,
   booksVendors,
 } from "@/lib/db/books-schema"
 import { assertBooksCapability, assertBooksCompany, booksError } from "@/lib/books/access"
 import { migrateBooks } from "@/lib/books/migrate"
-import { newBooksId, nextNumber, postJournal, recordAudit, voidJournal } from "@/lib/books/ledger"
+import { assertAfterClosingDate, newBooksId, nextNumber, postJournal, recordAudit, voidJournal } from "@/lib/books/ledger"
 import { addDays, periodOf, periodStart } from "@/lib/books/money"
 import { accountsByCode, rateFor } from "@/lib/books/repo"
 import type { Principal } from "@/lib/ops/access"
@@ -111,6 +113,7 @@ export interface BillInput {
 export async function createBill(principal: Principal, companyId: string, input: BillInput): Promise<BillWithLines> {
   await migrateBooks()
   await assertBooksCapability(principal, companyId, "books.write")
+  if (input.post !== false) await assertAfterClosingDate(companyId, input.issueDate, "A bill")
   const db = await getDb()
   const [vendor] = await db.select().from(booksVendors).where(and(eq(booksVendors.id, input.vendorId), eq(booksVendors.companyId, companyId)))
   if (!vendor) throw booksError(422, "That vendor is not on these books.", "unknown_vendor")
@@ -135,13 +138,18 @@ export async function createBill(principal: Principal, companyId: string, input:
   let journalId: string | null = null
   if (post) {
     const lines: Parameters<typeof postJournal>[1]["lines"] = []
-    const byAccount = new Map<string, number>()
+    // Group by account **and class**, so a line tagged to a department keeps that tag
+    // on the journal rather than folding into another class's posting.
+    const byAccount = new Map<string, { accountId: string; classId: string | null; amount: number }>()
     for (const line of priced.lines) {
       const accountId = line.accountId ?? input.lines[0].accountId
-      byAccount.set(accountId, (byAccount.get(accountId) ?? 0) + line.amount)
+      const key = `${accountId}:${line.classId ?? ""}`
+      const existing = byAccount.get(key) ?? { accountId, classId: line.classId ?? null, amount: 0 }
+      existing.amount += line.amount
+      byAccount.set(key, existing)
     }
-    for (const [accountId, amount] of byAccount) {
-      lines.push({ accountId, debit: amount, memo: `Bill ${number}`, vendorId: vendor.id, docDebit: amount })
+    for (const entry of byAccount.values()) {
+      lines.push({ accountId: entry.accountId, debit: entry.amount, memo: `Bill ${number}`, vendorId: vendor.id, classId: entry.classId, docDebit: entry.amount })
     }
     if (priced.taxTotal > 0) {
       if (!taxAccount) throw booksError(422, "These books have no tax account. Add account 2100 first.", "missing_tax")
@@ -217,6 +225,7 @@ function toBill(row: typeof booksBills.$inferSelect): Bill {
     taxTotal: Number(row.taxTotal),
     total: Number(row.total),
     amountPaid: Number(row.amountPaid),
+    creditTotal: Number(row.creditTotal),
     status: row.status as Bill["status"],
     memo: row.memo,
     purchaseOrderId: row.purchaseOrderId,
@@ -243,7 +252,7 @@ export async function voidBill(principal: Principal, companyId: string, billId: 
   await assertBooksCapability(principal, companyId, "books.void")
   const bill = await getBill(principal, companyId, billId)
   if (bill.status === "void") throw booksError(409, "That bill is already void.", "already_void")
-  if (bill.amountPaid > 0) throw booksError(409, "A bill with payments applied cannot be voided. Void the payments first.", "has_payments")
+  if (bill.amountPaid > 0 || bill.creditTotal > 0) throw booksError(409, "A bill with payments or credits applied cannot be voided. Void them first.", "has_payments")
   if (bill.journalId) await voidJournal(principal, companyId, bill.journalId, reason || `Bill ${bill.number} voided`)
   const db = await getDb()
   await db.update(booksBills).set({ status: "void", voidedAt: new Date() }).where(eq(booksBills.id, billId))
@@ -255,9 +264,9 @@ async function refreshBillStatus(billId: string) {
   const db = await getDb()
   const [row] = await db.select().from(booksBills).where(eq(booksBills.id, billId))
   if (!row || row.status === "void" || row.status === "draft") return
-  const paid = Number(row.amountPaid)
+  const settled = Number(row.amountPaid) + Number(row.creditTotal)
   const total = Number(row.total)
-  const status = paid >= total ? "paid" : paid > 0 ? "partial" : "open"
+  const status = settled >= total ? "paid" : settled > 0 ? "partial" : "open"
   await db.update(booksBills).set({ status }).where(eq(booksBills.id, billId))
 }
 
@@ -277,6 +286,7 @@ export async function payBills(
 ) {
   await assertBooksCapability(principal, companyId, "books.write")
   if (!input.applications.length) throw badRequest("Choose at least one bill to pay.")
+  await assertAfterClosingDate(companyId, input.date, "A bill payment")
   const db = await getDb()
   const [vendor] = await db.select().from(booksVendors).where(and(eq(booksVendors.id, input.vendorId), eq(booksVendors.companyId, companyId)))
   if (!vendor) throw booksError(422, "That vendor is not on these books.", "unknown_vendor")
@@ -294,7 +304,7 @@ export async function payBills(
     if (!bill) throw booksError(422, "One of those bills is not on these books.", "unknown_bill")
     if (bill.vendorId !== vendor.id) throw booksError(422, "That bill belongs to a different vendor.", "wrong_vendor")
     if (bill.status === "void") throw booksError(409, `${bill.number} is void and cannot be paid.`, "void_bill")
-    const open = Number(bill.total) - Number(bill.amountPaid)
+    const open = Number(bill.total) - Number(bill.amountPaid) - Number(bill.creditTotal)
     if (application.amount <= 0) throw badRequest("A bill payment needs an amount above zero.")
     if (application.amount > open) throw booksError(422, `${bill.number} only has ${open} open.`, "over_applied")
     total += application.amount
@@ -377,7 +387,7 @@ export async function openBills(principal: Principal, companyId: string, vendorI
   const bills = await listBills(principal, companyId, vendorId ? { vendorId } : {})
   return bills
     .filter((bill) => bill.status === "open" || bill.status === "partial")
-    .map((bill) => ({ id: bill.id, number: bill.number, dueDate: bill.dueDate, total: bill.total, open: bill.total - bill.amountPaid }))
+    .map((bill) => ({ id: bill.id, number: bill.number, dueDate: bill.dueDate, total: bill.total, open: bill.total - bill.amountPaid - bill.creditTotal }))
 }
 
 /* ------------------------------------------------------------------ */
@@ -408,6 +418,7 @@ export interface ExpenseInput {
 export async function recordExpense(principal: Principal, companyId: string, input: ExpenseInput) {
   await assertBooksCapability(principal, companyId, "books.write")
   if (input.amount <= 0) throw badRequest("An expense needs an amount above zero.")
+  await assertAfterClosingDate(companyId, input.date, "An expense")
   const db = await getDb()
   const accounts = await accountsByCode(companyId)
   const account = accounts.find((row) => row.id === input.accountId)
@@ -581,8 +592,155 @@ export async function setPurchaseOrderStatus(principal: Principal, companyId: st
   const [row] = await db.select().from(booksPurchaseOrders).where(and(eq(booksPurchaseOrders.id, poId), eq(booksPurchaseOrders.companyId, companyId)))
   if (!row) throw booksError(404, "That purchase order is not on these books.", "not_found")
   await db.update(booksPurchaseOrders).set({ status }).where(eq(booksPurchaseOrders.id, poId))
-  await recordAudit({ companyId, principal, action: "purchase_order.status", entity: "purchase_order", entityId: poId, detail: `${row.number} → ${status}` })
+  await recordAudit({ companyId, principal, action: "purchase_order.status", entity: "purchase_order", entityId: poId, detail: `${row.number} → ${status}`, before: { status: row.status }, after: { status } })
   return { id: poId, status }
+}
+
+/**
+ * Turn a purchase order into a bill, carrying every line and its tax rate across.
+ *
+ * The bill is the document that posts; the purchase order was a promise and never
+ * touched a balance. Converting marks the order `converted` and points it at the
+ * bill, so the order cannot be converted twice and the trail shows where it went.
+ */
+export async function convertPurchaseOrderToBill(
+  principal: Principal,
+  companyId: string,
+  poId: string,
+  options: { issueDate?: string; dueDate?: string } = {},
+) {
+  await assertBooksCapability(principal, companyId, "books.write")
+  const db = await getDb()
+  const [order] = await db.select().from(booksPurchaseOrders).where(and(eq(booksPurchaseOrders.id, poId), eq(booksPurchaseOrders.companyId, companyId)))
+  if (!order) throw booksError(404, "That purchase order is not on these books.", "not_found")
+  if (order.billId) throw booksError(409, "That purchase order has already become a bill.", "already_converted")
+  if (order.status === "void") throw booksError(409, "A void purchase order cannot become a bill.", "void_order")
+  const lines = await db.select().from(booksDocLines).where(and(eq(booksDocLines.docKind, "purchase_order"), eq(booksDocLines.docId, poId)))
+  if (!lines.length) throw booksError(422, "That purchase order has no lines to bill.", "no_lines")
+  const accounts = await accountsByCode(companyId)
+  const fallback = accounts.find((account) => account.code === "6800")?.id ?? accounts.find((account) => account.subtype === "expense")?.id
+  const bill = await createBill(principal, companyId, {
+    vendorId: order.vendorId,
+    issueDate: options.issueDate ?? new Date().toISOString().slice(0, 10),
+    dueDate: options.dueDate,
+    memo: order.memo || `From purchase order ${order.number}`,
+    purchaseOrderId: order.id,
+    lines: lines.map((line) => ({
+      itemId: line.itemId,
+      description: line.description,
+      qtyMilli: Number(line.qtyMilli),
+      unitPrice: Number(line.unitPrice),
+      taxRateId: line.taxRateId,
+      accountId: line.accountId ?? fallback ?? "",
+      classId: line.classId,
+      locationId: line.locationId,
+      projectId: line.projectId,
+    })),
+  })
+  await db.update(booksPurchaseOrders).set({ status: "converted", billId: bill.id }).where(eq(booksPurchaseOrders.id, poId))
+  await recordAudit({ companyId, principal, action: "purchase_order.converted", entity: "purchase_order", entityId: poId, detail: `${order.number} → ${bill.number}`, before: { status: order.status }, after: { status: "converted" } })
+  return bill
+}
+
+/* ------------------------------------------------------------------ */
+/* Vendor credits                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A vendor credit is a bill's mirror image: the vendor owes the company, not the
+ * other way round.
+ *
+ * It debits accounts payable (reducing what is owed) and credits the expense or
+ * cost account the original charge went to, so a credit for a returned order takes
+ * the cost out rather than creating income. Whatever is not applied to a bill stays
+ * on the vendor's account as a credit.
+ */
+export async function createVendorCredit(
+  principal: Principal,
+  companyId: string,
+  input: { vendorId: string; date: string; amount: number; accountId?: string; reason?: string; bills?: { billId: string; amount: number }[] },
+) {
+  await assertBooksCapability(principal, companyId, "books.write")
+  if (input.amount <= 0) throw badRequest("A vendor credit needs an amount above zero.")
+  await assertAfterClosingDate(companyId, input.date, "A vendor credit")
+  const db = await getDb()
+  const [vendor] = await db.select().from(booksVendors).where(and(eq(booksVendors.id, input.vendorId), eq(booksVendors.companyId, companyId)))
+  if (!vendor) throw booksError(422, "That vendor is not on these books.", "unknown_vendor")
+  const accounts = await accountsByCode(companyId)
+  const ap = accounts.find((account) => account.code === "2000")
+  const expense =
+    (input.accountId ? accounts.find((account) => account.id === input.accountId) : undefined) ??
+    (vendor.defaultExpenseAccountId ? accounts.find((account) => account.id === vendor.defaultExpenseAccountId) : undefined) ??
+    accounts.find((account) => account.code === "6800") ??
+    accounts.find((account) => account.subtype === "expense")
+  if (!ap) throw booksError(422, "These books have no accounts payable account.", "missing_ap")
+  if (!expense) throw booksError(422, "These books have no expense account to credit.", "missing_expense")
+
+  const applications = input.bills ?? []
+  let applied = 0
+  for (const application of applications) {
+    const [bill] = await db.select().from(booksBills).where(and(eq(booksBills.id, application.billId), eq(booksBills.companyId, companyId)))
+    if (!bill) throw booksError(422, "One of those bills is not on these books.", "unknown_bill")
+    if (bill.vendorId !== vendor.id) throw booksError(422, "That bill belongs to a different vendor.", "wrong_vendor")
+    const open = Number(bill.total) - Number(bill.amountPaid) - Number(bill.creditTotal)
+    if (application.amount <= 0) throw badRequest("A credit application needs an amount above zero.")
+    if (application.amount > open) throw booksError(422, `${bill.number} only has ${open} open.`, "over_applied")
+    applied += application.amount
+  }
+  if (applied > input.amount) throw booksError(422, "The applications add up to more than the credit.", "over_applied")
+
+  const id = newBooksId("bvcm")
+  const number = await nextNumber(companyId, "vendor_credit")
+  const posted = await postJournal(principal, {
+    companyId,
+    date: input.date,
+    memo: `Vendor credit ${number} · ${vendor.name}${input.reason ? ` · ${input.reason}` : ""}`,
+    source: "vendor_credit",
+    sourceId: id,
+    lines: [
+      { accountId: ap.id, debit: input.amount, memo: `Credit ${number}`, vendorId: vendor.id },
+      { accountId: expense.id, credit: input.amount, memo: `Credit from ${vendor.name}`, vendorId: vendor.id },
+    ],
+  })
+  await db.insert(booksVendorCredits).values({
+    id,
+    companyId,
+    number,
+    vendorId: vendor.id,
+    date: input.date,
+    amount: input.amount,
+    applied,
+    reason: input.reason?.trim() ?? "",
+    journalId: posted.id,
+    status: applied >= input.amount ? "paid" : "open",
+  })
+  for (const application of applications) {
+    await db.insert(booksVendorCreditApps).values({ id: newBooksId("bvca"), creditId: id, billId: application.billId, amount: application.amount })
+    await db
+      .update(booksBills)
+      .set({ creditTotal: sql`${booksBills.creditTotal} + ${application.amount}` })
+      .where(eq(booksBills.id, application.billId))
+    await refreshBillStatus(application.billId)
+  }
+  await recordAudit({ companyId, principal, action: "vendor_credit.created", entity: "vendor_credit", entityId: id, detail: `${number} · ${input.amount} from ${vendor.name}`, after: { amount: input.amount, date: input.date } })
+  return { id, number, amount: input.amount, applied, journalId: posted.id }
+}
+
+export async function listVendorCredits(principal: Principal, companyId: string) {
+  await assertBooksCompany(principal, companyId)
+  const db = await getDb()
+  const rows = await db.select().from(booksVendorCredits).where(eq(booksVendorCredits.companyId, companyId)).orderBy(desc(booksVendorCredits.date))
+  return rows.map((row) => ({
+    id: row.id,
+    number: row.number,
+    vendorId: row.vendorId,
+    date: row.date,
+    amount: Number(row.amount),
+    applied: Number(row.applied),
+    reason: row.reason,
+    status: row.status,
+    journalId: row.journalId,
+  }))
 }
 
 /* ------------------------------------------------------------------ */

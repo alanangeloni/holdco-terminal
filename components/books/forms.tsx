@@ -156,23 +156,34 @@ export function LineRows({
   rows = 3,
   priceMode = "amount",
   labels,
+  taxRates,
+  items,
+  classes,
 }: {
   accounts: { value: string; label: string }[]
   rows?: number
   priceMode?: "amount" | "debit_credit"
   labels?: { description?: string; qty?: string; price?: string; account?: string }
+  /** When supplied, each line gets a tax rate picker and submits `lineTaxRate`. */
+  taxRates?: { value: string; label: string }[]
+  /** When supplied, each line gets an item picker that submits `lineItem`. */
+  items?: { value: string; label: string }[]
+  /** When supplied, each line gets a class picker that submits `lineClass`. */
+  classes?: { value: string; label: string }[]
 }) {
   const [count, setCount] = useState(rows)
   const text = labels ?? {}
+  const grid = priceMode === "amount" ? (taxRates || items || classes ? "grid-cols-[minmax(0,2fr)_64px_96px_minmax(0,1.2fr)_minmax(0,1fr)]" : "grid-cols-[minmax(0,2fr)_70px_100px_minmax(0,1.4fr)]") : "grid-cols-[minmax(0,1fr)_100px_100px]"
   return (
     <div className="flex flex-col gap-1">
-      <div className={cn("grid gap-1 text-[9px] tracking-[0.12em] text-muted-foreground uppercase", priceMode === "amount" ? "grid-cols-[minmax(0,2fr)_70px_100px_minmax(0,1.4fr)]" : "grid-cols-[minmax(0,1fr)_100px_100px]")}>
+      <div className={cn("grid gap-1 text-[9px] tracking-[0.12em] text-muted-foreground uppercase", grid)}>
         {priceMode === "amount" ? (
           <>
             <span>{text.description ?? "Description"}</span>
             <span>{text.qty ?? "Qty"}</span>
             <span>{text.price ?? "Price"}</span>
             <span>{text.account ?? "Account"}</span>
+            {taxRates || items || classes ? <span>Tax / class</span> : null}
           </>
         ) : (
           <>
@@ -183,7 +194,7 @@ export function LineRows({
         )}
       </div>
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className={cn("grid gap-1", priceMode === "amount" ? "grid-cols-[minmax(0,2fr)_70px_100px_minmax(0,1.4fr)]" : "grid-cols-[minmax(0,1fr)_100px_100px]")}>
+        <div key={index} className={cn("grid gap-1", grid)}>
           {priceMode === "amount" ? (
             <>
               <Input name="lineDescription" className="h-7 font-mono text-xs" placeholder="What was delivered" />
@@ -197,6 +208,40 @@ export function LineRows({
                   </option>
                 ))}
               </select>
+              {taxRates || items || classes ? (
+                <div className="flex gap-1">
+                  {taxRates ? (
+                    <select name="lineTaxRate" className="h-7 w-full border border-border bg-card px-1 font-mono text-[10px]">
+                      <option value="">No tax</option>
+                      {taxRates.map((rate) => (
+                        <option key={rate.value} value={rate.value}>
+                          {rate.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {items ? (
+                    <select name="lineItem" className="h-7 w-full border border-border bg-card px-1 font-mono text-[10px]">
+                      <option value="">No item</option>
+                      {items.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {classes ? (
+                    <select name="lineClass" className="h-7 w-full border border-border bg-card px-1 font-mono text-[10px]">
+                      <option value="">No class</option>
+                      {classes.map((row) => (
+                        <option key={row.value} value={row.value}>
+                          {row.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              ) : null}
             </>
           ) : (
             <>
@@ -221,6 +266,50 @@ export function LineRows({
         {count > 2 ? (
           <Button type="button" size="xs" variant="ghost" onClick={() => setCount((value) => Math.max(2, value - 1))}>
             Remove line
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The split rows for a bank line.
+ *
+ * A split is not a document line: it carries an account, an amount, and a memo,
+ * and the parts have to add to the statement amount. It submits `splitAccount`,
+ * `splitAmount`, and `splitMemo`, which is exactly what the server action reads.
+ */
+export function SplitRows({ accounts, rows = 2 }: { accounts: { value: string; label: string }[]; rows?: number }) {
+  const [count, setCount] = useState(rows)
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="grid grid-cols-[minmax(0,1.4fr)_110px_minmax(0,1.6fr)] gap-1 text-[9px] tracking-[0.12em] text-muted-foreground uppercase">
+        <span>Account</span>
+        <span>Part amount</span>
+        <span>Memo</span>
+      </div>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="grid grid-cols-[minmax(0,1.4fr)_110px_minmax(0,1.6fr)] gap-1">
+          <select name="splitAccount" className="h-7 w-full border border-border bg-card px-1 font-mono text-[11px]">
+            <option value="">Choose an account</option>
+            {accounts.map((account) => (
+              <option key={account.value} value={account.value}>
+                {account.label}
+              </option>
+            ))}
+          </select>
+          <Input name="splitAmount" type="number" step="0.01" min="0" placeholder="0.00" className="h-7 font-mono text-xs" />
+          <Input name="splitMemo" className="h-7 font-mono text-xs" placeholder="What this part was for" />
+        </div>
+      ))}
+      <div className="flex gap-2">
+        <Button type="button" size="xs" variant="ghost" onClick={() => setCount((value) => value + 1)}>
+          Add part
+        </Button>
+        {count > 2 ? (
+          <Button type="button" size="xs" variant="ghost" onClick={() => setCount((value) => Math.max(2, value - 1))}>
+            Remove part
           </Button>
         ) : null}
       </div>

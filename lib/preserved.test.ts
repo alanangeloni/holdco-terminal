@@ -258,7 +258,7 @@ describe("the navigation config is the only place a desk is listed", () => {
   it("still hides the holdco-only desks from a company member", () => {
     const wide = allNavItems(true).map((item) => item.href)
     const narrow = new Set(allNavItems(false).map((item) => item.href))
-    for (const href of ["/owner", "/treasury", "/capital", "/reports", "/holdings", "/scenarios"]) {
+    for (const href of ["/owner", "/treasury", "/capital", "/board-pack", "/holdings", "/scenarios"]) {
       expect(wide, href).toContain(href)
       expect(narrow.has(href), href).toBe(false)
     }
@@ -269,6 +269,11 @@ describe("the navigation config is the only place a desk is listed", () => {
     // Books is a company desk now: a member opens their own companies read-only. The
     // consolidated rollup inside it is refused on the server, not by a hidden nav slot.
     expect(narrow.has("/books")).toBe(true)
+    // The report studio is a company desk too: a member opens it for their own company
+    // and the server refuses the holdco scope inside it. The printable pack, which
+    // rolls every company up, is the holdco-only entry.
+    expect(narrow.has("/reports")).toBe(true)
+    expect(wide).toContain("/reports")
   })
 
   it("keeps navFor stable for both scopes", () => {

@@ -131,10 +131,12 @@ export const NAV: NavGroup[] = [
     blurb: "The record that survives the month.",
     items: [
       { href: "/corporate", code: "COR", label: "Corporate", hint: "Officers, cap table, filings, risks" },
+      { href: "/corporate/structure", code: "STR", label: "Structure", hint: "The multi-tier ownership tree and the roll-up" },
       { href: "/meetings", code: "MTG", label: "Meetings & decisions", hint: "What was decided, and when it gets reviewed" },
       { href: "/documents", code: "DOC", label: "Data room", hint: "Where each company's documents live" },
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
-      { href: "/reports", code: "RPT", label: "Board pack", hint: "One holdco, one month, printable" },
+      { href: "/board-pack", code: "BPK", label: "Board pack", hint: "One holdco, one month, printable" },
+      { href: "/reports", code: "RPT", label: "Reports studio", hint: "One-click institutional PDFs: research, board, lender, close, tax" },
       { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data" },
     ],
   },
@@ -163,7 +165,13 @@ export function navActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-/** Desks a holdco-wide session sees. Company members lose the rolled-up views. */
+/**
+ * Desks a holdco-wide session sees. Company members lose the rolled-up views.
+ *
+ * `/board-pack` is the printable pack, which rolls the whole holding company up and
+ * so is holdco-only. `/reports` is *not* in this set: the studio is open to a member
+ * for their own company, and the server refuses the holdco scope inside it.
+ */
 const HOLDCO_ONLY = new Set([
   "/owner",
   "/demand",
@@ -173,7 +181,7 @@ const HOLDCO_ONLY = new Set([
   "/holdings",
   "/investments",
   "/treasury",
-  "/reports",
+  "/board-pack",
   "/scenarios",
 ])
 
@@ -220,8 +228,11 @@ export function navForScope(scope: NavScope): NavGroup[] {
   return navFor(scope)
 }
 
+/** A desk with the section it was listed under, which is what the rail draws. */
+export type NavDesk = NavItem & { group: string; groupId: NavGroupId }
+
 /** Flat desk list, for the console, the palette and the breadcrumbs. */
-export function allNavItems(scope: boolean | NavScope) {
+export function allNavItems(scope: boolean | NavScope): NavDesk[] {
   return navFor(scope).flatMap((group) => group.items.map((item) => ({ ...item, group: group.group, groupId: group.id })))
 }
 
@@ -230,12 +241,22 @@ export interface Crumb {
   label: string
 }
 
-/** The breadcrumb trail for a path, derived from the same config. */
+/**
+ * The breadcrumb trail for a path, derived from the same config.
+ *
+ * Superseded by `trailFor` in `lib/nav-desks.ts`, which adds the section and the
+ * detail-page parent. Kept because the trail shape it returns is still the shape
+ * the page-scope table and older callers read.
+ */
 export function crumbsFor(pathname: string): Crumb[] {
   const trail: Crumb[] = [{ href: "/", label: "Command" }]
   if (pathname === "/") return trail
   if (pathname.startsWith("/companies/")) {
     trail.push({ href: "/holdings", label: "Holdings" }, { href: pathname, label: "Company" })
+    return trail
+  }
+  if (pathname.startsWith("/reports/")) {
+    trail.push({ href: "/reports", label: "Reports studio" }, { href: pathname, label: "Report" })
     return trail
   }
   if (pathname.startsWith("/holdings/")) {

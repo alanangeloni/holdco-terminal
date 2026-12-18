@@ -11,17 +11,23 @@ import {
   buildEliminations,
   arAging,
   balanceSheet,
+  budgetVarianceSeries,
   budgetVsActual,
   cashFlowStatement,
   companySummaries,
   expensesByCategory,
   expensesByVendor,
   glDetail,
+  pnlByClass,
   profitAndLoss,
   salesByCustomer,
   salesByItem,
+  salesTaxReport,
   trialBalance,
+  vendor1099Summary,
 } from "@/lib/books/query"
+import { listPayrollRuns } from "@/lib/books/payroll"
+import { BudgetVarianceChart, ClassPnlChart } from "@/components/books/charts"
 import { accountsByCode } from "@/lib/books/repo"
 import { periodEnd, shiftPeriod } from "@/lib/books/money"
 import { monthLabel, money } from "@/lib/format"
@@ -45,6 +51,10 @@ const REPORTS = [
   { key: "sales", label: "Sales" },
   { key: "spend", label: "Spend" },
   { key: "budget", label: "Budget vs actual" },
+  { key: "class", label: "P&L by class" },
+  { key: "salestax", label: "Sales tax" },
+  { key: "1099", label: "1099-NEC" },
+  { key: "payroll", label: "Payroll" },
   { key: "consolidated", label: "By company" },
 ] as const
 
@@ -95,7 +105,7 @@ export default async function ReportsPage({
       )
     : null
 
-  const [pnl, sheet, flow, trial, agingAr, agingAp, byCustomer, byItem, byVendor, byCategory, budget, gl, accounts, companies] = await Promise.all([
+  const [pnl, sheet, flow, trial, agingAr, agingAp, byCustomer, byItem, byVendor, byCategory, budget, gl, accounts, companies, byClass, tax, nec, payrollRuns, budgetSeries] = await Promise.all([
     profitAndLoss(context.principal, { ...scope, from, to, compare: comparison ? "prior_period" : "none" }),
     balanceSheet(context.principal, { ...scope, asOf: to, compareAsOf: comparison ? priorTo : null }),
     cashFlowStatement(context.principal, { ...scope, from, to }),
@@ -110,6 +120,14 @@ export default async function ReportsPage({
     glDetail(context.principal, { ...scope, accountId: account || null, from, to }),
     accountsByCode(scopeId ?? ""),
     companySummaries(context.principal, { from, to, asOf: to }),
+    pnlByClass(context.principal, { ...scope, from, to }),
+    // A sales tax return is filed for a quarter, so the report covers the quarter
+    // the close falls in rather than the single month.
+    salesTaxReport(context.principal, { ...scope, from: quarterStart(period), to }),
+    vendor1099Summary(context.principal, { ...scope, year: Number(period.slice(0, 4)) }),
+    scopeId ? listPayrollRuns(context.principal, scopeId) : Promise.resolve([]),
+    // Six months back, so the chart shows the trend rather than one bar at the right edge.
+    budgetVarianceSeries(context.principal, { ...scope, from: `${shiftPeriod(period, -5)}-01`, to }),
   ])
   const accountName = account ? accounts.find((row) => row.id === account) : null
   /**
@@ -622,30 +640,174 @@ export default async function ReportsPage({
       ) : null}
 
       {active === "budget" ? (
-        <Panel title="Budget versus actual" sub={`${monthLabel(period)} · the plan beside what the ledger actually did`} flush>
+        <>
+          <Panel title="Budget versus actual" sub={`${monthLabel(period)} · the plan beside what the ledger actually did`} flush>
+            <ServerTable
+              rows={budget.rows}
+              getKey={(row) => row.accountId}
+              dense
+              empty="No budget or activity for this month."
+              columns={[
+                { key: "code", header: "Code", width: "60px", render: (row) => <span className="font-mono text-[10px] text-amber">{row.code}</span> },
+                { key: "name", header: "Account", render: (row) => <span className="truncate">{row.name}</span> },
+                { key: "budget", header: "Budget", align: "right", render: (row) => <Cash minor={row.budget} /> },
+                { key: "actual", header: "Actual", align: "right", render: (row) => <Cash minor={row.actual} /> },
+                { key: "variance", header: "Variance", align: "right", render: (row) => <Cash minor={row.variance} signed /> },
+                { key: "pct", header: "%", align: "right", render: (row) => (row.variancePct === null ? <span className="text-muted-foreground">—</span> : <Pct value={row.variancePct} />) },
+              ]}
+              footer={
+                <tr className="border-t border-border">
+                  <td className="px-2 py-1 text-left font-medium" colSpan={2}>Total</td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={budget.budgetTotal} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={budget.actualTotal} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={budget.actualTotal - budget.budgetTotal} signed /></td>
+                  <td />
+                </tr>
+              }
+            />
+          </Panel>
+          <Panel title="Variance by month" sub="The plan beside the result, month by month. Green is favourable, red is not.">
+            <BudgetVarianceChart points={budgetSeries} />
+            <div className="mt-2 flex flex-wrap gap-3 px-1 font-mono text-[10px]">
+              <span className="text-up">Favourable: actual at or above plan</span>
+              <span className="text-down">Unfavourable: actual below plan</span>
+            </div>
+          </Panel>
+        </>
+      ) : null}
+
+      {active === "class" ? (
+        <>
+          <Panel title="Profit and loss by class" sub={`${monthLabel(period)} · each department as the tagged ledger lines report it`} flush>
+            <ServerTable
+              rows={[...byClass.rows, byClass.unclassified]}
+              getKey={(row) => row.classId}
+              dense
+              empty="No class-tagged activity this month."
+              columns={[
+                { key: "name", header: "Class", render: (row) => <span className={row.classId === "unclassified" ? "truncate text-muted-foreground" : "truncate"}>{row.className}</span> },
+                { key: "revenue", header: "Revenue", align: "right", render: (row) => <Cash minor={row.revenue} /> },
+                { key: "other", header: "Other income", align: "right", render: (row) => <Cash minor={row.otherIncome} /> },
+                { key: "cogs", header: "Cost of revenue", align: "right", render: (row) => <Cash minor={row.cogs} /> },
+                { key: "expenses", header: "Expense", align: "right", render: (row) => <Cash minor={row.expenses} /> },
+                { key: "net", header: "Net", align: "right", render: (row) => <Cash minor={row.netIncome} signed /> },
+              ]}
+              footer={
+                <tr className="border-t border-border">
+                  <td className="px-2 py-1 text-left font-medium">Total</td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={byClass.totals.revenue} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={byClass.totals.otherIncome} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={byClass.totals.cogs} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={byClass.totals.expenses} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={byClass.totals.netIncome} signed /></td>
+                </tr>
+              }
+            />
+          </Panel>
+          <Panel title="Net income by class" sub="The same figures as bars. Green for a class that earned, red for one that did not.">
+            <ClassPnlChart rows={[...byClass.rows, byClass.unclassified]} />
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              A class is a tag on a journal line, so the rows above add to the company total only because the untagged remainder is shown as its own row. A class figure
+              answers what that department did; it is not the company apportioned.
+            </p>
+          </Panel>
+        </>
+      ) : null}
+
+      {active === "salestax" ? (
+        <Panel title="Sales tax liability" sub={`Quarter to ${to} · collected on invoices, less tax paid on bills, by jurisdiction`} flush>
           <ServerTable
-            rows={budget.rows}
-            getKey={(row) => row.accountId}
+            rows={tax.rows}
+            getKey={(row) => row.rateId}
             dense
-            empty="No budget or activity for this month."
+            empty="No taxable sales in this month."
             columns={[
-              { key: "code", header: "Code", width: "60px", render: (row) => <span className="font-mono text-[10px] text-amber">{row.code}</span> },
-              { key: "name", header: "Account", render: (row) => <span className="truncate">{row.name}</span> },
-              { key: "budget", header: "Budget", align: "right", render: (row) => <Cash minor={row.budget} /> },
-              { key: "actual", header: "Actual", align: "right", render: (row) => <Cash minor={row.actual} /> },
-              { key: "variance", header: "Variance", align: "right", render: (row) => <Cash minor={row.variance} signed /> },
-              { key: "pct", header: "%", align: "right", render: (row) => (row.variancePct === null ? <span className="text-muted-foreground">—</span> : <Pct value={row.variancePct} />) },
+              { key: "name", header: "Jurisdiction", render: (row) => <span className="truncate">{row.name}</span> },
+              { key: "rate", header: "Rate", align: "right", render: (row) => <span className="font-mono tabular-nums">{(row.bps / 100).toFixed(2)}%</span> },
+              { key: "taxable", header: "Taxable sales", align: "right", render: (row) => <Cash minor={row.taxableSales} /> },
+              { key: "collected", header: "Collected", align: "right", render: (row) => <Cash minor={row.taxCollected} /> },
+              { key: "paid", header: "Paid", align: "right", render: (row) => <Cash minor={row.taxPaid} /> },
+              { key: "net", header: "Net due", align: "right", render: (row) => <Cash minor={row.net} signed /> },
             ]}
             footer={
               <tr className="border-t border-border">
                 <td className="px-2 py-1 text-left font-medium" colSpan={2}>Total</td>
-                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={budget.budgetTotal} /></td>
-                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={budget.actualTotal} /></td>
-                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={budget.actualTotal - budget.budgetTotal} signed /></td>
-                <td />
+                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={tax.totals.taxableSales} /></td>
+                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={tax.totals.taxCollected} /></td>
+                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={tax.totals.taxPaid} /></td>
+                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={tax.totals.net} signed /></td>
               </tr>
             }
           />
+          <p className="border-t border-border px-2 py-1 font-mono text-[10px] text-muted-foreground">
+            Sales tax payable on the balance sheet: {money(tax.liabilityBalance / 100)}. The report is a working paper — nothing here is filed with anyone.
+          </p>
+        </Panel>
+      ) : null}
+
+      {active === "1099" ? (
+        <Panel
+          title="1099-NEC summary"
+          sub={`Calendar ${nec.year} · vendors flagged 1099, aggregated, at or above ${money(nec.threshold / 100)}`}
+          flush
+          action={<Tag tone={nec.flaggedCount ? "warn" : "up"}>{nec.flaggedCount} at or above the threshold</Tag>}
+        >
+          <ServerTable
+            rows={nec.rows}
+            getKey={(row) => row.vendorId}
+            dense
+            empty="No 1099 vendor has been paid this year."
+            columns={[
+              { key: "name", header: "Vendor", render: (row) => <span className="truncate">{row.vendorName}</span> },
+              { key: "tin", header: "TIN", render: (row) => (row.hasTin ? <span className="font-mono text-[10px]">···{row.taxIdLast4}</span> : <Tag tone="down">not on file</Tag>) },
+              { key: "paid", header: "Paid YTD", align: "right", render: (row) => <Cash minor={row.paid} /> },
+              { key: "flag", header: "", align: "right", render: (row) => (row.meetsThreshold ? <Tag tone="warn">report</Tag> : <Tag tone="neutral">under</Tag>) },
+            ]}
+            footer={
+              <tr className="border-t border-border">
+                <td className="px-2 py-1 text-left font-medium" colSpan={2}>At or above the threshold</td>
+                <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={nec.total} /></td>
+                <td className="px-2 py-1 text-right font-mono tabular-nums">{nec.flaggedCount}</td>
+              </tr>
+            }
+          />
+          <p className="border-t border-border px-2 py-1 font-mono text-[10px] text-muted-foreground">
+            A working list for a preparer, not a filing. A vendor with no TIN on file is shown as such rather than with a made-up number.
+          </p>
+        </Panel>
+      ) : null}
+
+      {active === "payroll" ? (
+        <Panel title="Payroll register" sub="Every run, and the single balanced entry each one posted" flush>
+          <ServerTable
+            rows={payrollRuns}
+            getKey={(row) => row.id}
+            dense
+            empty="No payroll runs on these books."
+            columns={[
+              { key: "date", header: "Date", render: (row) => <span className="font-mono text-[10px]">{row.date}</span> },
+              { key: "memo", header: "Memo", render: (row) => <span className="truncate">{row.memo}</span> },
+              { key: "heads", header: "Heads", align: "right", render: (row) => <span className="font-mono tabular-nums">{row.headcount}</span> },
+              { key: "gross", header: "Gross", align: "right", render: (row) => <Cash minor={row.gross} /> },
+              { key: "ee", header: "Employee tax", align: "right", render: (row) => <Cash minor={row.employeeTax} /> },
+              { key: "er", header: "Employer tax", align: "right", render: (row) => <Cash minor={row.employerTax} /> },
+              { key: "net", header: "Net pay", align: "right", render: (row) => <Cash minor={row.net} /> },
+            ]}
+            footer={
+              payrollRuns.length ? (
+                <tr className="border-t border-border">
+                  <td className="px-2 py-1 text-left font-medium" colSpan={3}>Total</td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={payrollRuns.reduce((sum, run) => sum + run.gross, 0)} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={payrollRuns.reduce((sum, run) => sum + run.employeeTax, 0)} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={payrollRuns.reduce((sum, run) => sum + run.employerTax, 0)} /></td>
+                  <td className="px-2 py-1 text-right font-mono tabular-nums"><Cash minor={payrollRuns.reduce((sum, run) => sum + run.net, 0)} /></td>
+                </tr>
+              ) : null
+            }
+          />
+          <p className="border-t border-border px-2 py-1 font-mono text-[10px] text-muted-foreground">
+            Gross wages plus employer tax equals employee withholdings plus employer tax plus net pay — the entry balances by construction, not by a plug.
+          </p>
         </Panel>
       ) : null}
 
@@ -710,6 +872,13 @@ export default async function ReportsPage({
       ) : null}
     </BooksChrome>
   )
+}
+
+/** The first day of the calendar quarter a month falls in, so a tax return has a period. */
+function quarterStart(period: string) {
+  const [year, month] = period.split("-").map(Number)
+  const startMonth = Math.floor((month - 1) / 3) * 3 + 1
+  return `${year}-${String(startMonth).padStart(2, "0")}-01`
 }
 
 function priorSection(pnl: { comparison: { sections: { key: string; total: number }[] } | null }, key: string) {
