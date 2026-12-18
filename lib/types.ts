@@ -652,3 +652,73 @@ export interface Book {
 }
 
 export const SEED_AS_OF = "2026-09"
+
+/* ------------------------------------------------------------------ */
+/* Corporate structure                                                */
+/*                                                                    */
+/* A multi-tier ownership overlay on the book. It carries the         */
+/* ownership record only: no company's statements, ledger, or seeded  */
+/* figure is changed by anything in here.                             */
+/* ------------------------------------------------------------------ */
+
+export type HierarchyEntityType = "APEX_HOLDCO" | "SUB_HOLDCO" | "OPERATING_CO" | "SPV"
+
+/**
+ * How a parent accounts for a child.
+ *
+ * Derived from the direct ownership percentage, never typed independently:
+ * a majority stake is consolidated line by line, a 20–50% stake is carried by
+ * the equity method, and anything below 20% sits at cost.
+ */
+export type ConsolidationMethod = "FULL" | "EQUITY_METHOD" | "COST"
+
+/** The five figures the roll-up carries for every entity. */
+export interface HierarchyFinancials {
+  revenue: number
+  netIncome: number
+  cash: number
+  debt: number
+  receivables: number
+}
+
+export interface HierarchyEntity {
+  id: string
+  name: string
+  /** A short ticker, as a terminal would print it: NGH, IND, NGL. */
+  code: string
+  entityType: HierarchyEntityType
+  jurisdiction: string
+  /** The operating company this entity holds, when it holds one on the book. */
+  companyId: string | null
+  intercompanyNote: string
+  /**
+   * The entity's own figures when it has no company on the book — a holding
+   * vehicle with a bank account, for instance. A linked company always wins.
+   */
+  financials?: HierarchyFinancials
+  /** Seeded entities are never archived; a reader may re-parent them, not delete them. */
+  seeded?: boolean
+  archived?: boolean
+}
+
+export interface OwnershipEdge {
+  id: string
+  parentId: string
+  childId: string
+  /** Direct ownership, 0–100. */
+  ownershipPct: number
+  /** Voting rights, 0–100. May exceed the economic interest. */
+  votingPct: number
+  consolidationMethod: ConsolidationMethod
+  /** Annual management fee charged down this edge. Memo, eliminated on consolidation. */
+  managementFeeAnnual: number
+  /** Annual dividend declared up this edge. Memo, eliminated on consolidation. */
+  dividendUpstreamAnnual: number
+  /** An intercompany loan balance carried down this edge. Memo. */
+  intercompanyLoanBalance: number
+}
+
+export interface CorporateStructure {
+  entities: HierarchyEntity[]
+  edges: OwnershipEdge[]
+}
