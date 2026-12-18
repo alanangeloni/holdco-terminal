@@ -103,6 +103,9 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/capital": "holdco",
   "/ideas": "holdco",
   "/holdings": "holdco",
+  // The portfolio desk is the holdco's own book: Total HoldCo NAV never reaches a
+  // company-scoped session, so the page gate refuses it as well as the nav hiding it.
+  "/investments": "holdco",
   // Alerts are grouped by company and derived from the scoped book, so a member
   // sees their own company's alerts and nothing else.
   "/alerts": "company",

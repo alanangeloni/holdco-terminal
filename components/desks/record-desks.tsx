@@ -7,6 +7,7 @@ import { TermBullet } from "@/components/charts/frame"
 import { deltaOf, formatValue } from "@/lib/chart-model"
 import { EventDialog, KpiDialog, RiskDialog } from "@/components/dialogs/editors"
 import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
+import { NavSummary } from "@/components/investments/nav-summary"
 import { Button } from "@/components/ui/button"
 import { Empty, FilterChip, Meter, Num, PageHead, Panel, SpanToggle, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { Lattice } from "@/components/desks/shared"
@@ -460,6 +461,9 @@ export function ReportsDesk() {
               </p>
             </div>
             <Lattice snap={snap} />
+            {/* The portfolio roll-up is holdco-only, and `/reports` is a holdco page, so a
+                member never reaches this. The panel reads the walled endpoint anyway. */}
+            <NavSummary compact />
             <Panel title="Close memo">
               {(() => {
                 const memo = book.memos.find((item) => item.period === month)
