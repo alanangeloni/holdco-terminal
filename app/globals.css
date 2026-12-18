@@ -2081,6 +2081,31 @@
   100% { background: transparent; }
 }
 
+/**
+ * A ship: the execution strip pulses green once, and the lane badge inside it
+ * lifts a hairline. Short, low-contrast, and off under reduced motion — the
+ * reward for a drag that landed, not a light show.
+ */
+.wr-ship-pulse {
+  animation: wr-ship-pulse 0.9s ease-out;
+}
+
+@keyframes wr-ship-pulse {
+  0% {
+    border-color: color-mix(in srgb, var(--up) 70%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--up) 55%, transparent), 0 0 22px -6px color-mix(in srgb, var(--up) 60%, transparent);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+}
+
+/** A card lifted under the pointer keeps a faint amber edge so the target reads. */
+.wr-drop-glow {
+  box-shadow: 0 0 0 1px var(--amber), 0 0 22px -8px var(--amber);
+}
+
 /** The score tick that rises off a cleared mission. */
 .wr-xp {
   animation: wr-xp 0.9s ease-out both;
@@ -2103,7 +2128,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rdr-sweep,
   .wr-flash,
-  .wr-xp {
+  .wr-xp,
+  .wr-ship-pulse {
     animation: none !important;
   }
 }

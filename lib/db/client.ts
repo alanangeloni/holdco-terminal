@@ -49,12 +49,50 @@ const MIGRATIONS: string[] = [
     created_by_actor_id text,
     blocked_reason text not null default '',
     source_post_id text,
+    effort text not null default 'M',
+    rank integer not null default 1000,
+    tag text not null default '',
+    wiki_page_id text,
+    kpi_id text,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     completed_at timestamptz
   )`,
+  // A database created before this pass has the old task table; the columns are
+  // added in place so an existing demo book keeps its rows.
+  `alter table ops_tasks add column if not exists effort text not null default 'M'`,
+  `alter table ops_tasks add column if not exists rank integer not null default 1000`,
+  `alter table ops_tasks add column if not exists tag text not null default ''`,
+  `alter table ops_tasks add column if not exists wiki_page_id text`,
+  `alter table ops_tasks add column if not exists kpi_id text`,
   `create index if not exists ops_tasks_company on ops_tasks (company_id)`,
   `create index if not exists ops_tasks_assignee on ops_tasks (assignee_actor_id)`,
+  `create table if not exists ops_subtasks (
+    id text primary key,
+    task_id text not null,
+    title text not null,
+    done boolean not null default false,
+    rank integer not null default 1000,
+    created_at timestamptz not null default now(),
+    completed_at timestamptz
+  )`,
+  `create index if not exists ops_subtasks_task on ops_subtasks (task_id)`,
+  `create table if not exists ops_docs (
+    id text primary key,
+    company_id text,
+    kind text not null default 'brief',
+    title text not null,
+    body text not null default '',
+    parent_id text,
+    template text not null default '',
+    pinned boolean not null default false,
+    created_by_actor_id text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    archived_at timestamptz
+  )`,
+  `create index if not exists ops_docs_company on ops_docs (company_id)`,
+  `create index if not exists ops_docs_parent on ops_docs (parent_id)`,
   `create table if not exists ops_task_comments (
     id text primary key,
     task_id text not null,
@@ -252,6 +290,8 @@ export async function migrate(db: Db) {
 export async function resetDb() {
   const db = await getDb()
   for (const table of [
+    "ops_docs",
+    "ops_subtasks",
     "ops_posts",
     "ops_channels",
     "ops_task_comments",

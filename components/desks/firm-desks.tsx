@@ -3,18 +3,20 @@
 import Link from "next/link"
 import { useState } from "react"
 import { TermHBar, TermLine, TermStacked, usePalette } from "@/components/charts/charts"
-import { AssetDialog, ConfirmDialog, PersonDialog, PostDialog, WikiDialog, WorkDialog } from "@/components/dialogs/editors"
+import { AssetDialog, ConfirmDialog, PersonDialog, PostDialog } from "@/components/dialogs/editors"
+import { WorkWorkspace } from "@/components/work/workspace"
+import { WikiWorkspace } from "@/components/work/wiki-workspace"
 import { EditButton, RecordSheet } from "@/components/editing/record-sheet"
 import { useSavedViews } from "@/lib/views-hook"
 import { Button } from "@/components/ui/button"
 import { BarList, Empty, FilterChip, Num, PageHead, Panel, SegTabs, SpanToggle, Stat, StatStrip, Tag, TermTable } from "@/components/terminal/kit"
 import { audienceYield } from "@/lib/additions"
-import { pct, todayISO } from "@/lib/format"
+import { pct } from "@/lib/format"
 import { projectRows } from "@/lib/grain"
 import { shiftPeriod, statementAt, windowPeriods } from "@/lib/metrics"
 import { usePortfolio } from "@/lib/store"
 import { useScopedBook } from "@/lib/scope"
-import type { Asset, AssetCategory, Span, WorkStatus } from "@/lib/types"
+import type { Asset, AssetCategory, Span } from "@/lib/types"
 import { PLATFORMS } from "@/lib/types"
 import { seriesFor, snapshotFor } from "@/lib/view"
 import { live } from "@/lib/archive"
@@ -488,242 +490,17 @@ export function AssetsDesk({ companyId, embedded = false }: { companyId?: string
   )
 }
 
-const COLUMNS: WorkStatus[] = ["backlog", "doing", "blocked", "done"]
-const WORK_TONE: Record<WorkStatus, "neutral" | "warn" | "down" | "up"> = {
-  backlog: "neutral",
-  doing: "warn",
-  blocked: "down",
-  done: "up",
-}
-
+/**
+ * The Work desk, embedded inside a company page.
+ *
+ * The real desk is `WorkWorkspace`, which reads the server's task database. This
+ * wrapper keeps the old export (and its `companyId` / `embedded` props) so the
+ * company cockpit does not need to know how the desk is built.
+ */
 export function WorkDesk({ companyId, embedded = false }: { companyId?: string; embedded?: boolean }) {
-  const book = useScopedBook()
-  const move = usePortfolio((state) => state.moveWork)
-  const remove = usePortfolio((state) => state.deleteWork)
-  const [open, setOpen] = useState(false)
-  const [sheet, setSheet] = useState<Record<string, unknown> | null>(null)
-  const items = live(book.work).filter((item) => !companyId || item.companyId === companyId)
-  const blocked = items.filter((item) => item.status === "blocked")
-  const overdue = items.filter((item) => item.status !== "done" && item.due && item.due < todayISO())
-  return (
-    <div>
-      {embedded ? null : (
-        <PageHead
-          kicker="Firm"
-          title="Work"
-          job="See the queue, including what is blocked."
-          lede="The board of who is on what, person or agent."
-          actions={
-            <Button size="sm" onClick={() => setOpen(true)}>
-              Add work
-            </Button>
-          }
-        />
-      )}
-      <div className={embedded ? "grid gap-2" : "grid gap-2 p-2 lg:p-3"}>
-        {embedded ? null : (
-          <StatStrip>
-            <Stat label="Open" value={String(items.filter((item) => item.status !== "done").length)} sub={`${items.length} on the board`} />
-            <Stat label="Doing" value={String(items.filter((item) => item.status === "doing").length)} sub="being worked" />
-            <Stat label="Blocked" value={String(blocked.length)} sub="needs unblocking" />
-            <Stat label="Overdue" value={String(overdue.length)} sub="past the due date" />
-            <Stat label="Waiting on" value={String(items.filter((item) => item.dependsOnId).length)} sub="has a dependency" />
-            <Stat label="Done" value={String(items.filter((item) => item.status === "done").length)} sub="closed" />
-          </StatStrip>
-        )}
-        {embedded ? (
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setOpen(true)}>
-              Add work
-            </Button>
-          </div>
-        ) : null}
-        <div className="grid gap-2 lg:grid-cols-4">
-          {COLUMNS.map((status) => {
-            const lane = items.filter((item) => item.status === status)
-            return (
-              <Panel
-                key={status}
-                title={`${status} · ${lane.length}`}
-                className={status === "blocked" && lane.length ? "border-down/40" : ""}
-                bodyClassName="p-1.5"
-              >
-                {lane.length === 0 ? <p className="px-1 py-2 font-mono text-[10px] text-muted-foreground">Nothing here.</p> : null}
-                <div className="flex flex-col gap-1.5">
-                  {lane.map((item) => {
-                    const index = COLUMNS.indexOf(status)
-                    return (
-                      <article key={item.id} className="border border-border bg-background p-1.5 transition-colors hover:border-amber/50">
-                        <div className="flex items-start justify-between gap-1">
-                          <div className="min-w-0 text-xs font-medium">
-                            {item.priority ? <span className="mr-1 font-mono text-[10px] text-amber">P{item.priority}</span> : null}
-                            {item.title}
-                          </div>
-                          <Tag tone={WORK_TONE[status]}>{status}</Tag>
-                        </div>
-                        <div className="mt-1 font-mono text-[9.5px] text-muted-foreground">
-                          {book.people.find((person) => person.id === item.assigneeId)?.name ?? "Unassigned"} · {book.companies.find((company) => company.id === item.companyId)?.name}
-                          {item.due ? ` · due ${item.due}` : ""}
-                        </div>
-                        {item.dependsOnId ? <p className="mt-1 text-[10px] text-amber">Waits on {book.work.find((row) => row.id === item.dependsOnId)?.title ?? "another item"}</p> : null}
-                        {item.doneNote || item.nextNote || item.stuckNote ? (
-                          <p className="mt-1 text-[10px] text-muted-foreground">{[item.doneNote, item.nextNote, item.stuckNote].filter(Boolean).join(" · ")}</p>
-                        ) : null}
-                        {item.notes ? <p className="mt-1 text-[10px] text-muted-foreground">{item.notes}</p> : null}
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {index > 0 ? (
-                            <Button size="xs" variant="outline" onClick={() => move(item.id, COLUMNS[index - 1])}>
-                              Back
-                            </Button>
-                          ) : null}
-                          {index < COLUMNS.length - 1 ? (
-                            <Button size="xs" variant="outline" onClick={() => move(item.id, COLUMNS[index + 1])}>
-                              Forward
-                            </Button>
-                          ) : null}
-                          <EditButton collection="work" companyId={item.companyId} label="Edit" onClick={() => setSheet({ ...item })} />
-                          <Button size="xs" variant="ghost" className="text-down" onClick={() => remove(item.id)}>
-                            Del
-                          </Button>
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
-              </Panel>
-            )
-          })}
-        </div>
-      </div>
-      {open ? <WorkDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
-      {sheet ? (
-        <RecordSheet
-          open
-          onOpenChange={() => setSheet(null)}
-          collection="work"
-          record={sheet}
-          companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
-          singular="work item"
-          options={{ assigneeId: book.people.filter((person) => person.status === "active").map((person) => ({ value: person.id, label: `${person.name} · ${person.kind}` })) }}
-          order={["title", "assigneeId", "status", "due", "priority", "notes", "nextNote", "stuckNote", "doneNote"]}
-        />
-      ) : null}
-    </div>
-  )
+  return <WorkWorkspace companyId={companyId} embedded={embedded} />
 }
 
 export function WikiDesk({ companyId, embedded = false }: { companyId?: string; embedded?: boolean }) {
-  const book = useScopedBook()
-  const update = usePortfolio((state) => state.updatePage)
-  const remove = usePortfolio((state) => state.deletePage)
-  const pages = book.pages.filter((page) => !companyId || page.companyId === companyId)
-  const [selected, setSelected] = useState(pages[0]?.id ?? "")
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState("")
-  const [filter, setFilter] = useState<"all" | "brief" | "meeting" | "decision" | "sop">("all")
-  const page = pages.find((item) => item.id === selected) ?? pages[0]
-  const shown = pages.filter((item) => filter === "all" || item.kind === filter)
-  return (
-    <div>
-      {embedded ? null : (
-        <PageHead
-          kicker="Firm"
-          title="Wiki"
-          job="Read the briefs, the bets, and when a decision gets reviewed."
-          lede="Briefs, meetings, decisions, and SOPs for each company."
-          actions={
-            <Button size="sm" onClick={() => setOpen(true)}>
-              New page
-            </Button>
-          }
-        />
-      )}
-      <div className={`${embedded ? "" : "p-2 lg:p-3"} grid gap-2 lg:grid-cols-[17rem_1fr]`}>
-        <div className="grid gap-2 self-start">
-          <Panel
-            title="Pages"
-            sub={`${shown.length} of ${pages.length}`}
-            bodyClassName="p-0"
-            action={
-              embedded ? (
-                <Button size="xs" onClick={() => setOpen(true)}>
-                  New
-                </Button>
-              ) : undefined
-            }
-          >
-            <div className="flex flex-wrap gap-1 border-b border-border p-1.5">
-              <FilterChip on={filter === "all"} onClick={() => setFilter("all")} label="All" />
-              {(["brief", "meeting", "decision", "sop"] as const).map((kind) => (
-                <FilterChip key={kind} on={filter === kind} onClick={() => setFilter(kind)} label={kind} />
-              ))}
-            </div>
-            {shown.length === 0 ? <Empty>No pages in this filter.</Empty> : null}
-            {shown.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSelected(item.id)
-                  setDraft(item.body)
-                }}
-                aria-current={page?.id === item.id}
-                className={`block w-full border-b border-border/70 px-2 py-1.5 text-left text-xs last:border-b-0 ${page?.id === item.id ? "bg-amber/10 text-amber" : "hover:bg-muted"}`}
-              >
-                <div className="truncate">{item.title}</div>
-                <div className="truncate font-mono text-[9.5px] text-muted-foreground">
-                  {item.kind} · {book.companies.find((company) => company.id === item.companyId)?.name} · {item.updated}
-                </div>
-              </button>
-            ))}
-          </Panel>
-        </div>
-        <Panel
-          title={page ? page.title : "Page"}
-          sub={
-            page ? (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <Tag tone={page.kind === "decision" ? "warn" : page.kind === "sop" ? "info" : "neutral"}>{page.kind}</Tag>
-                <span>updated {page.updated}</span>
-                {page.kind === "decision" ? (
-                  <span>
-                    · {page.reversible ? "reversible" : page.reversible === false ? "one way" : "reversibility open"}
-                    {page.reviewDate ? ` · review ${page.reviewDate}` : ""}
-                  </span>
-                ) : null}
-              </span>
-            ) : undefined
-          }
-        >
-          {page ? (
-            <div className="grid gap-2">
-              <textarea
-                className="min-h-56 w-full border border-border bg-background p-2 font-mono text-xs focus:border-amber focus:outline-none"
-                value={selected === page.id ? draft || page.body : page.body}
-                onChange={(event) => setDraft(event.target.value)}
-                onFocus={() => setDraft(page.body)}
-                aria-label={`Body of ${page.title}`}
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[9.5px] text-muted-foreground">
-                  {book.companies.find((company) => company.id === page.companyId)?.name} · {page.body.split(/\s+/).filter(Boolean).length} words
-                </span>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => update(page.id, { body: draft || page.body })}>
-                    Save
-                  </Button>
-                  <Button size="sm" variant="ghost" className="text-down" onClick={() => remove(page.id)}>
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <Empty>Write the first page for this company.</Empty>
-          )}
-        </Panel>
-      </div>
-      {open ? <WikiDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
-    </div>
-  )
+  return <WikiWorkspace companyId={companyId} embedded={embedded} />
 }

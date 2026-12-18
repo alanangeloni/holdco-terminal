@@ -49,11 +49,71 @@ export const tasks = pgTable(
     createdByActorId: text("created_by_actor_id"),
     blockedReason: text("blocked_reason").notNull().default(""),
     sourcePostId: text("source_post_id"),
+    /** Effort weight: XS, S, M, L or XL. Sets the points a ship pays. */
+    effort: text("effort").notNull().default("M"),
+    /** Order inside a status lane. Sparse, so a drop rewrites one row. */
+    rank: integer("rank").notNull().default(1000),
+    /** A slice the board and a doc's live board can filter on. */
+    tag: text("tag").notNull().default(""),
+    /** The `/wiki` page this card is documented on. */
+    wikiPageId: text("wiki_page_id"),
+    /** The KPI this card moves. */
+    kpiId: text("kpi_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (table) => [index("ops_tasks_company").on(table.companyId), index("ops_tasks_assignee").on(table.assigneeActorId)],
+)
+
+/**
+ * A checklist item under a task.
+ *
+ * Kept in its own table rather than a JSON column so a tick is a row write the
+ * server can wall and log, and so two people ticking different items never
+ * overwrite each other's card.
+ */
+export const subtasks = pgTable(
+  "ops_subtasks",
+  {
+    id: text("id").primaryKey(),
+    taskId: text("task_id").notNull(),
+    title: text("title").notNull(),
+    done: boolean("done").notNull().default(false),
+    rank: integer("rank").notNull().default(1000),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [index("ops_subtasks_task").on(table.taskId)],
+)
+
+/**
+ * A live block document.
+ *
+ * The body is the serialized block list, so a page is portable text that the
+ * editor parses on open. A doc belongs to one company (or to the holdco when
+ * `companyId` is null, which only a holdco-wide session may read), and the wall
+ * is applied on every read exactly as it is for tasks.
+ */
+export const docs = pgTable(
+  "ops_docs",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id"),
+    kind: text("kind").notNull().default("brief"),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    /** Nested page tree: the doc this one sits under. */
+    parentId: text("parent_id"),
+    /** The starter template it was created from, when it was. */
+    template: text("template").notNull().default(""),
+    pinned: boolean("pinned").notNull().default(false),
+    createdByActorId: text("created_by_actor_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [index("ops_docs_company").on(table.companyId), index("ops_docs_parent").on(table.parentId)],
 )
 
 export const taskComments = pgTable(

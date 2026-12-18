@@ -1,18 +1,23 @@
 import type { TaskInput } from "@/lib/ops/repo"
+import type { DocInput } from "@/lib/ops/repo"
 import type { ActorInput } from "@/lib/ops/repo"
 import {
   ACCESS_ROLES,
   ACTOR_KINDS,
   ACTOR_STATUSES,
   AGENT_PLATFORMS,
+  DOC_KINDS,
   POST_KINDS,
+  TASK_EFFORTS,
   TASK_PRIORITIES,
   TASK_STATUSES,
   type AccessRole,
   type ActorKind,
   type ActorStatus,
   type AgentPlatform,
+  type DocKind,
   type PostKind,
+  type TaskEffort,
   type TaskPriority,
   type TaskStatus,
 } from "@/lib/ops/types"
@@ -64,10 +69,33 @@ export function parseTaskInput(body: Record<string, unknown>): TaskInput {
   if (text(body.priority) && TASK_PRIORITIES.includes(text(body.priority) as TaskPriority)) {
     input.priority = text(body.priority) as TaskPriority
   }
+  if (text(body.effort) && TASK_EFFORTS.includes(text(body.effort) as TaskEffort)) {
+    input.effort = text(body.effort) as TaskEffort
+  }
+  if (typeof body.rank === "number" && Number.isFinite(body.rank)) input.rank = Math.round(body.rank)
+  if (text(body.tag) !== undefined) input.tag = text(body.tag)
+  if (body.wikiPageId === null) input.wikiPageId = null
+  else if (text(body.wikiPageId) !== undefined) input.wikiPageId = text(body.wikiPageId)
+  if (body.kpiId === null) input.kpiId = null
+  else if (text(body.kpiId) !== undefined) input.kpiId = text(body.kpiId)
   if (body.dueDate === null) input.dueDate = null
   else if (text(body.dueDate) !== undefined) input.dueDate = text(body.dueDate)
   if (body.assigneeActorId === null) input.assigneeActorId = null
   else if (text(body.assigneeActorId) !== undefined) input.assigneeActorId = text(body.assigneeActorId)
+  return input
+}
+
+export function parseDocInput(body: Record<string, unknown>): DocInput {
+  const input: DocInput = {}
+  if (text(body.title) !== undefined) input.title = text(body.title)
+  if (text(body.body) !== undefined) input.body = text(body.body)
+  if (text(body.template) !== undefined) input.template = text(body.template)
+  if (body.companyId === null) input.companyId = null
+  else if (text(body.companyId) !== undefined) input.companyId = text(body.companyId)
+  if (body.parentId === null) input.parentId = null
+  else if (text(body.parentId) !== undefined) input.parentId = text(body.parentId)
+  if (text(body.kind) && DOC_KINDS.includes(text(body.kind) as DocKind)) input.kind = text(body.kind) as DocKind
+  if (typeof body.pinned === "boolean") input.pinned = body.pinned
   return input
 }
 

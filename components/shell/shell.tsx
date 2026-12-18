@@ -16,6 +16,7 @@ import { Classification, KeyCap, StatusPip } from "@/components/warroom/kit"
 import { HudProvider, useHud } from "@/components/warroom/hud-state"
 import { TelemetryBar } from "@/components/warroom/telemetry"
 import { LockIn } from "@/components/warroom/lockin"
+import { LockInOverlay } from "@/components/work/lock-in"
 import { ShortcutsHud } from "@/components/warroom/shortcuts"
 import {
   Select,
@@ -200,7 +201,9 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
       {operator ? <OperatorConsole onClose={() => setOperator(false)} /> : null}
       {/* One mount for the session: the hotkey, the console command, and the page buttons all reach it. */}
       <BiDeskHost />
-      {hud.lockIn ? <LockIn /> : null}
+      {/* Lock-In is one place, two readings: the work desk gets the session overlay
+          with its picks and its recap, every other desk keeps the queue stage. */}
+      {hud.lockIn ? pathname.startsWith("/work") || pathname.startsWith("/operations/tasks") ? <LockInOverlay onExit={() => hud.setLockIn(false)} /> : <LockIn /> : null}
       {hud.shortcuts ? <ShortcutsHud onClose={() => hud.setShortcuts(false)} /> : null}
       <header className="term-header no-print flex items-center gap-2 border-b border-border bg-card px-2 py-1.5">
         <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Open navigation">

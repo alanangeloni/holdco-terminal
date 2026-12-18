@@ -19,6 +19,7 @@ export const TASK_TONE: Record<TaskStatus, Tone> = {
   backlog: "neutral",
   todo: "info",
   doing: "warn",
+  review: "accent",
   blocked: "down",
   done: "up",
 }

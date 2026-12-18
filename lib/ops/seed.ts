@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm"
 import { getDb } from "@/lib/db/client"
-import { activity, agentTokens, channels, memberships, opsMeta, posts, tasks, actors } from "@/lib/db/schema"
+import { activity, agentTokens, channels, docs, memberships, opsMeta, posts, subtasks, tasks, actors } from "@/lib/db/schema"
 import { hashToken } from "@/lib/ops/tokens"
+import type { DocKind } from "@/lib/ops/types"
 
 const SEED_KEY = "ops_seed_v2"
 
@@ -219,12 +220,18 @@ interface SeedTask {
   title: string
   detail?: string
   companyId: string | null
-  status: "backlog" | "todo" | "doing" | "blocked" | "done"
+  status: "backlog" | "todo" | "doing" | "review" | "blocked" | "done"
   priority: "low" | "normal" | "high" | "urgent"
+  effort?: "XS" | "S" | "M" | "L" | "XL"
+  tag?: string
   dueInDays: number | null
   assignee: string
   blockedReason?: string
   ageHours: number
+  /** Checklist items, seeded so the inspector has a live progress bar on day one. */
+  subtasks?: { title: string; done?: boolean }[]
+  /** The KPI this card moves, when it names one. */
+  kpiId?: string
 }
 
 const taskSeed: SeedTask[] = [
@@ -235,9 +242,16 @@ const taskSeed: SeedTask[] = [
     companyId: "c_northglass",
     status: "doing",
     priority: "urgent",
+    effort: "L",
+    tag: "expansion",
     dueInDays: 4,
     assignee: "hm_marcus",
     ageHours: 20,
+    subtasks: [
+      { title: "Send the phase 2 paper at list", done: true },
+      { title: "Confirm the per-site floor with finance", done: true },
+      { title: "Get the counter-signature back", done: false },
+    ],
   },
   {
     id: "tk_binder",
@@ -246,9 +260,16 @@ const taskSeed: SeedTask[] = [
     companyId: "c_northglass",
     status: "doing",
     priority: "high",
+    effort: "L",
+    tag: "close",
     dueInDays: 2,
     assignee: "ag_ledger",
     ageHours: 9,
+    subtasks: [
+      { title: "Tie revenue to the invoice register", done: true },
+      { title: "Clear deferred revenue", done: false },
+      { title: "File the working papers", done: false },
+    ],
   },
   {
     id: "tk_collar",
@@ -257,10 +278,16 @@ const taskSeed: SeedTask[] = [
     companyId: "c_helio",
     status: "blocked",
     priority: "urgent",
+    effort: "M",
+    tag: "hedging",
     dueInDays: 1,
     assignee: "hm_priya",
     blockedReason: "Waiting on the counterparty to return the signed collar.",
     ageHours: 46,
+    subtasks: [
+      { title: "Agree the quarter, not the year", done: true },
+      { title: "Return the signed collar", done: false },
+    ],
   },
   {
     id: "tk_aging",
@@ -268,9 +295,15 @@ const taskSeed: SeedTask[] = [
     companyId: "c_helio",
     status: "doing",
     priority: "high",
+    effort: "M",
+    tag: "cash",
     dueInDays: 6,
     assignee: "ag_collect",
     ageHours: 30,
+    subtasks: [
+      { title: "Draft the three reminders", done: true },
+      { title: "Release the reminders", done: false },
+    ],
   },
   {
     id: "tk_tuesday",
@@ -279,6 +312,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_vesper",
     status: "todo",
     priority: "normal",
+    effort: "S",
+    tag: "margin",
     dueInDays: 9,
     assignee: "hm_ruth",
     ageHours: 60,
@@ -289,6 +324,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_vesper",
     status: "done",
     priority: "high",
+    effort: "S",
+    tag: "margin",
     dueInDays: -2,
     assignee: "hm_ruth",
     ageHours: 6,
@@ -300,6 +337,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_northglass",
     status: "done",
     priority: "high",
+    effort: "M",
+    tag: "close",
     dueInDays: 0,
     assignee: "ag_ledger",
     ageHours: 4,
@@ -310,6 +349,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_helio",
     status: "done",
     priority: "normal",
+    effort: "S",
+    tag: "lanes",
     dueInDays: -1,
     assignee: "hm_priya",
     ageHours: 11,
@@ -320,6 +361,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_lumen",
     status: "todo",
     priority: "high",
+    effort: "S",
+    tag: "hiring",
     dueInDays: 3,
     assignee: "hm_samir",
     ageHours: 50,
@@ -330,19 +373,32 @@ const taskSeed: SeedTask[] = [
     companyId: "c_lumen",
     status: "doing",
     priority: "normal",
+    effort: "L",
+    tag: "operations",
     dueInDays: 14,
     assignee: "hm_samir",
     ageHours: 70,
+    subtasks: [
+      { title: "Re-sequence the maintenance route", done: true },
+      { title: "Fill the Thursday gap", done: false },
+    ],
   },
   {
     id: "tk_freight",
     title: "Publish the freight brief",
     companyId: "c_atlas",
-    status: "doing",
+    status: "review",
     priority: "high",
+    effort: "M",
+    tag: "editorial",
     dueInDays: 5,
     assignee: "hm_helen",
     ageHours: 18,
+    subtasks: [
+      { title: "Draft the margin section", done: true },
+      { title: "Fact-check the lane chart", done: true },
+      { title: "Editor's read", done: false },
+    ],
   },
   {
     id: "tk_paidmix",
@@ -350,6 +406,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_atlas",
     status: "blocked",
     priority: "normal",
+    effort: "M",
+    tag: "audience",
     dueInDays: 11,
     assignee: "ag_traffic",
     blockedReason: "Needs a budget decision before the traffic can shift.",
@@ -361,6 +419,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_atlas",
     status: "backlog",
     priority: "low",
+    effort: "L",
+    tag: "audience",
     dueInDays: 30,
     assignee: "ag_shelf",
     ageHours: 120,
@@ -371,6 +431,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_kite",
     status: "todo",
     priority: "normal",
+    effort: "M",
+    tag: "pricing",
     dueInDays: 18,
     assignee: "hm_owen",
     ageHours: 90,
@@ -381,6 +443,8 @@ const taskSeed: SeedTask[] = [
     companyId: "c_kite",
     status: "doing",
     priority: "normal",
+    effort: "L",
+    tag: "operations",
     dueInDays: 21,
     assignee: "hm_owen",
     ageHours: 64,
@@ -391,6 +455,8 @@ const taskSeed: SeedTask[] = [
     companyId: null,
     status: "doing",
     priority: "high",
+    effort: "S",
+    tag: "close",
     dueInDays: 7,
     assignee: "hm_imani",
     ageHours: 12,
@@ -401,6 +467,8 @@ const taskSeed: SeedTask[] = [
     companyId: null,
     status: "todo",
     priority: "normal",
+    effort: "L",
+    tag: "pricing",
     dueInDays: 12,
     assignee: "hm_alan",
     ageHours: 40,
@@ -411,9 +479,202 @@ const taskSeed: SeedTask[] = [
     companyId: "c_atlas",
     status: "todo",
     priority: "normal",
+    effort: "M",
+    tag: "editorial",
     dueInDays: 8,
     assignee: "hm_helen",
     ageHours: 180,
+  },
+]
+
+interface SeedDoc {
+  id: string
+  companyId: string | null
+  kind: DocKind
+  title: string
+  body: string
+  parentId?: string | null
+  template?: string
+  pinned?: boolean
+  ageDays: number
+}
+
+/**
+ * The demo pages.
+ *
+ * Written in the same serialized form the editor reads, so opening one exercises
+ * the parser and the live blocks on the first visit: a KPI strip, a board slice
+ * and a metric badge each appear on a page a reviewer will actually open.
+ */
+const docSeed: SeedDoc[] = [
+  {
+    id: "dc_northglass_close",
+    companyId: "c_northglass",
+    kind: "sop",
+    title: "September close, step by step",
+    template: "sop",
+    pinned: true,
+    ageDays: 12,
+    body: [
+      "# September close, step by step",
+      "",
+      "```kpi company=c_northglass",
+      "```",
+      "",
+      "> [!amber] Owner: Ledger Clerk. Cadence: the fifth business day. The figure it protects is closing cash.",
+      "",
+      "## When to run it",
+      "",
+      "On the fifth business day after the month closes, before the board pack prints.",
+      "",
+      "## Steps",
+      "",
+      "- [x] Tie revenue to the invoice register",
+      "- [x] Tie closing cash to the bank statement",
+      "- [ ] Clear deferred revenue",
+      "- [ ] File the working papers against the binder",
+      "",
+      "## The work behind it",
+      "",
+      "```board company=c_northglass tag=close",
+      "```",
+      "",
+      "## Proof it ran",
+      "",
+      "```metric metric=cash company=c_northglass",
+      "```",
+    ].join("\n"),
+  },
+  {
+    id: "dc_northglass_brief",
+    companyId: "c_northglass",
+    kind: "brief",
+    title: "What Northglass sells",
+    template: "spec",
+    ageDays: 20,
+    body: [
+      "# What Northglass sells",
+      "",
+      "Dispatch, billing, and a portal. Price is per site, with a floor.",
+      "",
+      "## The bet",
+      "",
+      "Per-site pricing holds because the buyer is a facilities director, not a procurement desk. The floor is the whole margin story.",
+      "",
+      "> [!down] If two accounts negotiate below the floor before the review date, the pricing model is closed.",
+      "",
+      "## Work behind it",
+      "",
+      "```board company=c_northglass tag=expansion",
+      "```",
+    ].join("\n"),
+  },
+  {
+    id: "dc_weekly",
+    companyId: null,
+    kind: "meeting",
+    title: "Weekly executive review",
+    template: "weekly",
+    pinned: true,
+    ageDays: 4,
+    body: [
+      "# Weekly executive review",
+      "",
+      "```kpi",
+      "```",
+      "",
+      "## What shipped",
+      "",
+      "```board tag=close",
+      "```",
+      "",
+      "## What is in the way",
+      "",
+      "- [ ] Name each blocker and its owner before the room leaves",
+      "",
+      "## The asks",
+      "",
+      "| Ask | Owner | Decision |",
+      "| --- | --- | --- |",
+      "| Fuel collar quarter | Priya | Approve |",
+      "| Mesa floor | Marcus | Hold |",
+      "",
+      "## The reading",
+      "",
+      "```metric metric=velocity",
+      "```",
+    ].join("\n"),
+  },
+  {
+    id: "dc_vesper_sop",
+    companyId: "c_vesper",
+    kind: "sop",
+    title: "Weekly cash note",
+    template: "sop",
+    ageDays: 8,
+    body: [
+      "# Weekly cash note",
+      "",
+      "```metric metric=cash company=c_vesper",
+      "```",
+      "",
+      "Ruth sends cash, card batches, and unpaid wholesale every Monday. Amira reads it the same day.",
+      "",
+      "## Steps",
+      "",
+      "- [ ] Count the drawer against the card batch",
+      "- [ ] List wholesale invoices past terms",
+      "- [ ] Send the note before noon",
+    ].join("\n"),
+  },
+  {
+    id: "dc_helio_memo",
+    companyId: "c_helio",
+    kind: "decision",
+    title: "Fuel collar: one quarter, not a year",
+    template: "deal",
+    ageDays: 16,
+    body: [
+      "# Fuel collar: one quarter, not a year",
+      "",
+      "```kpi company=c_helio",
+      "```",
+      "",
+      "## The case",
+      "",
+      "A full-year collar prices the downside we are not actually exposed to. A quarter matches the lane contracts we hold.",
+      "",
+      "## The numbers",
+      "",
+      "```metric metric=net_margin company=c_helio",
+      "```",
+      "",
+      "> [!down] A year-long collar locks the hedge cost above the lane repricing window and gives back the margin.",
+      "",
+      "## Decision",
+      "",
+      "Take the quarter. Revisit at the lane review.",
+    ].join("\n"),
+  },
+  {
+    id: "dc_atlas_notes",
+    companyId: "c_atlas",
+    kind: "meeting",
+    title: "Editorial standup",
+    template: "notes",
+    ageDays: 3,
+    body: [
+      "# Editorial standup",
+      "",
+      "## Decisions",
+      "",
+      "- The freight brief ships this week, at the current margin, with the drop explained",
+      "",
+      "## Follow-ups",
+      "",
+      "- [ ] Helen — fact-check the lane chart — Thursday",
+      "- [ ] Traffic Watch — publish the paid-mix note — Friday",
+    ].join("\n"),
   },
 ]
 
@@ -475,9 +736,47 @@ export async function seedOps(force = false) {
         assigneeActorId: task.assignee,
         createdByActorId: "hm_alan",
         blockedReason: task.blockedReason ?? "",
+        effort: task.effort ?? "M",
+        // Ranks are spaced by the order the seed lists the cards in, so a lane
+        // starts in a deliberate order rather than alphabetically.
+        rank: (taskSeed.filter((row) => row.status === task.status).findIndex((row) => row.id === task.id) + 1) * 1000,
+        tag: task.tag ?? "",
         createdAt: hoursAgo(task.ageHours),
         updatedAt: hoursAgo(Math.max(1, task.ageHours / 3)),
         completedAt: completed,
+      })
+      .onConflictDoNothing()
+    for (const [index, item] of (task.subtasks ?? []).entries()) {
+      await db
+        .insert(subtasks)
+        .values({
+          id: `st_${task.id}_${index + 1}`,
+          taskId: task.id,
+          title: item.title,
+          done: Boolean(item.done),
+          rank: (index + 1) * 1000,
+          createdAt: hoursAgo(task.ageHours),
+          completedAt: item.done ? hoursAgo(Math.max(1, task.ageHours / 4)) : null,
+        })
+        .onConflictDoNothing()
+    }
+  }
+
+  for (const doc of docSeed) {
+    await db
+      .insert(docs)
+      .values({
+        id: doc.id,
+        companyId: doc.companyId,
+        kind: doc.kind,
+        title: doc.title,
+        body: doc.body,
+        parentId: doc.parentId ?? null,
+        template: doc.template ?? "",
+        pinned: Boolean(doc.pinned),
+        createdByActorId: "hm_alan",
+        createdAt: daysAgo(doc.ageDays),
+        updatedAt: daysAgo(Math.max(0, doc.ageDays - 2)),
       })
       .onConflictDoNothing()
   }
