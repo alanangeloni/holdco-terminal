@@ -98,6 +98,7 @@ export const NAV: NavGroup[] = [
     blurb: "The work, the assets behind it, and the traffic.",
     items: [
       { href: "/work", code: "WRK", label: "Work", hint: "The board of everything in flight" },
+      { href: "/crm", code: "CRM", label: "CRM & agents", hint: "Pipeline, accounts, and the team and agent board" },
       { href: "/routines", code: "RTN", label: "Routines", hint: "The recurring work the book depends on" },
       { href: "/assets", code: "AST", label: "Assets", hint: "What the companies own besides cash" },
       { href: "/audience", code: "WEB", label: "Audience", hint: "Traffic, channel mix, and social" },

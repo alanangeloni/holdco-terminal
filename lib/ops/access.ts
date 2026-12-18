@@ -123,6 +123,10 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/people": "company",
   "/assets": "company",
   "/work": "company",
+  // The CRM is a company page: a member opens it for their own company, and every
+  // read and write behind it narrows on the server in `lib/crm/repo.ts`. The
+  // cross-company command view is the owner's, not a second route.
+  "/crm": "company",
   "/wiki": "company",
   "/corporate": "company",
   "/scorecard": "company",
