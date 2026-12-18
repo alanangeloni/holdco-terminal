@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Fragment, useState } from "react"
-import { TermHBar, TermLine, TermSmallMultiples, usePalette } from "@/components/charts/charts"
+import { TermDonut, TermHBar, TermLine, TermSmallMultiples, usePalette } from "@/components/charts/charts"
 import { TermBullet } from "@/components/charts/frame"
 import { deltaOf, formatValue } from "@/lib/chart-model"
 import { EventDialog, KpiDialog, RiskDialog } from "@/components/dialogs/editors"
@@ -86,6 +86,22 @@ export function CorporateDesk({ companyId, embedded = false }: { companyId?: str
             ))}
           </Panel>
           <Panel title="Cap table" sub="Shares and the percentage each holder carries." bodyClassName="p-0">
+            <div className="border-b border-border/70 p-2">
+              <TermDonut
+                slices={Object.entries(
+                  caps.reduce<Record<string, number>>((acc, row) => {
+                    acc[row.holder] = (acc[row.holder] ?? 0) + row.shares
+                    return acc
+                  }, {}),
+                )
+                  .map(([holder, shares]) => ({ label: holder, value: shares }))
+                  .sort((left, right) => right.value - left.value)}
+                totalLabel="Shares"
+                kind="number"
+                height={140}
+                emptyLabel="No cap table entries."
+              />
+            </div>
             <TermTable
               rows={caps}
               empty="No cap table entries."

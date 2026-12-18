@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Panel, Tag, Empty } from "@/components/terminal/kit"
 import { ServerTable } from "@/components/books/table"
 import { Cash, StatementRows, Pct, Variance, Bar } from "@/components/books/kit"
+import { CashBridgePanel } from "@/components/books/cash-bridge"
 import { BooksWall, BooksChrome } from "@/components/books/chrome"
 import { PrintButton } from "@/components/books/print"
 import { EliminationsPanel } from "@/components/books/eliminations"
@@ -434,27 +435,37 @@ export default async function ReportsPage({
       ) : null}
 
       {active === "cash" ? (
-        <Panel title="Cash flow" sub={`${monthLabel(period)} · the indirect method, derived from the movement in every balance`} flush>
-          <StatementRows
-            columns={[{ key: "amount", label: monthLabel(period) }]}
-            rows={[
-              ...flow.operating.map((line) => ({ label: `  ${line.label}`, values: { amount: <Cash minor={line.amount} signed /> } })),
-              { label: "Cash from operating activities", kind: "subtotal", values: { amount: <Cash minor={flow.operatingTotal} signed /> } },
-              ...flow.investing.map((line) => ({ label: `  ${line.label}`, values: { amount: <Cash minor={line.amount} signed /> } })),
-              { label: "Cash from investing activities", kind: "subtotal", values: { amount: <Cash minor={flow.investingTotal} signed /> } },
-              ...flow.financing.map((line) => ({ label: `  ${line.label}`, values: { amount: <Cash minor={line.amount} signed /> } })),
-              { label: "Cash from financing activities", kind: "subtotal", values: { amount: <Cash minor={flow.financingTotal} signed /> } },
-            ]}
-            total={{
-              label: "Change in cash",
-              values: { amount: <Cash minor={flow.netChange} signed /> },
-            }}
-          />
-          <p className="border-t border-border px-2 py-1 font-mono text-[10px]">
-            Opening {money(flow.openingCash / 100)} · closing {money(flow.closingCash / 100)} · change {money(flow.actualChange / 100)}{" "}
-            {flow.ties ? <Tag tone="up">Ties to the cash accounts</Tag> : <Tag tone="down">Does not tie</Tag>}
-          </p>
-        </Panel>
+        <div className="grid gap-3 xl:grid-cols-[1.35fr_1fr]">
+          <Panel title="Cash flow" sub={`${monthLabel(period)} · the indirect method, derived from the movement in every balance`} flush>
+            <StatementRows
+              columns={[{ key: "amount", label: monthLabel(period) }]}
+              rows={[
+                ...flow.operating.map((line) => ({ label: `  ${line.label}`, values: { amount: <Cash minor={line.amount} signed /> } })),
+                { label: "Cash from operating activities", kind: "subtotal", values: { amount: <Cash minor={flow.operatingTotal} signed /> } },
+                ...flow.investing.map((line) => ({ label: `  ${line.label}`, values: { amount: <Cash minor={line.amount} signed /> } })),
+                { label: "Cash from investing activities", kind: "subtotal", values: { amount: <Cash minor={flow.investingTotal} signed /> } },
+                ...flow.financing.map((line) => ({ label: `  ${line.label}`, values: { amount: <Cash minor={line.amount} signed /> } })),
+                { label: "Cash from financing activities", kind: "subtotal", values: { amount: <Cash minor={flow.financingTotal} signed /> } },
+              ]}
+              total={{
+                label: "Change in cash",
+                values: { amount: <Cash minor={flow.netChange} signed /> },
+              }}
+            />
+            <p className="border-t border-border px-2 py-1 font-mono text-[10px]">
+              Opening {money(flow.openingCash / 100)} · closing {money(flow.closingCash / 100)} · change {money(flow.actualChange / 100)}{" "}
+              {flow.ties ? <Tag tone="up">Ties to the cash accounts</Tag> : <Tag tone="down">Does not tie</Tag>}
+            </p>
+          </Panel>
+
+          <Panel
+            title="Cash bridge"
+            sub="The same statement as a picture: opening balance, the three activities, and the closing balance."
+            bodyClassName="p-2"
+          >
+            <CashBridgePanel flow={flow} />
+          </Panel>
+        </div>
       ) : null}
 
       {active === "trial" ? (

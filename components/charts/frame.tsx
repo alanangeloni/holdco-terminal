@@ -256,6 +256,14 @@ export interface ChartFrameProps {
   toolbar?: ReactNode
   /** A note drawn above the plot, e.g. "the dashed months are a scenario". */
   note?: ReactNode
+  /**
+   * The hero header, drawn between the frame's own chrome and the plot.
+   *
+   * A hero figure is too large to sit in a title row, so a caller hands it here and
+   * the frame keeps owning the legend, the table toggle, the exports and the
+   * fullscreen overlay around it. Nothing about the controls changes.
+   */
+  hero?: ReactNode
   height?: string
   className?: string
   children: ReactNode
@@ -280,6 +288,7 @@ export function ChartFrame({
   errorLabel = "That series could not be read.",
   toolbar,
   note,
+  hero,
   height = "h-56",
   className,
   children,
@@ -333,7 +342,7 @@ export function ChartFrame({
     }
   }, [exportName, expanded])
 
-  const framed = Boolean(title || code || value !== undefined || span || table || csv || exportName || toolbar)
+  const framed = Boolean(title || code || value !== undefined || span || table || csv || exportName || toolbar || hero)
 
   const legend = series.length ? (
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -454,6 +463,7 @@ export function ChartFrame({
           </div>
         ) : null}
         {sub ? <div className="mb-1 font-mono text-[9.5px] text-muted-foreground">{sub}</div> : null}
+        {hero ? <div className="mb-1.5">{hero}</div> : null}
         {note}
         {view === "table" && table ? <div className="overflow-x-auto">{table}</div> : plot}
       </figure>
@@ -508,12 +518,17 @@ export function ChartFrame({
 /**
  * A framed chart in its own card, which is what a desk wants: the chart frame's
  * header inside the terminal's panel border.
+ *
+ * `badge` is the compact panel code the terminal puts before a title (`NAV`,
+ * `ALLOC`, `CF`). The frame already carries a `code`, so the badge is passed
+ * straight through to it; it exists as a named prop so a call site reads as a panel
+ * with a code rather than a chart with a stray string.
  */
-export function ChartPanel({ className, bodyClassName, ...props }: ChartFrameProps & { bodyClassName?: string }) {
+export function ChartPanel({ className, bodyClassName, badge, ...props }: ChartFrameProps & { bodyClassName?: string; badge?: string }) {
   return (
     <section className={cn("min-w-0 border border-border bg-card", className)}>
       <div className={cn("p-2", bodyClassName)}>
-        <ChartFrame {...props} />
+        <ChartFrame {...props} code={props.code ?? badge} />
       </div>
     </section>
   )

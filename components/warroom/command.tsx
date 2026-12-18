@@ -3,8 +3,22 @@
 import Link from "next/link"
 import { useMemo, useState } from "react"
 import { cn } from "cn"
-import { Spark, TermArea, TermBars, TermHBar, TermHeatmap, TermLine, TermStacked, usePalette } from "@/components/charts/charts"
+import {
+  TermBarList,
+  HeroChartPanel,
+  Spark,
+  TermArea,
+  TermBars,
+  TermDonut,
+  TermHBar,
+  TermHeatmap,
+  TermLine,
+  TermSankey,
+  TermStacked,
+  usePalette,
+} from "@/components/charts/charts"
 import { deltaOf, formatValue } from "@/lib/chart-model"
+import { cashBridge, liquidityLadder, allocationSlices } from "@/lib/flow"
 import { HoldingsTree } from "@/components/desks/holdings-desk"
 import { OpsEssentials } from "@/components/desks/command-desk"
 import { Lattice } from "@/components/desks/shared"
@@ -26,7 +40,7 @@ import { allocationOptions } from "@/lib/alloc"
 import { decisionStrip } from "@/lib/additions"
 import { HEALTH_LABEL, openAsks } from "@/lib/capital"
 import { compactMoney, money, monthLabel, pct, todayISO } from "@/lib/format"
-import { derivePnl, statementAt } from "@/lib/metrics"
+import { derivePnl, statementAt, aging, consolidatedStatement, shiftPeriod } from "@/lib/metrics"
 import { alertHref, useIsHoldcoWide, useScopedBook } from "@/lib/scope"
 import type { Span } from "@/lib/types"
 import { rankedUnits, riskBoard, unitsFor } from "@/lib/warroom"
@@ -58,6 +72,73 @@ export function WarRoom() {
   // company-scoped session never sees any of it — the wall hides, it never halves.
   const options = useMemo(() => (holdcoWide ? allocationOptions(book) : []), [book, holdcoWide])
   const risks = useMemo(() => riskBoard(book, todayISO()), [book])
+
+  /**
+   * The cash bridge, from the same consolidated statement the strip above reads.
+   *
+   * Opening cash is the prior month's closing balance, so the bridge is anchored to
+   * two figures the book already holds rather than to a plug. The three activities
+   * are the statement's own `cfo`, `cfi` and `cff`.
+   */
+  const cashFlow = useMemo(() => {
+    const current = consolidatedStatement(book.statements, companies, book.asOf, "full")
+    const priorPeriod = shiftPeriod(book.asOf, -1)
+    const prior = consolidatedStatement(book.statements, companies, priorPeriod, "full")
+    if (!current) return null
+    return cashBridge({
+      openingCash: prior?.cash ?? current.cash - (current.cfo + current.cfi + current.cff),
+      operatingTotal: current.cfo,
+      investingTotal: current.cfi,
+      financingTotal: current.cff,
+      closingCash: current.cash,
+    })
+  }, [book, companies])
+
+  /** What can be turned into cash, soonest first. Read from the close, never estimated. */
+  const ladder = useMemo(() => {
+    const buckets = aging(
+      book.invoices.filter((invoice) => companies.some((company) => company.id === invoice.companyId)),
+      book.asOf,
+    )
+    return liquidityLadder({
+      available: snap.cash,
+      next: buckets.current,
+      month: buckets.d30,
+      quarter: buckets.d60,
+      locked: buckets.d61,
+    })
+  }, [book, companies, snap.cash])
+
+  /**
+   * Net worth, month by month: the equity line of the consolidated statement.
+   *
+   * The window the hero panel offers runs over every month the book holds, so this
+   * is built from the full period list rather than from the span the desk is
+   * currently showing — a reader who picks `5Y` should get five years, not five
+   * years of whatever the span toggle happened to leave in the series.
+   */
+  const netWorth = useMemo(() => {
+    const periods = [...new Set(book.statements.map((statement) => statement.period))]
+      .filter((period) => period <= book.asOf)
+      .sort()
+    return periods.flatMap((period) => {
+      const statement = consolidatedStatement(book.statements, companies, period, "full")
+      return statement ? [{ period, equity: statement.equity }] : []
+    })
+  }, [book, companies])
+
+  /** The balance-sheet split the allocation ring draws: what the assets are made of. */
+  const balance = useMemo(() => {
+    const statement = consolidatedStatement(book.statements, companies, book.asOf, "full")
+    return {
+      cash: statement?.cash ?? 0,
+      ar: statement?.ar ?? 0,
+      inventory: statement?.inventory ?? 0,
+      fixedAssets: statement?.fixedAssets ?? 0,
+      intangibles: statement?.intangibles ?? 0,
+      otherAssets: statement?.otherAssets ?? 0,
+    }
+  }, [book, companies])
 
   const contribution = companies
     .map((company) => ({
@@ -154,13 +235,12 @@ export function WarRoom() {
 
       <div className="grid gap-2 p-2 lg:p-3">
         <ReadoutStrip className="xl:grid-cols-8">
-          <Readout
-            label="Revenue"
-            code="REV"
+          <Readout label="Revenue" code="REV"
             value={<SettlingNumber value={compactMoney(snap.revenue, currency)}>{compactMoney(snap.revenue, currency)}</SettlingNumber>}
             sub={monthLabel(book.asOf)}
             delta={snap.momRevenue === null ? undefined : pct(snap.momRevenue)}
             tone={snap.momRevenue === null ? "neutral" : snap.momRevenue >= 0 ? "up" : "down"}
+            accent={snap.momRevenue === null ? "muted" : snap.momRevenue >= 0 ? "up" : "down"}
           />
           <Readout label="Gross margin" code="GM" value={pct(snap.grossMargin)} sub={`${compactMoney(snap.grossProfit, currency)} gross profit`} />
           <Readout
@@ -170,8 +250,9 @@ export function WarRoom() {
             sub={`${pct(snap.netMargin)} net margin`}
             delta={snap.momNetIncome === null ? undefined : pct(snap.momNetIncome)}
             tone={snap.netIncome < 0 ? "down" : snap.momNetIncome !== null && snap.momNetIncome >= 0 ? "up" : "neutral"}
+            accent={snap.netIncome < 0 ? "down" : "up"}
           />
-          <Readout label="Cash" code="CSH" value={compactMoney(snap.cash, currency)} sub={snap.runway === null ? "no burn" : `${snap.runway.toFixed(1)} mo runway`} />
+          <Readout label="Cash" code="CSH" value={compactMoney(snap.cash, currency)} sub={snap.runway === null ? "no burn" : `${snap.runway.toFixed(1)} mo runway`} accent="amber" />
           <Readout
             label="Receivables"
             code="AR"
@@ -191,6 +272,7 @@ export function WarRoom() {
             value={String(highAlerts)}
             sub={`${units.reduce((sum, unit) => sum + unit.alerts.length, 0)} alerts total`}
             tone={highAlerts ? "down" : "up"}
+            accent={highAlerts ? "down" : "up"}
             glow
           />
           {holdcoWide ? (
@@ -249,6 +331,75 @@ export function WarRoom() {
 
         <Lattice snap={snap} />
 
+        <div className="grid gap-2 xl:grid-cols-[1.35fr_1fr]">
+          <OpsPanel code="NAV" title="Net worth · total value" sub="Closing equity across the book, month by month. The window is yours to pick." power>
+            <HeroChartPanel
+              data={netWorth}
+              dataKey="equity"
+              name="Equity"
+              series={[{ key: "equity", name: "Equity", color: palette[0] }]}
+              title="Net worth"
+              code="NAV"
+              asOf={book.asOf}
+              initialTimeframe="1Y"
+              exportName="war-room-net-worth"
+              emptyLabel="No closed month to value yet."
+              sub={undefined}
+            >
+              {(points) => (
+                <TermArea data={points} dataKey="equity" name="Equity" height="h-44" autoDirectionColor endLabels={false} />
+              )}
+            </HeroChartPanel>
+          </OpsPanel>
+
+          <OpsPanel code="ALLOC" title="Allocation · asset class" sub="What the book is made of at this close.">
+            <TermDonut
+              slices={allocationSlices([
+                { label: "Cash", value: Math.max(0, balance.cash) },
+                { label: "Receivables", value: Math.max(0, balance.ar) },
+                { label: "Inventory", value: Math.max(0, balance.inventory) },
+                { label: "Fixed assets", value: Math.max(0, balance.fixedAssets) },
+                { label: "Intangibles", value: Math.max(0, balance.intangibles) },
+                { label: "Other assets", value: Math.max(0, balance.otherAssets) },
+              ])}
+              totalLabel="Total assets"
+              currency={currency}
+              height={150}
+            />
+          </OpsPanel>
+        </div>
+
+        <div className="grid gap-2 xl:grid-cols-[1.35fr_1fr]">
+          <OpsPanel code="CF" title="Cash flow · this close" sub="Opening cash, the three activities, and where the balance landed.">
+            {cashFlow ? (
+              <>
+                <TermSankey
+                  nodes={cashFlow.nodes}
+                  links={cashFlow.links}
+                  height={230}
+                  currency={currency}
+                  columnLabels={["Opening", "Activities", "Movement", "Closing"]}
+                />
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 pt-1 font-mono text-[9.5px] text-muted-foreground">
+                  <span>opening {formatValue(snap.cash - (cashFlow.gap || 0), "money", currency)}</span>
+                  <span>·</span>
+                  <span>closing {formatValue(snap.cash, "money", currency)}</span>
+                  <span>·</span>
+                  <span className={cashFlow.balanced ? "text-up" : "text-down"}>
+                    {cashFlow.balanced ? "bridge ties" : `gap ${formatValue(cashFlow.gap, "money", currency)}`}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <p className="px-1 py-4 text-[11px] text-muted-foreground">No closed month to bridge yet.</p>
+            )}
+          </OpsPanel>
+
+          <OpsPanel code="LIQ" title="Liquidity ladder" sub="What can be turned into cash, soonest first.">
+            <TermBarList rows={ladder} kind="money" currency={currency} empty="Nothing liquid on this close." />
+          </OpsPanel>
+        </div>
+
         <div className="grid gap-2 xl:grid-cols-2">
           <OpsPanel code="P&L" title="Revenue and net income" sub="Both lines in dollars; read the pair together." power>
             {(() => {
@@ -282,6 +433,7 @@ export function WarRoom() {
                   dataKey="cash"
                   name="Cash"
                   color={palette[0]}
+                  autoDirectionColor
                   frame={{
                     value: last ? formatValue(last.cash, "money") : undefined,
                     delta: last && prior ? deltaOf(last.cash, prior.cash) : null,

@@ -24,6 +24,29 @@ export type { ChartTheme } from "./theme"
 export type { Series } from "./impl"
 
 /**
+ * The hero header, the donut, the bar list, the flow diagram and the KPI tile.
+ *
+ * These are the terminal's own drawing primitives: plain DOM and hand-rolled SVG,
+ * with no charting library behind them. They are re-exported eagerly because a desk
+ * that wants a hero figure or a liquidity ladder should not have to fetch the chart
+ * chunk to get one, and because the header of a chart has to paint before the chart
+ * does.
+ */
+export { HeroChartHeader, HeroSpark, TimeframeRangeBar, heroDeltaFor, compactHeroFigure, DEFAULT_TIMEFRAME } from "./hero"
+export { HeroChartPanel, heroValueText } from "./hero-panel"
+export type { HeroChartPanelProps, HeroSeries } from "./hero-panel"
+export { TermDonut, donutArcs, shareText, DONUT_PALETTE } from "./donut"
+export type { DonutSlice, TermDonutProps } from "./donut"
+export { BarList as TermBarList, barShareText } from "./bar-list"
+export type { BarListRow, BarListProps } from "./bar-list"
+export { TermSankey } from "./sankey"
+export type { TermSankeyProps } from "./sankey"
+export { TerminalKpiTile, TerminalKpiStrip } from "./kpi"
+export type { TerminalKpiTileProps, KpiAccent } from "./kpi"
+export type { Timeframe, RangeDelta } from "@/lib/chart-range"
+export { TIMEFRAMES, sliceTimeframe, rangeDelta, windowIndices } from "@/lib/chart-range"
+
+/**
  * The frame, the bullet and the gauge are NOT re-exported here on purpose.
  *
  * This module is imported by `components/desks/firm-desks.tsx`, which is one of the
