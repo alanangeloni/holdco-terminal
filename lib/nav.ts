@@ -72,6 +72,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/holdings", code: "HLD", label: "Holdings", hint: "Who owns whom, and the rollup" },
       { href: "/investments", code: "NW", label: "Portfolio & NAV", hint: "Total HoldCo NAV, every sleeve, every mark" },
+      { href: "/deals", code: "M&A", label: "Deals & incubation", hint: "The acquisition pipeline and the studio" },
       { href: "/ideas", code: "ORI", label: "Origination", hint: "Bets under research, and the ones that were killed" },
       { href: "/demand", code: "DMD", label: "Customer's math", hint: "Concentration, retention, and the close memo" },
     ],
@@ -178,6 +179,7 @@ const HOLDCO_ONLY = new Set([
   "/demand",
   "/week",
   "/capital",
+  "/deals",
   "/ideas",
   "/holdings",
   "/investments",

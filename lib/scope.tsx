@@ -60,6 +60,7 @@ export function alertHref(href: string, companyId: string | null, holdcoWide: bo
   if (href === "/reports") return `/companies/${companyId}?tab=statements`
   if (href === "/board-pack") return `/companies/${companyId}?tab=statements`
   if (href === "/capital") return `/companies/${companyId}`
+  if (href === "/deals") return `/companies/${companyId}`
   return href
 }
 

@@ -101,6 +101,10 @@ export const PAGE_SCOPE: Record<string, PageScope> = {
   "/demand": "holdco",
   "/week": "holdco",
   "/capital": "holdco",
+  // The acquisition pipeline and the incubation lab are holdco-level books: a
+  // target's price and a thesis's cap are not a company's records, so the page
+  // refuses a member and every `/api/deals/*` route answers 403 to one.
+  "/deals": "holdco",
   "/ideas": "holdco",
   "/holdings": "holdco",
   // The portfolio desk is the holdco's own book: Total HoldCo NAV never reaches a
