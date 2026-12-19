@@ -7,12 +7,14 @@ import type { Book, HealthTier } from "./types"
  * The desk HUD readings.
  *
  * Three things live here, all pure and all derived from records the book and the
- * command center already hold:
+ * operations board already hold:
  *
  *   - `healthFor` turns the real operating picture into a PORTFOLIO HEALTH level
  *     1–5, and returns the exact factors behind it so the number is never a mood.
- *   - `pulseFor` reads net worth, cash and monthly net income off the closed month
- *     and the one before it, for the companies the session may see.
+ *   - `pulseFor` reads book equity, cash and monthly net income off the closed month
+ *     and the one before it, for the companies the session may see. Total HoldCo NAV
+ *     is attached separately by the server from the portfolio's own mark series, so a
+ *     book figure is never presented as a mark-to-market total.
  *   - `nodesFor` builds the portfolio radar: one node per company with its health,
  *     velocity, runway threat, and the people and agents currently assigned.
  *
@@ -308,16 +310,24 @@ export function healthFor({ book, ops, scope, holdcoWide, today, now = Date.now(
 /* ------------------------------------------------------------------ */
 
 export interface Pulse {
-  netWorth: number
-  netWorthDelta: number | null
+  /** Balance-sheet equity of the companies in scope. A company's own book equity. */
+  bookEquity: number
+  bookEquityDelta: number | null
+  /**
+   * Total HoldCo NAV, marked to market across every sleeve. `null` for a company
+   * scope, and for a holdco scope whose portfolio series could not be read — a
+   * member never sees a holdco figure, and an unread figure is never guessed.
+   */
+  holdcoNav: number | null
+  holdcoNavDelta: number | null
   cash: number
   cashDelta: number | null
   netIncome: number
   netIncomeDelta: number | null
   revenue: number
   revenueDelta: number | null
-  /** Equity over the prior month, as a fraction; `null` when there is no prior month. */
-  priorNetWorth: number | null
+  /** Book equity over the prior month, as a fraction; `null` when there is no prior month. */
+  priorBookEquity: number | null
 }
 
 function delta(current: number, prior: number | null | undefined) {
@@ -326,9 +336,32 @@ function delta(current: number, prior: number | null | undefined) {
 }
 
 /**
- * Net worth is balance-sheet equity: what the companies own less what they owe,
- * for the companies in scope. Cash and net income come from the same closed month,
- * and each carries its month-over-month change.
+ * The holdco's Total NAV from the persisted mark-to-market series.
+ *
+ * The series is the record, so the reading is the newest snapshot and the delta is
+ * the step from the one before it. Nothing is interpolated: a two-month gap prints
+ * as a two-month step, and the desk shows the dates.
+ */
+export function holdcoNavFor(series: { date: string; navCents: number }[]): { navCents: number; deltaCents: number; deltaPct: number | null; asOf: string | null } | null {
+  if (!series.length) return null
+  const sorted = [...series].sort((left, right) => left.date.localeCompare(right.date))
+  const last = sorted[sorted.length - 1]
+  const prior = sorted.length > 1 ? sorted[sorted.length - 2] : null
+  const deltaCents = prior ? last.navCents - prior.navCents : 0
+  return {
+    navCents: last.navCents,
+    deltaCents,
+    deltaPct: prior && prior.navCents !== 0 ? deltaCents / Math.abs(prior.navCents) : null,
+    asOf: last.date,
+  }
+}
+
+/**
+ * Book equity is the balance-sheet equity of the companies in scope: what they own
+ * less what they owe. Cash and net income come from the same closed month, and each
+ * carries its month-over-month change. Total HoldCo NAV is a separate reading,
+ * attached by the server from the portfolio's own mark series, because a
+ * mark-to-market total is not a book figure.
  */
 export function pulseFor(book: Book, scope: Scope): Pulse {
   const companies = visibleCompanies(book, scope)
@@ -336,18 +369,20 @@ export function pulseFor(book: Book, scope: Scope): Pulse {
   const prior = consolidatedStatement(book.statements, companies, shiftPeriod(book.asOf, -1), "full")
   const pnl = current ? derivePnl(current) : null
   const priorPnl = prior ? derivePnl(prior) : null
-  const netWorth = current?.equity ?? 0
-  const priorNetWorth = prior?.equity ?? null
+  const bookEquity = current?.equity ?? 0
+  const priorBookEquity = prior?.equity ?? null
   return {
-    netWorth,
-    netWorthDelta: delta(netWorth, priorNetWorth),
+    bookEquity,
+    bookEquityDelta: delta(bookEquity, priorBookEquity),
+    holdcoNav: null,
+    holdcoNavDelta: null,
     cash: current?.cash ?? 0,
     cashDelta: delta(current?.cash ?? 0, prior?.cash ?? null),
     netIncome: pnl?.netIncome ?? 0,
     netIncomeDelta: delta(pnl?.netIncome ?? 0, priorPnl?.netIncome ?? null),
     revenue: pnl?.revenue ?? 0,
     revenueDelta: delta(pnl?.revenue ?? 0, priorPnl?.revenue ?? null),
-    priorNetWorth,
+    priorBookEquity,
   }
 }
 
@@ -576,7 +611,7 @@ export function feedFor({ book, ops, activity, scope, holdcoWide, today, acked, 
       id: `act:${event.id}`,
       at: event.createdAt,
       code,
-      actor: actor?.name ?? "command center",
+      actor: actor?.name ?? "operations",
       message: event.message,
       companyId: event.companyId,
       companyName: nameOf(event.companyId),

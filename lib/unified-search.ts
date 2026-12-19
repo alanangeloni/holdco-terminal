@@ -47,7 +47,7 @@ const CODE: Record<HitKind, string> = {
 }
 
 const GROUP: Record<HitKind, string> = {
-  ask: "Ask the book",
+  ask: "BI Analyst",
   desk: "Desks",
   company: "Companies",
   person: "People and agents",
@@ -59,6 +59,9 @@ const GROUP: Record<HitKind, string> = {
   decision: "Decisions",
   document: "Documents",
 }
+
+/** The group a hit is filed under, exported so the rail and the guard agree on it. */
+export const GROUP_LABELS = GROUP
 
 function hit(kind: HitKind, id: string, label: string, hint: string, href: string, extra = ""): SearchHit {
   return {

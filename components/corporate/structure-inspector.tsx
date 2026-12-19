@@ -17,7 +17,7 @@ import { childrenOfNode, healthOf, HEALTH_CLASS, HEALTH_LABEL, parentOfNode, TYP
  * between it and its parent. Then the two things a reader wants to do next: open
  * the company, and change the record.
  *
- * The subtree roll-up prints the 100% consolidated figure, the owner's share and
+ * The subtree roll-up prints the 100% consolidated figure, HoldCo's share and
  * the minority interest in that order, because the third is the difference between
  * the first two and a reader should not have to subtract.
  */
@@ -114,14 +114,14 @@ export function StructureInspector({
             <Line label="Minority interest" value={node.nci === 0 ? "—" : money(node.nci)} tone={node.nci !== 0 ? "warn" : undefined} />
             <Line label="Attributable to the group" value={money(node.attributable)} tone={node.attributable < 0 ? "down" : "up"} />
             <div className="my-1 border-t border-dashed border-border" />
-            <Line label="Owner's economic revenue" value={money(node.owner.revenue)} />
-            <Line label="Owner's economic net income" value={money(node.owner.netIncome)} tone={node.owner.netIncome < 0 ? "down" : "up"} />
-            <Line label="Owner's economic cash" value={money(node.owner.cash)} />
+            <Line label="HoldCo's share of revenue" value={money(node.owner.revenue)} />
+            <Line label="HoldCo's share of net income" value={money(node.owner.netIncome)} tone={node.owner.netIncome < 0 ? "down" : "up"} />
+            <Line label="HoldCo's share of cash" value={money(node.owner.cash)} />
           </div>
           <p className="mt-1 text-[10px] text-muted-foreground">
             {node.consolidated.netIncome === 0
               ? "No result at this node to split."
-              : `The owner holds ${pct(node.effectivePct / 100)} of the result, and ${money(node.nci)} of the consolidated net income belongs to minorities.`}
+              : `The holdco holds ${pct(node.effectivePct / 100)} of the result, and ${money(node.nci)} of the consolidated net income belongs to minorities.`}
           </p>
         </div>
       </Panel>
@@ -170,7 +170,7 @@ export function StructureInspector({
       ) : null}
 
       {company ? (
-        <Panel title="On the book" sub="This entity holds a company the terminal already carries." bodyClassName="p-2">
+        <Panel title="In the portfolio" sub="This entity holds a company the terminal already carries." bodyClassName="p-2">
           <div className="grid gap-1.5">
             <span className="truncate text-xs">{company}</span>
             <div className="flex flex-wrap gap-1">

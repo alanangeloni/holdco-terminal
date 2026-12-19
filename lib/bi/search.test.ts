@@ -23,7 +23,7 @@ describe("the ask hit", () => {
     expect(hit?.kind).toBe("ask")
     expect(hit?.label).toBe("Ask BI: how did margin move")
     expect(hit?.code).toBe("ASK")
-    expect(hit?.group).toBe("Ask the book")
+    expect(hit?.group).toBe("BI Analyst")
   })
 
   it("carries the question in the href, encoded", () => {
@@ -47,7 +47,7 @@ describe("the ask hit in a ranked list", () => {
   it("comes first, ahead of a desk or a company with the same query", () => {
     const ask = askHitFor("revenue")
     const groups = searchAll(wide, "revenue", 60, ask ? [ask] : [])
-    expect(groups[0]?.group).toBe("Ask the book")
+    expect(groups[0]?.group).toBe("BI Analyst")
     expect(groups[0]?.hits[0]?.kind).toBe("ask")
     // The ordinary results are still there behind it.
     expect(groups.length).toBeGreaterThan(1)

@@ -18,10 +18,10 @@ export type MarkBasis = "market" | "formula" | "round" | "manual"
 export type SleeveId = "operating" | "public" | "venture" | "funds" | "real_assets" | "cash"
 
 export const SLEEVES: { id: SleeveId; label: string; short: string }[] = [
-  { id: "operating", label: "Operating & Incubated", short: "Operating" },
+  { id: "operating", label: "Private Equity · Controlled Companies", short: "Controlled" },
   { id: "public", label: "Public Equities", short: "Public" },
   { id: "venture", label: "Angel & Venture", short: "Venture" },
-  { id: "funds", label: "Funds & Private Equity", short: "Funds / PE" },
+  { id: "funds", label: "Fund Investments (LP Stakes)", short: "Fund stakes" },
   { id: "real_assets", label: "Real Assets & Fixed Income", short: "Real assets" },
   { id: "cash", label: "HoldCo Cash", short: "Cash" },
 ]

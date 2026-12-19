@@ -40,7 +40,7 @@ export function CustomerDesk() {
     <div>
       <PageHead
         kicker={`Close ${book.asOf}`}
-        title="Customer's math"
+        title="Customer Concentration & Retention"
         job="See who the revenue depends on, and write the memo for the close."
         lede="Concentration, retention, input metrics, and the note of what changed. The board pack still prints beside this."
         meta={
@@ -65,7 +65,7 @@ export function CustomerDesk() {
         {/* The largest customer and vendor are in the strip above, and the full
             customer list is the table below. The two single-figure panels that used
             to sit here were a third copy of the same two numbers. */}
-        <Panel title="Retained from last year's customers" sub="A customer counts as retained when they were on the book a year before this close.">
+        <Panel title="Retained from last year's customers" sub="A customer counts as retained when they were buying a year before this close.">
           <Num value={retained.invoiced} />
           <div className="font-mono text-xs text-muted-foreground">
             {pct(retained.share)} of this close · {retained.customers} customers
@@ -222,7 +222,7 @@ function MemoField({ label, value, onChange }: { label: string; value: string; o
  * A compact read of the KPI rows.
  *
  * The Scorecard is the one canonical home for a KPI: it prints every row with its
- * actual, target, direction and gap. The Customer's math desk needs the same
+ * actual, target, direction and gap. The Customer Concentration & Retention desk needs the same
  * facts, so rather than re-rendering that table it shows the count, the rows that
  * are off target, and a link. Nothing is removed — the full table is one click
  * away and the off-target figures are still printed here.

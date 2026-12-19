@@ -202,7 +202,7 @@ export function SubScoreBars({
     <div className="grid gap-1.5">
       {lines.map((line, index) => (
         <div key={line.key} className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2">
-          <span className="truncate font-mono text-[9.5px] tracking-[0.06em] text-muted-foreground uppercase" title={`${Math.round(line.weight * 100)}% of the OVR`}>
+          <span className="truncate font-mono text-[9.5px] tracking-[0.06em] text-muted-foreground uppercase" title={`${Math.round(line.weight * 100)}% of the rating`}>
             {line.label}
           </span>
           <span className="relative h-1.5 bg-border">
@@ -221,11 +221,11 @@ export function SubScoreBars({
 /** The tier ladder, so a card can place itself on the scale. */
 export function TierLadder({ ovr, scout }: { ovr: number; scout: number | null }) {
   const bands = [
-    { label: "Watch / Cut Risk", range: "<65", max: 65 },
+    { label: "Watch", range: "<65", max: 65 },
     { label: "Developing", range: "65–74", max: 75 },
-    { label: "Solid Starter", range: "75–84", max: 85 },
-    { label: "All-Star", range: "85–94", max: 95 },
-    { label: "Franchise", range: "95–99", max: 100 },
+    { label: "Established", range: "75–84", max: 85 },
+    { label: "Outstanding", range: "85–94", max: 95 },
+    { label: "Preeminent", range: "95–99", max: 100 },
   ]
   const tierOf = (value: number) => bands.find((band) => value < band.max) ?? bands[bands.length - 1]
   const current = tierOf(ovr)
@@ -245,7 +245,7 @@ export function TierLadder({ ovr, scout }: { ovr: number; scout: number | null }
           >
             <span>{band.label}</span>
             <span className="flex items-center gap-1.5">
-              {scoutOn ? <span className="text-[9px] text-foreground">scout</span> : null}
+              {scoutOn ? <span className="text-[9px] text-foreground">benchmark</span> : null}
               <span>{band.range}</span>
             </span>
           </div>
@@ -259,7 +259,7 @@ export function TierLadder({ ovr, scout }: { ovr: number; scout: number | null }
 export function BackToBoard() {
   return (
     <Link href="/front-office" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
-      ← Squad board
+      ← Team Performance
     </Link>
   )
 }

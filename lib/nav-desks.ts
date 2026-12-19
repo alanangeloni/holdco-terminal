@@ -46,7 +46,7 @@ export interface DeskFamily {
  */
 export const FAMILIES: DeskFamily[] = [
   { id: "command", label: "Command", tabs: ["/", "/brief", "/alerts", "/notifications", "/week"] },
-  { id: "portfolio", label: "Portfolio", tabs: ["/holdings", "/ideas", "/demand"] },
+  { id: "portfolio", label: "Portfolio", tabs: ["/holdings", "/investments", "/deals", "/ideas", "/demand"] },
   {
     id: "money",
     label: "Money",

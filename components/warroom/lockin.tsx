@@ -18,13 +18,13 @@ import { useOperator } from "@/lib/operator"
  *
  * A full-bleed focus mode: the next priority item at centre stage with its real
  * context and a one-click action, a focus timer beside it, the queue on the
- * right, and the portfolio heartbeat along the bottom. `Escape` or `Shift+L`
+ * right, and the portfolio pulse along the bottom. `Escape` or `Shift+L`
  * leaves it, and a navigation leaves it too — it is a place you go, not a mode
  * that hides the desk you asked for.
  *
  * The timer is wall-clock, not a counter: it stores the instant it started, so a
  * backgrounded tab still reads true. On stop it writes the minutes to the
- * desk's own scoreboard, never to the book.
+ * desk's own scoreboard, never to the records.
  */
 
 const PRESETS = [
@@ -404,13 +404,20 @@ export function LockIn() {
         </div>
       </div>
 
-      {/* The heartbeat: awareness without leaving focus mode. */}
+      {/* The pulse: awareness without leaving focus mode. */}
       <footer className="relative flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 font-mono text-[9.5px]">
-        <span className="tracking-[0.2em] text-amber uppercase">Heartbeat</span>
+        <span className="tracking-[0.2em] text-amber uppercase">Portfolio Pulse</span>
         <span className="flex items-baseline gap-1">
-          <span className="text-[8.5px] tracking-[0.14em] text-muted-foreground uppercase">NW</span>
-          <span className="tabular-nums">{compactMoney(pulse?.netWorth ?? 0)}</span>
-          <Chip tone={deltaChip(pulse?.netWorthDelta ?? null).tone}>{deltaChip(pulse?.netWorthDelta ?? null).text}</Chip>
+          <span className="text-[8.5px] tracking-[0.14em] text-muted-foreground uppercase">{hud.payload?.holdcoWide ? "NAV" : "EQUITY"}</span>
+          <span className="tabular-nums">
+            {(() => {
+              const value = hud.payload?.holdcoWide ? pulse?.holdcoNav ?? null : pulse?.bookEquity ?? null
+              return value === null ? "—" : compactMoney(value)
+            })()}
+          </span>
+          <Chip tone={deltaChip(hud.payload?.holdcoWide ? pulse?.holdcoNavDelta ?? null : pulse?.bookEquityDelta ?? null).tone}>
+            {deltaChip(hud.payload?.holdcoWide ? pulse?.holdcoNavDelta ?? null : pulse?.bookEquityDelta ?? null).text}
+          </Chip>
         </span>
         <span className="flex items-baseline gap-1">
           <span className="text-[8.5px] tracking-[0.14em] text-muted-foreground uppercase">Cash</span>
@@ -470,7 +477,7 @@ export function LockIn() {
               >
                 cancel
               </button>
-              <span className="ml-auto font-mono text-[9px] text-muted-foreground">files to {item?.companyName ?? book.companies[0]?.name ?? "the book"}</span>
+              <span className="ml-auto font-mono text-[9px] text-muted-foreground">files to {item?.companyName ?? book.companies[0]?.name ?? "the register"}</span>
             </div>
           </form>
         </div>

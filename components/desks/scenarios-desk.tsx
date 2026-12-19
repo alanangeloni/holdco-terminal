@@ -64,7 +64,7 @@ export function ScenariosDesk() {
         kicker={`Scenarios · base is the ${monthLabel(book.asOf)} close`}
         title="Scenarios"
         job="What if the closed month moved, without changing the closed month."
-        lede="A scenario is a question, not a forecast. Each one starts from the figures the desks already print and applies its own deltas forward; nothing here is written to the book."
+        lede="A scenario is a question, not a forecast. Each one starts from the figures the desks already print and applies its own deltas forward; nothing here is written to the portfolio."
         meta={
           <>
             <span>{book.scenarios.length} scenarios</span>
@@ -104,9 +104,9 @@ export function ScenariosDesk() {
           action={<Tag tone="warn">scenario</Tag>}
         >
           <p className="text-xs text-muted-foreground">
-            Everything below is arithmetic on the {monthLabel(book.asOf)} close. The book itself is unchanged: no statement row is added, no
-            seeded figure moves, and closing this page loses nothing. The base is the same consolidated figure Statements and Owner&apos;s
-            math read{holdcoWide ? "" : " for your companies"}.
+            Everything below is arithmetic on the {monthLabel(book.asOf)} close. The records are unchanged: no statement row is added, no
+            seeded figure moves, and closing this page loses nothing. The base is the same consolidated figure Statements and Owner
+            Earnings read{holdcoWide ? "" : " for your companies"}.
           </p>
         </Panel>
 
@@ -115,7 +115,7 @@ export function ScenariosDesk() {
           <Stat label="Base cost" value={<span className="font-mono">{compactMoney(base.totalCosts)}</span>} sub="cogs, opex, interest, tax" />
           <Stat label="Base net" value={<Num value={base.netIncome} signed />} sub="the closed month" />
           <Stat label="Base cash" value={<span className="font-mono">{compactMoney(base.cash)}</span>} sub="the starting point" />
-          <Stat label="Scenarios" value={String(results.length)} sub="on the shelf" />
+          <Stat label="Scenarios" value={String(results.length)} sub="saved" />
           <Stat
             label="Break-even risk"
             value={String(results.filter((row) => row.result.breaksAt !== null).length)}
@@ -124,7 +124,7 @@ export function ScenariosDesk() {
         </StatStrip>
 
         <div className="grid gap-2 xl:grid-cols-[1fr_1.3fr]">
-          <Panel title="The shelf" sub="Pick one to read it." bodyClassName="p-0">
+          <Panel title="Saved Scenarios" sub="Pick one to read it." bodyClassName="p-0">
             {results.length === 0 ? <Empty>No scenarios saved.</Empty> : null}
             <ul>
               {results.map(({ scenario, result }) => (
@@ -185,7 +185,7 @@ export function ScenariosDesk() {
         <p className="font-mono text-[9.5px] text-muted-foreground">
           Scenario arithmetic is in <span className="text-amber">lib/scenario.ts</span>. It is deliberately simple and reproducible: the
           deltas compound 1.5% a month so a six-month horizon does not turn a small change into a cliff, and cash rolls forward from the
-          closed-month figure. A scenario never becomes a number the book reports.
+          closed-month figure. A scenario never becomes a number the portfolio reports.
         </p>
       </div>
     </div>

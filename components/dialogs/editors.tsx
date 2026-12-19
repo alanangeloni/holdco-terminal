@@ -1043,7 +1043,7 @@ export function WorkDialog({ open, onOpenChange, companyId, initial }: { open: b
     <Dialog open={open} onOpenChange={onOpenChange}>
       <EditorFrame
         title={initial ? "Edit work" : "Add work"}
-        description="Who is on what. Assignees can be people or agents."
+        description="Workload by person and agent. Assignees can be people or agents."
         onClose={() => onOpenChange(false)}
         onSubmit={() => {
           const input = {
@@ -1153,7 +1153,7 @@ export function ProductDialog({ open, onOpenChange, companyId }: { open: boolean
     <Dialog open={open} onOpenChange={onOpenChange}>
       <EditorFrame
         title="Add product line"
-        description="Revenue for the as-of month. Add more months later by editing the line in the book."
+        description="Revenue for the as-of month. Add more months later by editing the line in the records."
         onClose={() => onOpenChange(false)}
         onSubmit={() => {
           const line: Omit<ProductLine, "id"> = { companyId, name, monthly: [{ period: asOf, revenue: n(revenue) }], user, problem, bet, killCriterion, retention: n(retention) }
@@ -1639,8 +1639,8 @@ function IdeaForm({
   const [killReason, setKillReason] = useState(initial?.killReason ?? "")
   return (
     <EditorFrame
-      title={initial?.id ? "Edit idea" : "New idea"}
-      description="Research until you say go. Greenlit is permission to build, not an operating company."
+      title={initial?.id ? "Edit concept" : "New concept"}
+      description="Research until you approve a build. Greenlit is approval to build, not an operating company."
       onClose={onClose}
       onSubmit={() => {
         if (!name.trim()) return

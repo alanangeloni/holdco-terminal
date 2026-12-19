@@ -77,8 +77,8 @@ export function CommandDesk() {
         job="See what changed this close and where to act."
         lede={
           holdcoWide
-            ? "Consolidated picture across every company in the book. Subsidiary math rolls up at 100%."
-            : "Your companies only. The wall hides the rest of the holding company, and every figure here is drawn from your own books."
+            ? "Consolidated picture across every operating company in the portfolio. Subsidiary figures roll up at 100%."
+            : "Your companies only. The wall hides the rest of the holding company, and every figure here is drawn from your own records."
         }
         meta={
           <>
@@ -232,7 +232,7 @@ export function CommandDesk() {
           </Panel>
           ) : null}
           <Panel
-            title="Who is on what"
+            title="Workload by Person & Agent"
             action={
               <Link href="/operations/who" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
                 Board
@@ -255,7 +255,7 @@ export function CommandDesk() {
           </Panel>
         </div>
 
-        <Panel title="Latest month, by company" bodyClassName="p-0">
+        <Panel title="Latest Month, by Company" bodyClassName="p-0">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
@@ -313,7 +313,7 @@ interface OpsSnapshot {
 }
 
 /**
- * The command center's essentials on the Command desk: what is blocked, who has
+ * The operations board's essentials on the Command desk: what is blocked, who has
  * gone quiet, and what closed today. It reads the same server routes the boards
  * do, so a company-scoped session gets its own slice and nothing wider.
  */

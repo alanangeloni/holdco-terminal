@@ -57,7 +57,7 @@ export function AuditDesk() {
       <PageHead
         kicker={`Close ${monthLabel(book.asOf)}`}
         title="Audit log"
-        job="Every write the book recorded, newest first."
+        job="Every write the ledger recorded, newest first."
         lede="The store wraps each action, so a write that changes the record cannot avoid leaving a line here. Nothing on this desk can edit the log."
         meta={
           <>
@@ -109,7 +109,7 @@ export function AuditDesk() {
           )}
         </Panel>
         <p className="font-mono text-[9.5px] text-muted-foreground">
-          The log is capped at the most recent entries and lives in this browser with the book. It is a record of what changed, not a backup: the undo button in the footer is the way back from a deletion.
+          The log is capped at the most recent entries and lives in this browser with the ledger. It is a record of what changed, not a backup: the undo button in the footer is the way back from a deletion.
         </p>
       </div>
     </div>

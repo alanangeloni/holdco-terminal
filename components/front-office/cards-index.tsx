@@ -15,7 +15,7 @@ import { BackToBoard, formTone, tierTone } from "@/components/front-office/kit"
  *
  * Every seat on the register, grouped by tier, with the badge that explains the
  * reading. This is the list a reader uses to pick a card; the board is where the
- * squad is read.
+ * team is read.
  */
 export function CardsIndex() {
   const squad = useOpsData<{ seats: RatedSeat[] }>("/api/ratings/squad", "ratings-cards")
@@ -39,17 +39,17 @@ export function CardsIndex() {
   return (
     <div>
       <PageHead
-        kicker="Owner only · Player cards"
+        kicker="Owner only · Performance Cards"
         title="Every card"
         job="The whole register as cards, so a reader can pick one and open it."
-        lede="The OVR is a weighted reading off verified events. The tier places it on the scale, and the badges say why."
+        lede="The rating is a weighted reading off verified events. The tier places it on the scale, and the badges say why."
         actions={<BackToBoard />}
       />
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
-          <Stat label="Franchise" value={String(tiers.franchise)} sub="95–99" />
-          <Stat label="All-Star" value={String(tiers.allStar)} sub="85–94" />
-          <Stat label="Solid Starter" value={String(tiers.solid)} sub="75–84" />
+          <Stat label="Preeminent" value={String(tiers.franchise)} sub="95–99" />
+          <Stat label="Outstanding" value={String(tiers.allStar)} sub="85–94" />
+          <Stat label="Established" value={String(tiers.solid)} sub="75–84" />
           <Stat label="Developing" value={String(tiers.developing)} sub="65–74" />
           <Stat label="Watch" value={String(tiers.watch)} sub="below 65" />
           <Stat label="Cards" value={String(squad.data?.seats.length ?? 0)} sub="on the register" />
@@ -60,11 +60,11 @@ export function CardsIndex() {
           <FilterChip on={kind === "person"} onClick={() => setKind("person")} label="People" />
           <FilterChip on={kind === "agent"} onClick={() => setKind("agent")} label="Agents" />
           <Link href="/front-office/agents" className="ml-auto border border-border px-2 py-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
-            Agent cards →
+            Agent ratings →
           </Link>
         </div>
 
-        <Panel title="The register" sub="Open a card for the six sub-scores, the scout read and the score over time." bodyClassName="p-0">
+        <Panel title="The Register" sub="Open a card for the six sub-scores, the evaluation summary and the score over time." bodyClassName="p-0">
           <TermTable
             rows={seats}
             empty="No seats in this filter."

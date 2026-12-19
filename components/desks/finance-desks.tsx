@@ -323,7 +323,7 @@ export function StatementsDesk({ companyId, embedded = false }: { companyId?: st
           <StatStrip>
             <Stat label="Revenue" value={<span className="font-mono tabular-nums">{compactMoney(totalRevenue)}</span>} sub={monthLabel(book.asOf)} />
             <Stat label="Net income" value={<span className="font-mono tabular-nums">{compactMoney(totalNet)}</span>} sub={`${pct(totalRevenue ? totalNet / totalRevenue : 0)} margin`} />
-            <Stat label="Months on the book" value={String(new Set(rows.map((row) => row.period)).size)} sub={`${rows.length} company months`} />
+            <Stat label="Months on the books" value={String(new Set(rows.map((row) => row.period)).size)} sub={`${rows.length} company months`} />
             <Stat label="Companies" value={String(companies.length)} sub={company ? "single company" : "whole portfolio"} />
             <Stat
               label="Gross margin"
@@ -511,7 +511,7 @@ export function RevenueDesk({ companyId, embedded = false }: { companyId?: strin
         {embedded ? null : (
           <StatStrip>
             <Stat label="Revenue" value={<span className="font-mono tabular-nums">{compactMoney(latestRevenue)}</span>} sub={latestPeriod ? monthLabel(latestPeriod) : "no close"} />
-            <Stat label="Product lines" value={String(lines.length)} sub={companyId ? "this company" : "across the book"} />
+            <Stat label="Product lines" value={String(lines.length)} sub={companyId ? "this company" : "across the portfolio"} />
             <Stat label="Customers" value={String(byCustomer.size)} sub="with a live invoice" />
             <Stat label="Pipeline" value={<span className="font-mono tabular-nums">{compactMoney(book.deals.filter((deal) => ids.has(deal.companyId) && deal.stage !== "lost").reduce((sum, deal) => sum + deal.amount, 0))}</span>} sub={`${book.deals.filter((deal) => ids.has(deal.companyId) && deal.stage === "won").length} won`} />
             <Stat label="Largest customer" value={concentration[0]?.name ?? "—"} sub={<span className="font-mono">{compactMoney(concentration[0]?.value ?? 0)}</span>} />
@@ -960,7 +960,7 @@ export function TreasuryDesk({ companyId, embedded = false }: { companyId?: stri
           kicker="Books"
           title="Treasury"
           job="See cash, debt, and loans beside the eliminated view."
-          lede="Bank cash, debt, intercompany loans, and runway. Consolidation is uneliminated. Owner's math shows the eliminated figures."
+          lede="Bank cash, debt, intercompany loans, and runway. Consolidation is uneliminated. Owner Earnings & Look-Through Returns shows the eliminated figures."
           actions={
             <Button size="sm" onClick={() => setOpen(true)}>
               Add account

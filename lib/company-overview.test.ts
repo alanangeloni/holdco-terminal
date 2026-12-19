@@ -56,7 +56,7 @@ describe("the key numbers", () => {
     expect(numbers.readouts.find((row) => row.key === "headcount")?.value).toBe(headcount(book, company.id))
   })
 
-  it("reads owner earnings from Owner's math", () => {
+  it("reads owner earnings from the Owner Earnings desk", () => {
     expect(numbers.readouts.find((row) => row.key === "ownerEarnings")?.value).toBe(statement ? ownerEarnings(statement) : null)
   })
 

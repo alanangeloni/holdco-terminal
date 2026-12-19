@@ -38,7 +38,7 @@ export function CapitalHud({
           label="Weighted holdco ROIC"
           value={<span className={cn("font-mono tabular-nums", summary.roic === null ? "text-muted-foreground" : summary.roic >= summary.targetRoic ? "text-up" : "text-down")}>{summary.roic === null ? "—" : pct(summary.roic, 1)}</span>}
           sub={`${compactMoney(summary.totalOwnerEarnings)} on ${compactMoney(summary.totalCapitalEmployed)}`}
-          hint="Owner earnings summed across the book, over capital employed summed across the book."
+          hint="Owner earnings summed across the portfolio, over capital employed summed across the portfolio."
         />
         <Stat
           label="Hurdle spread"
@@ -72,7 +72,7 @@ export function CapitalHud({
       </StatStrip>
 
       <Panel
-        title="What the grade is made of"
+        title="Grade Components"
         sub="Four readings against their caps. The score is the sum; the grade is the band it falls in."
         action={
           onEditHurdles ? (

@@ -311,7 +311,7 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
 
         {/* ---- work ----------------------------------------------- */}
         <Panel
-          title={`Who is on what · ${work.length}`}
+          title={`Workload by Person & Agent · ${work.length}`}
           action={
             <span className="flex items-center gap-1.5">
               <EditButton collection="work" companyId={company.id} label="Add" onClick={() => setSheet({ kind: "work", record: null })} />
@@ -492,7 +492,7 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
         </Panel>
 
         {/* ---- activity ------------------------------------------- */}
-        <Panel title="Recent activity" action={<span className="font-mono text-[9px] text-muted-foreground">{book.activity.length} on the book</span>}>
+        <Panel title="Recent activity" action={<span className="font-mono text-[9px] text-muted-foreground">{book.activity.length} recorded</span>}>
           {activity.length === 0 ? (
             <Empty>No activity names this company yet.</Empty>
           ) : (
@@ -508,11 +508,11 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
 
         {/* ---- capital -------------------------------------------- */}
         <Panel
-          title="Capital"
-          sub="What the owner earns on the capital employed here."
+          title="Capital & Returns"
+          sub="Owner earnings and the return this company earns on the capital employed in it."
           action={
             <Link href="/owner" className="font-mono text-[9px] tracking-wider text-muted-foreground uppercase hover:text-amber">
-              Owner&rsquo;s math
+              Owner Earnings
             </Link>
           }
         >
@@ -528,11 +528,12 @@ export function CompanyOverviewPage({ overview }: { overview: CompanyOverview })
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-muted-foreground">Ownership</span>
+              <span className="text-muted-foreground">HoldCo ownership</span>
               <span className="font-mono tabular-nums">{company.ownershipPct}%</span>
             </div>
             <p className="mt-1 border-t border-border pt-1 font-mono text-[9px] text-muted-foreground">
-              Owner earnings are computed, not entered: net income plus depreciation less maintenance capex.
+              Owner earnings are this company&rsquo;s own, computed not entered: net income plus depreciation less maintenance capex.
+              HoldCo&rsquo;s share of them is {company.ownershipPct}%.
             </p>
           </div>
         </Panel>

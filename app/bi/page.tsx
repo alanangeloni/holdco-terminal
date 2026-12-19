@@ -3,10 +3,10 @@ import { BiDeskPage } from "@/components/bi/page"
 import { gate } from "@/lib/ops/gate"
 
 /**
- * Ask the book.
+ * BI Analyst.
  *
  * A private analyst over the operator's own companies. It answers from the same
- * scoped book every other desk renders, through a typed tool layer, so a company
+ * scoped portfolio every other desk renders, through a typed tool layer, so a company
  * member can only ever ask about their own companies: the wall is enforced in the
  * tool layer from the principal, never from the question.
  *

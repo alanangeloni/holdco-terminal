@@ -87,7 +87,7 @@ export function AgentBrainDesk() {
         kicker="People & Agents · Agent brain"
         title="Shared agent brain"
         job="One live briefing every agent in the holdco reads from, plus the handoffs and decisions that need a human."
-        lede="The packet is narrowed before it is assembled: a company-scoped agent or member gets their own company and nothing about the rest of the book. Ratings never reach this wire."
+        lede="The packet is narrowed before it is assembled: a company-scoped agent or member gets their own company and nothing about the rest of the portfolio. Ratings never reach this wire."
         meta={
           <>
             <span>{packet ? `${packet.companies.length} companies in scope` : "loading"}</span>

@@ -59,7 +59,7 @@ export function Cockpit({ id }: { id: string }) {
   const holdcoWide = useIsHoldcoWide()
   const overview = useMemo(() => (company ? companyOverview(book, company, todayISO()) : null), [book, company])
   if (!company) {
-    return <div className="p-6 text-sm text-muted-foreground">That company is not in the book.</div>
+    return <div className="p-6 text-sm text-muted-foreground">That company is not in the portfolio.</div>
   }
   const snap = snapshotFor(book, [company], "full")
   const alerts = deriveAlerts(book, todayISO()).filter((alert) => alert.companyId === company.id)
@@ -97,7 +97,7 @@ export function Cockpit({ id }: { id: string }) {
             <PageHead
               kicker={`${company.status} · ${HEALTH_LABEL[company.health]} · ${company.businessModel} · ${company.ownershipPct}% owned${holdco ? ` · ${holdco.name}` : " · standalone"}`}
               title={company.name}
-              job={company.productLead || "See this company, its product, and what the owner earns."}
+              job={company.productLead || "This company's own revenue, EBITDA, cash, customers, team, and work."}
               lede={company.description}
               meta={
                 <>
@@ -264,7 +264,7 @@ function CompanyTabsContent({
             )}
           </Panel>
           <Panel
-            title="Who is on what"
+            title="Workload by Person & Agent"
             action={
               <Link href="/operations/who" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
                 Board

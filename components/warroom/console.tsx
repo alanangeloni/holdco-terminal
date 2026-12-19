@@ -73,7 +73,7 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
         setActors((actorBody as { actors: Actor[] }).actors ?? [])
       })
       .catch(() => {
-        // The console still works over the book when the command center is unreachable.
+        // The console still works over the portfolio when the operations board is unreachable.
       })
     return () => {
       cancelled = true
@@ -97,8 +97,8 @@ export function OperatorConsole({ onClose }: ConsoleProps) {
       { id: "go:who", label: "Open the unit-status board", hint: "agents and people", run: () => go("/operations/who") },
       // The analyst opens in place rather than navigating, so it works from any desk.
       { id: "bi:ask", label: "Ask the BI analyst", hint: "charts, comparisons, citations", keys: "⇧⌘B", run: () => { onClose(); openBiDesk() } },
-      ...(holdcoWide ? [{ id: "go:capital", label: "Allocate the next dollar", hint: "capital allocation", run: () => go("/capital") }] : []),
-      ...(holdcoWide ? [{ id: "go:deals", label: "Open the deal pipeline", hint: "acquisitions and incubation", run: () => go("/deals") }] : []),
+      ...(holdcoWide ? [{ id: "go:capital", label: "Open capital allocation", hint: "capital allocation", run: () => go("/capital") }] : []),
+      ...(holdcoWide ? [{ id: "go:deals", label: "Open the M&A pipeline", hint: "acquisitions and new builds", run: () => go("/deals") }] : []),
       { id: "go:switch", label: "Switch operator", hint: "demo session", run: () => go("/switch") },
       { id: "go:styles", label: "Change the look", hint: "every style", run: () => go("/styles") },
     ]

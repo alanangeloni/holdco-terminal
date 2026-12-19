@@ -244,8 +244,8 @@ describe("the rating engine", () => {
     for (const subject of seededSubjects()) {
       const rating = rateSubject(subject, eventsFor(subject))
       expect(rating.tier).toBe(tierFor(rating.ovr))
-      if (rating.ovr >= 95) expect(TIER_LABEL[rating.tier]).toBe("Franchise")
-      if (rating.ovr < 65) expect(TIER_LABEL[rating.tier]).toBe("Watch / Cut Risk")
+      if (rating.ovr >= 95) expect(TIER_LABEL[rating.tier]).toBe("Preeminent")
+      if (rating.ovr < 65) expect(TIER_LABEL[rating.tier]).toBe("Watch")
     }
   })
 

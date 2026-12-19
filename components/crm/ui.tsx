@@ -203,7 +203,7 @@ export function SlaPill({ health }: { health: CapacityRow["slaHealth"] }) {
  *
  * A render never reads the clock itself — that would be impure and would make a
  * due pill change under React's feet. This ticks once a minute so an overdue date
- * flips while the desk is open, which is the same pattern the command center uses.
+ * flips while the desk is open, which is the same pattern the operations board uses.
  */
 const clockListeners = new Set<() => void>()
 let clockTimer: ReturnType<typeof setInterval> | null = null

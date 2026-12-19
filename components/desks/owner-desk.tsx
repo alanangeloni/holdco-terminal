@@ -63,9 +63,9 @@ export function OwnerDesk() {
   return (
     <div>
       <PageHead
-        kicker="Owner"
-        title="Owner's math"
-        job="See what the owner earns on the capital employed."
+        kicker="Owner earnings"
+        title="Owner Earnings & Look-Through Returns"
+        job="Read owner earnings against the capital employed, at the holdco's own share."
         lede="Owner earnings sit beside net income. Eliminated loans, the cash tie, the maturity wall, and two stresses sit on this page. The other desks stay as they are."
         meta={
           <>
@@ -152,10 +152,10 @@ export function OwnerDesk() {
           </Panel>
           <Panel
             title="Concentration"
-            sub="A reference. Customer's math is where concentration is read in full."
+            sub="A reference. Customer Concentration & Retention is where concentration is read in full."
             action={
               <Link href="/demand" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
-                Customer&rsquo;s math
+                Customer Concentration
               </Link>
             }
           >

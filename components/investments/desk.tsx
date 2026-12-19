@@ -46,10 +46,10 @@ type View = "overview" | SleeveId | "marks"
 
 const VIEW_TABS: { value: View; label: string }[] = [
   { value: "overview", label: "Overview" },
-  { value: "operating", label: "Operating & incubated" },
-  { value: "public", label: "Public & liquid" },
+  { value: "operating", label: "Controlled Companies" },
+  { value: "public", label: "Public Equities" },
   { value: "venture", label: "Angel & venture" },
-  { value: "funds", label: "Funds & PE" },
+  { value: "funds", label: "Fund Investments" },
   { value: "real_assets", label: "Real assets" },
   { value: "cash", label: "Cash & debt" },
   { value: "marks", label: "Mark ledger" },
@@ -112,7 +112,7 @@ export function InvestmentsDesk() {
       <PageHead
         kicker="Portfolio"
         title="Portfolio & Total HoldCo NAV"
-        job="Read the whole book at one mark: operating companies, liquid, venture, funds, real assets, and the debt behind them."
+        job="Read the whole portfolio at one mark: controlled operating companies, public equities, venture and angel, fund investments, real assets, and the debt behind them."
         lede="Total HoldCo NAV rolls up every sleeve at the holdco's own share. Each figure is a stored mark with a date and a basis — nothing here is a simulated tick."
         meta={
           <>
@@ -284,7 +284,7 @@ function FundsView({ data }: { data: ReturnType<typeof usePortfolio>["data"] & o
           <div className={cn("font-mono text-[13px] tabular-nums", toneClass(nav - called))}>{called ? `${(nav / called).toFixed(2)}×` : "—"}</div>
         </div>
       </div>
-      <Panel title="Funds & private equity" sub="Carried at the manager's reported net asset value." bodyClassName="p-0">
+      <Panel title="Fund Investments (LP Stakes)" sub="Carried at the manager's reported net asset value." bodyClassName="p-0">
         {funds.length === 0 ? (
           <Empty>No fund positions.</Empty>
         ) : (
@@ -391,8 +391,8 @@ function CashView({ data }: { data: ReturnType<typeof usePortfolio>["data"] & ob
             <div className="font-mono text-[13px] text-down tabular-nums">{dollars(roll.debtCents)}</div>
           </div>
           <div>
-            <div className="text-[9px] tracking-[0.14em] text-muted-foreground uppercase">Liquid net worth</div>
-            <div className="font-mono text-[13px] tabular-nums">{dollars(roll.liquidNetWorthCents)}</div>
+            <div className="text-[9px] tracking-[0.14em] text-muted-foreground uppercase">Liquid assets, net of HoldCo debt</div>
+            <div className="font-mono text-[13px] tabular-nums">{dollars(roll.liquidAssetsNetOfDebtCents)}</div>
           </div>
         </div>
         <p className="mt-2 border-t border-border pt-1.5 text-[10px] text-muted-foreground">

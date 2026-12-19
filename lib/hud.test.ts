@@ -11,6 +11,7 @@ import {
   nodesFor,
   pulseFor,
   healthFor,
+  holdcoNavFor,
   visibleCompanies,
   type OpsSlice,
 } from "./hud"
@@ -141,9 +142,13 @@ describe("a company-scoped session on the HUD", () => {
   it("reads the pulse off the scoped companies only", () => {
     const wide = pulseFor(book, null)
     const narrow = pulseFor(scoped, ["c_vesper"])
-    expect(narrow.netWorth).not.toBe(wide.netWorth)
+    expect(narrow.bookEquity).not.toBe(wide.bookEquity)
     expect(narrow.cash).toBeLessThan(wide.cash)
-    expect(narrow.netWorth).toBeGreaterThan(0)
+    expect(narrow.bookEquity).toBeGreaterThan(0)
+    // A book pulse never claims a holdco NAV: that figure is attached from the
+    // portfolio's own mark series, by the server, and only for a holdco scope.
+    expect(wide.holdcoNav).toBeNull()
+    expect(narrow.holdcoNav).toBeNull()
   })
 
   it("keeps the feed to the member's own records", () => {
@@ -199,6 +204,36 @@ describe("small HUD helpers", () => {
   it("counts live agents and people separately", () => {
     expect(agentsOnline(ops())).toBe(1)
     expect(agentsOnline(null)).toBe(0)
+  })
+
+  it("reads Total HoldCo NAV off the newest persisted mark, and its step from the prior one", () => {
+    const nav = holdcoNavFor([
+      { date: "2026-07-31", navCents: 100_000_00 },
+      { date: "2026-08-31", navCents: 110_000_00 },
+      { date: "2026-09-30", navCents: 121_000_00 },
+    ])
+    expect(nav?.navCents).toBe(121_000_00)
+    expect(nav?.deltaCents).toBe(11_000_00)
+    expect(nav?.deltaPct).toBeCloseTo(0.1)
+    expect(nav?.asOf).toBe("2026-09-30")
+    // The series is sorted, so an out-of-order read is the same reading.
+    const shuffled = holdcoNavFor([
+      { date: "2026-09-30", navCents: 121_000_00 },
+      { date: "2026-07-31", navCents: 100_000_00 },
+      { date: "2026-08-31", navCents: 110_000_00 },
+    ])
+    expect(shuffled).toEqual(nav)
+  })
+
+  it("reports no holdco NAV for an empty series rather than a zero", () => {
+    expect(holdcoNavFor([])).toBeNull()
+    // One point is a real reading with no step behind it.
+    expect(holdcoNavFor([{ date: "2026-09-30", navCents: 50_000_00 }])).toEqual({
+      navCents: 50_000_00,
+      deltaCents: 0,
+      deltaPct: null,
+      asOf: "2026-09-30",
+    })
   })
 
   it("never treats a holdco-level row as inside a company scope", () => {

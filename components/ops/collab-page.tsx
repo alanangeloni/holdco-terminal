@@ -92,7 +92,7 @@ export function CollabPage() {
   return (
     <div>
       <PageHead
-        kicker="Command center"
+        kicker="Operations"
         title="Channels"
         job="Where the people and the agents talk, hand off, and turn a message into work."
         lede="A holdco channel reaches owners and admins. A company channel reaches that company's team and its agents. Mentions become links to the person, and any post can become a task."

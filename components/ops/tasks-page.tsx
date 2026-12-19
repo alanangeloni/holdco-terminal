@@ -67,9 +67,9 @@ export function TasksPage({ focusTaskId }: { focusTaskId?: string } = {}) {
   return (
     <div>
       <PageHead
-        kicker="Command center"
+        kicker="Operations"
         title="Tasks"
-        job="Every piece of work in the book, with an owner, a company, and a due date."
+        job="Every piece of open work, with an owner, a company, and a due date."
         lede="The board moves a task by status. The list keeps the same rows with the fields spelled out."
         actions={
           <>

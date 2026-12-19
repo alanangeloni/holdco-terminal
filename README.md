@@ -98,13 +98,13 @@ nav again:
 | Slot | Route | Group | Scope | Today |
 | --- | --- | --- | --- | --- |
 | **Books** | `/books` | Money | `holdco` | Placeholder page, "in progress" |
-| **Ask the book** | `/bi` | Corporate | `company` | Placeholder page, "in progress" |
+| **BI Analyst** | `/bi` | Corporate | `company` | Placeholder page, "in progress" |
 
 Both placeholders print no figures — a placeholder that invented numbers would be
 worse than one that admits it is not built yet. A company member who types
 `/books` is refused by the server page gate, not merely hidden from the nav.
 
-## Command center
+## Operations
 
 | Route | What it is |
 | --- | --- |
@@ -126,11 +126,11 @@ Three roles:
 - **Company member** — only the companies on their membership list.
 - **Agent** — the same rule, carried by its token.
 
-A company-scoped session loses the rollup desks (Owner's math, Customer's math, My week, Capital, Origination, Holdings, Treasury, Board pack) and the `#holdco-floor` style channels. It sees its own Command page, its own books, its own alerts, its own roster and board, and the report studio scoped to its own company. The nav, the search palette, and the API all narrow together, and the page itself answers with an access wall rather than rendering the desk.
+A company-scoped session loses the rollup desks (Owner Earnings & Look-Through Returns, Customer Concentration & Retention, My week, Capital, M&A Pipeline & New Builds, New Venture Pipeline, Holdings, Treasury, Board pack) and the `#holdco-floor` style channels. It sees its own Command page, its own books, its own alerts, its own roster and board, and the report studio scoped to its own company. The nav, the search palette, and the API all narrow together, and the page itself answers with an access wall rather than rendering the desk.
 
 This is enforced on the server: every `/api/ops/*` and `/api/agent/*` route resolves a principal and narrows by `lib/ops/access.ts` before it touches a row. UI hiding is a convenience on top of that, never the control. `lib/ops/repo.test.ts` and `lib/ops/routes.test.ts` prove a company-scoped user or token cannot read another company's data or any holdco-level row.
 
-The wall hides; it never deletes. Nothing is dropped from the book, the roster, or the feed — the holdco admin still sees all of it.
+The wall hides; it never deletes. Nothing is dropped from the portfolio, the roster, or the feed — the holdco admin still sees all of it.
 
 ### Creating an agent token
 
@@ -150,10 +150,10 @@ Send it as `Authorization: Bearer hct_…`. Full endpoint list, curl examples, a
 - Switch a chart between 1M (daily), quarter (weekly), and 3M, 6M, 12M, or all (monthly). Daily and weekly points are split from the closed month and add back to it.
 - Read alerts, the holdings rollup (full or ownership-weighted), and a printable board pack at `/board-pack`.
 - Generate a real institutional PDF — equity research, board packet, lender package, close binder, or tax package — at `/reports`, for the whole holdco or any single company.
-- Read owner's math, customer's math, and my week beside the desks that were already there.
+- Read owner earnings, customer concentration and retention, and my week beside the desks that were already there.
 - Work the books: a bank rule engine that books a line, splits across several accounts, recurring templates with a due-now run, estimates that convert to invoices, purchase orders that convert to bills, vendor credits, a products and services catalog, sales tax by jurisdiction, classes with a P&L by class, budgets with a variance chart, a payroll register that posts one balanced entry, a closing date that refuses a dated write, a receipt inbox, and an audit trail with a before and after on every change.
 
-Consolidation adds subsidiary books without eliminating intercompany loans. Those loans stay labeled uneliminated on the rollup. Owner's math also shows them taken out of combined cash and debt.
+Consolidation adds subsidiary books without eliminating intercompany loans. Those loans stay labeled uneliminated on the rollup. Owner Earnings & Look-Through Returns also shows them taken out of combined cash and debt.
 
 ## Corporate structure
 
@@ -198,18 +198,18 @@ Numbers use tabular figures and are right-aligned in every table.
 | What | Where | Notes |
 | --- | --- | --- |
 | Session init | over Command, after a sign-in | Seven lines read from the real session and the real close: link, user, access, scope, ledger tie, agent link, provisional portfolio health. Skips on any key or a click, is remembered for the tab, lands inside 1.2s cold and 0.8s warm, and stops entirely under `prefers-reduced-motion`. No password, no typed credential. |
-| Telemetry bar | every desk | Portfolio health 1–5 with the exact factors behind it, UTC and ET clocks, live agent and people counts, net worth / cash / monthly net income with delta chips, the desk's own progression, and the Lock-In switch. |
-| Portfolio overview | `/` | One node per company in scope: health ring, revenue velocity, runway warning, staffing pips, alert count. Toggle between the **Radar view** and the **Table view** for the same companies as a dense financial grid with live sparklines. A node opens its detail panel with drill-downs to the company, its books, and Ask BI. |
+| Telemetry bar | every desk | Portfolio health 1–5 with the exact factors behind it, UTC and ET clocks, live agent and people counts, the scope reading — Total HoldCo NAV in HoldCo scope, that company's own EQUITY in a company scope — plus cash and monthly net income, each with delta chips, the desk's own progression, and the Lock-In switch. |
+| Portfolio map | `/` | One node per company in scope: health ring, revenue velocity, runway warning, staffing pips, alert count. Toggle between the **Portfolio Map** and the **Table view** for the same companies as a dense financial grid with live sparklines. A node opens its detail panel with drill-downs to the company, its books, and Ask BI. |
 | Priority queue | `/` and Lock-In | Every real item that needs attention today, ordered by what it costs to leave alone, with its own primary action and its points. |
 | Operations feed | `/` | A terminal log of alerts, agent work, blocked items, and close checks. `j`/`k` step, `Enter` opens or acknowledges. |
-| Lock-In | `Shift L`, header, or the Command page | Full-bleed focus mode: the active item with its real context, a 25/50/90/stopwatch timer, the queue, quick capture on `N`, and the portfolio heartbeat along the bottom. `Escape` or `Shift L` leaves. |
+| Lock-In | `Shift L`, header, or the Command page | Full-bleed focus mode: the active item with its real context, a 25/50/90/stopwatch timer, the queue, quick capture on `N`, and the portfolio pulse along the bottom. `Escape` or `Shift L` leaves. |
 | Keyboard sheet | `?` | Every hotkey, from `lib/hotkeys.ts`, which is the same table the shell listens on. |
-| Executive desk layout | `/` | Command grid: feed ribbon, readouts, radar, priority queue and feed, portfolio grid, risk and alerts, capital deployment, allocation desk, agent operations, then the full statement tables. Toggle to **Classic** for the original Command desk. |
-| Allocation cockpit | `/capital` and the Command page | Every open ask side by side with the owner-earnings math, a conviction reading, a decision log, and Kill / Park / Double down. Those write to the existing ask record, so the Kills and parks table below it updates. |
+| Executive desk layout | `/` | Command grid: feed ribbon, readouts, portfolio map, priority queue and feed, portfolio grid, risk and alerts, capital deployment, allocation desk, agent operations, then the full statement tables. Toggle to **Classic** for the original Command desk. |
+| Allocation cockpit | `/capital` and the Command page | Every open request side by side with the owner-earnings math, an underwriting summary, a decision log, and Decline / Defer / Double down. Those write to the existing request record, so the Declined & Deferred Requests table below it updates. |
 | Command launcher | `Ctrl K` | Keyboard-first: pinned, recent and instant actions before you type, then every desk, company, person, agent and action with its shortcut pill. Arrows move, Enter opens, `Cmd/Ctrl-Enter` opens in a new tab, Escape closes. |
 | Operator console | `Ctrl J` | Keyboard-first: desks, companies, open tasks, agents, customers, documents, and the capital asks. Arrows move, Enter opens, Escape closes. |
 | Rail filter | `/` | Focuses the rail's quick filter from any desk; `Escape` clears it. |
-| Unit-status board | `/operations/who` | Every person and agent as an operator with the mission in front of them. Reads the same roster and task rows the board does. |
+| Workload board | `/operations/who` | Every person and agent as an operator with the current item in front of them. Reads the same roster and task rows the board does. |
 | Sound | header toggle, `/styles` | Off by default. Short synthesised cues, no audio files, silent and safe in a headless browser. |
 | Replay the boot | `/styles` | Forgets the "seen" flag so the full sequence runs once more. |
 
@@ -219,7 +219,7 @@ Allocation figures are derived in `lib/alloc.ts` from the ask, the company's clo
 
 `lib/hud.ts` computes **PORTFOLIO HEALTH 1–5** from seven factors, each one a count of real records: elevated alerts, companies with runway inside six months, KPIs off target, close checks still open, blocked work, stale check-ins, and past-due filings. Each factor takes points off 100 up to its own cap, so one noisy input cannot run the score to zero, and the level is capped by the elevated count — an unencumbered close is the only thing that reads STRONG, and five or more elevated alerts can never read better than WATCH. The bands are `5/5 · STRONG`, `4/5 · STEADY`, `3/5 · WATCH`, `2/5 · AT RISK` and `1/5 · CRITICAL`. Every factor prints its count, its demerit, and the desk that carries the record, so the number is never a mood.
 
-`lib/missions.ts` builds the **daily priority queue** the same way: one item per real record, carrying the action that resolves it, the points it pays, and the weight that orders the queue. It is explicitly *desk telemetry*, kept apart from every financial figure — the book's numbers are never touched by the scoreboard. Clearing an item writes to the record it names first (a task to `done`, a close check to ticked, a routine advanced) and only then pays the points. The desk's own state — cleared items, streak, lifetime, points, focus minutes and the Analyst-to-Partner progression — lives under `holdco-operator-v1`, bucketed by actor, so two people on one browser do not share a streak and a book reset never touches it.
+`lib/missions.ts` builds the **daily priority queue** the same way: one item per real record, carrying the action that resolves it, the points it pays, and the weight that orders the queue. It is explicitly *desk telemetry*, kept apart from every financial figure — the book's numbers are never touched by the scoreboard. Clearing an item writes to the record it names first (a task to `done`, a close check to ticked, a routine advanced) and only then pays the points. The desk's own state — cleared items, streak, lifetime, points, focus minutes and the Analyst-to-Partner progression — lives under `holdco-operator-v1`, bucketed by actor, so two people on one browser do not share a streak and a reset never touches it.
 
 ### The work desk and the live docs
 
@@ -237,7 +237,7 @@ the principal and never from a request body.
 | Spreadsheet | `/work`, `3` | Every cell is an editor; every column sorts; multi-select acts in bulk. |
 | Roadmap | `/work`, `4` | Bars on a real date axis with a today hairline and red overdue bars, grouped by company or tag. |
 | Inspector | any card | Right-side drawer: lane, priority, company, owner, date, effort, blocker, a subtask checklist with a live bar, notes, a linked page, and the card's activity. |
-| Lock-In | `Shift L`, or the readout | On the work desk it is the session overlay: pick three needle-movers, run a 25/50/90 timer, ship cards and tick subtasks, then read the recap. Every other desk keeps the queue stage. |
+| Lock-In | `Shift L`, or the readout | On the work desk it is the session overlay: pick the top three priorities, run a 25/50/90 timer, ship cards and tick subtasks, then read the recap. Every other desk keeps the queue stage. |
 | Live Block Docs | `/wiki` | `/` opens the block menu: headings, prose, callouts, checklists, lists, dividers, tables, code, and the three live blocks. Drag or Alt+arrow reorders a block. |
 | `/kpi` | any page | A live strip: MRR, cash, runway and net margin from the closed month, plus the shipped and velocity readings. Bound to a company, it reads that company's statement. |
 | `/board` | any page | A live mini Kanban, filterable to a company and a tag. |

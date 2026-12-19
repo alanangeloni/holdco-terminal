@@ -89,7 +89,7 @@ export function AudienceDesk({ companyId, embedded = false }: { companyId?: stri
             <Stat label="Conversions" value={<span className="font-mono tabular-nums">{snap.conversions.toLocaleString()}</span>} sub={`${pct(snap.convRate)} of sessions`} />
             <Stat label="Followers" value={<span className="font-mono tabular-nums">{compact(snap.followers)}</span>} sub="across platforms" />
             <Stat label="Revenue per 1,000" value={<Num value={line.perThousand} />} sub="sessions into revenue" />
-            <Stat label="Posts" value={String(posts.length)} sub="recorded in the book" />
+            <Stat label="Posts" value={String(posts.length)} sub="recorded in the ledger" />
             <Stat label="Bounce" value={<span className="font-mono tabular-nums">{bounce === null || bounce === undefined ? "—" : pct(bounce)}</span>} sub="on the company statement" />
           </StatStrip>
         )}
@@ -185,7 +185,7 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
         <PageHead
           kicker="People & Agents"
           title="People economics"
-          job="What the people and agents on the book cost, and where their time is allocated."
+          job="What the people and agents on the roster cost, and where their time is allocated."
           lede="Identity, access, tokens and work live on the roster. This desk keeps the economics and links each row to its profile."
           actions={
             <Button size="sm" onClick={() => setOpen(true)}>
@@ -342,11 +342,11 @@ export function PeopleDesk({ companyId, embedded = false }: { companyId?: string
           </Panel>
         </div>
         <p className="font-mono text-[10px] text-muted-foreground">
-          The command center keeps its own roster at{" "}
+          The roster desk keeps its own people register at{" "}
           <Link href="/operations/team" className="underline hover:text-amber">
             /operations/team
           </Link>
-          , with access roles, company walls, and agent tokens. This desk stays the book&apos;s own people register.
+          , with access roles, company walls, and agent tokens. This desk stays the roster&apos;s own people register.
         </p>
       </div>
       {open ? <PersonDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
@@ -485,7 +485,7 @@ export function AssetsDesk({ companyId, embedded = false }: { companyId?: string
         />
       ) : null}
       {open ? <AssetDialog open companyId={companyId} onOpenChange={setOpen} /> : null}
-      <ConfirmDialog open={Boolean(confirm)} title="Remove this asset?" body="The book value leaves the register." onOpenChange={() => setConfirm(null)} onConfirm={() => confirm && remove(confirm)} />
+      <ConfirmDialog open={Boolean(confirm)} title="Remove this asset?" body="The asset value leaves the register." onOpenChange={() => setConfirm(null)} onConfirm={() => confirm && remove(confirm)} />
     </div>
   )
 }

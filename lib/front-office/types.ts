@@ -44,10 +44,10 @@ export const SUB_SCORE_NOTE: Record<SubScoreKey, string> = {
 export type FormState = "hot-streak" | "underutilized" | "in-a-rut" | "coasting"
 
 export const FORM_LABEL: Record<FormState, string> = {
-  "hot-streak": "Hot streak",
-  underutilized: "Underutilized",
-  "in-a-rut": "In a rut",
-  coasting: "Coasting",
+  "hot-streak": "High load, strong output",
+  underutilized: "Capacity available",
+  "in-a-rut": "Constrained",
+  coasting: "Light load, light output",
 }
 
 export const FORM_NOTE: Record<FormState, string> = {
@@ -71,7 +71,7 @@ export const ROLE_PROFILE_LABEL: Record<RoleProfileId, string> = {
   leadership: "Leadership",
 }
 
-/** The three squad departments the board rolls up to. */
+/** The three departments the board rolls up to. */
 export type Department = "revenue" | "operations" | "tech-agents"
 
 export const DEPARTMENT_LABEL: Record<Department, string> = {
@@ -206,11 +206,11 @@ export function tierFor(ovr: number): RatingTier {
 }
 
 export const TIER_LABEL: Record<RatingTier, string> = {
-  franchise: "Franchise",
-  "all-star": "All-Star",
-  "solid-starter": "Solid Starter",
+  franchise: "Preeminent",
+  "all-star": "Outstanding",
+  "solid-starter": "Established",
   developing: "Developing",
-  watch: "Watch / Cut Risk",
+  watch: "Watch",
 }
 
 /** The band each tier covers, so a reader can check the label against the number. */

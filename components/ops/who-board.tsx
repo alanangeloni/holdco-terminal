@@ -67,8 +67,8 @@ export function WhoBoard() {
   return (
     <div>
       <PageHead
-        kicker="Command center"
-        title="Who is working on what"
+        kicker="Operations"
+        title="Workload by Person & Agent"
         job="One board for the people and the agents, and the work they are holding right now."
         lede="Grouped by person or by company. Anyone who has not checked in for two days is flagged, and a blocked item keeps its reason on the card."
         actions={
@@ -93,7 +93,7 @@ export function WhoBoard() {
           <Stat label="In flight" value={String(inFlight.length)} sub="status doing" />
           <Stat label="Blocked" value={String(blocked.length)} sub="needs a decision" deltaTone={blocked.length ? "down" : "flat"} delta={blocked.length ? "act" : "clear"} />
           <Stat label="Stale" value={String(stale.length)} sub="48h without a check-in" />
-          <Stat label="Open tasks" value={String(work.length)} sub="across the book" />
+          <Stat label="Open tasks" value={String(work.length)} sub="across the portfolio" />
           <Stat label="Done today" value={String(completedWithin(work, 24).length)} sub="last 24 hours" />
         </StatStrip>
 
@@ -221,7 +221,7 @@ export function WhoBoard() {
                 </Panel>
               )
             })}
-            {companies.length === 0 ? <Panel title="No work"><Empty>Nothing is assigned across the book yet.</Empty></Panel> : null}
+            {companies.length === 0 ? <Panel title="No work"><Empty>Nothing is assigned across the portfolio yet.</Empty></Panel> : null}
           </div>
         ) : null}
 
@@ -319,7 +319,7 @@ function OperatorStatusStrip({ actors, tasks }: { actors: Actor[]; tasks: Task[]
                 <span className="block truncate font-mono text-[9px] tracking-[0.12em] text-muted-foreground uppercase">
                   {actor.kind} · {actor.status} · {relativeTime(actor.lastCheckinAt)}
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-foreground/85">{next ? next.title : "No mission assigned"}</span>
+                <span className="mt-0.5 block truncate text-[11px] text-foreground/85">{next ? next.title : "No work assigned"}</span>
               </span>
               {next?.status === "blocked" ? <Tag tone="down">blocked</Tag> : actor.kind === "agent" ? <Tag tone="info">agent</Tag> : null}
             </Link>

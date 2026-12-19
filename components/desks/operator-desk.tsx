@@ -63,7 +63,7 @@ export function OperatorDesk() {
           <Stat label="Waiting on" value={String(queue.filter((item) => item.dependsOnId).length)} sub="has a dependency" />
           <Stat label="Overhead" value={<Num value={overhead.monthly} />} sub={overhead.ratio === null ? "no ratio" : `${pct(overhead.ratio)} of owner earnings`} />
           <Stat label="Sessions" value={<Num value={yieldLine.sessions} kind="num" />} sub="into revenue this close" />
-          <Stat label="Open roles" value={String(book.roles.filter((role) => role.status !== "filled").length)} sub="across the book" />
+          <Stat label="Open roles" value={String(book.roles.filter((role) => role.status !== "filled").length)} sub="across the portfolio" />
         </StatStrip>
         <div className="grid gap-2 lg:grid-cols-3">
           <Panel title="Holdco overhead">
@@ -144,7 +144,7 @@ export function OperatorDesk() {
           <GraphLine label="Shared vendors" rows={vendors} />
           <GraphLine label="Shared people" rows={people} />
         </Panel>
-        <Panel title="Product bets" sub="User, problem, the bet, and the line that would kill it.">
+        <Panel title="Product Lines" sub="User, problem, the line, and the metric that would end it.">
           <div className="grid gap-2 md:grid-cols-2">
             {book.productLines.map((line) => (
               <div key={line.id} className="border border-border p-2 text-xs">

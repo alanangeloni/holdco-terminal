@@ -109,7 +109,7 @@ export function TeamPage() {
           <Stat label="Agents" value={String(counts.agents)} sub="tokens can be issued" />
           <Stat label="Blocked" value={String(counts.blocked)} sub="status blocked" />
           <Stat label="Stale" value={String(counts.stale)} sub="48h without a check-in" />
-          <Stat label="Open tasks" value={String(work.length)} sub="across the book" />
+          <Stat label="Open tasks" value={String(work.length)} sub="across the portfolio" />
           <Stat label="Tokens" value={String(tokens.data?.tokens.filter((token) => !token.revokedAt).length ?? 0)} sub="active" />
         </StatStrip>
 

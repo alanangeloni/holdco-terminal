@@ -80,7 +80,7 @@ export function HiringDesk() {
           <Stat label="In flight" value={String(inFlight.length)} sub="sourced to offer" />
           <Stat label="At offer" value={<span className={book.candidates.some((row) => row.stage === "offer") ? "font-mono text-amber" : "font-mono"}>{book.candidates.filter((row) => row.stage === "offer").length}</span>} sub="decision pending" />
           <Stat label="Hired" value={String(book.candidates.filter((row) => row.stage === "hired").length)} sub="closed" />
-          <Stat label="Work waiting" value={String(book.work.filter((item) => item.status !== "done").length)} sub="across the book" />
+          <Stat label="Work waiting" value={String(book.work.filter((item) => item.status !== "done").length)} sub="across the portfolio" />
         </StatStrip>
 
         <Panel title="Add a candidate" sub="They start as sourced.">

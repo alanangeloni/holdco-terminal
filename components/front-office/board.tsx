@@ -14,10 +14,10 @@ import { DEPARTMENTS, DEPARTMENT_LABEL, FORM_LABEL, TIER_BAND, TIER_LABEL } from
 import { tierTone, formTone, FormDiagnostic } from "@/components/front-office/kit"
 
 /**
- * The squad board.
+ * The team performance board.
  *
  * The one screen a holdco owner reads to see the whole front office at a glance: the
- * squad OVR, the department split, the moneyball table, and the form diagnostic. Every
+ * team rating, the department split, the value-for-cost table, and the form diagnostic. Every
  * figure on it is read from `/api/ratings/squad`, which refuses a non-owner with a
  * `403` and a fixed body — the page itself is gated on the server as well, so the
  * board never renders for anyone else even if the route were guessed.
@@ -59,16 +59,16 @@ export function FrontOfficeBoard() {
     <div>
       <PageHead
         kicker="Owner only · Front office"
-        title="Squad board"
-        job="The whole book as a squad: the OVR, the department split, and what each seat is worth against its cost."
-        lede="Every reading is built from verified output. The scout override on a card is the owner's own read and never overwrites the telemetry. This desk is not rendered, linked, or served to anyone but the holdco owner."
+        title="Team Performance"
+        job="The whole front office as one team: the rating, the department split, and what each seat is worth against its cost."
+        lede="Every reading is built from verified output. The owner override on a card is the owner's own evaluation and never overwrites the telemetry. This desk is not rendered, linked, or served to anyone but the holdco owner."
         meta={
           <>
             <span>Close {squadBoard ? "" : ""}2026-12</span>
             <span>·</span>
             <span>{seats.length} seats rated</span>
             <span>·</span>
-            <span>Owner clearance</span>
+            <span>Owner Review</span>
           </>
         }
         actions={
@@ -86,7 +86,7 @@ export function FrontOfficeBoard() {
         ) : null}
 
         <StatStrip>
-          <Stat label="Squad OVR" value={<span className="font-mono tabular-nums text-[18px]">{squadBoard?.ovr ?? "—"}</span>} sub={`${squadBoard?.seats ?? 0} seats on the book`} />
+          <Stat label="Team Rating" value={<span className="font-mono tabular-nums text-[18px]">{squadBoard?.ovr ?? "—"}</span>} sub={`${squadBoard?.seats ?? 0} seats rated`} />
           <Stat label="Verified output" value={<span className="font-mono tabular-nums">{num(squadBoard?.verifiedEvents ?? 0)}</span>} sub="events cleared this window" />
           <Stat label="Points banked" value={<span className="font-mono tabular-nums">{num(squadBoard?.points ?? 0)}</span>} sub="net of clawback and the small-task cap" />
           <Stat label="Total comp" value={<span className="font-mono tabular-nums">{compactMoney(squadBoard?.annualCost ?? 0)}</span>} sub="people and seats" />
@@ -94,12 +94,12 @@ export function FrontOfficeBoard() {
           <Stat
             label="Value efficiency"
             value={<span className="font-mono tabular-nums">{squadBoard ? squadBoard.valueEfficiency.toFixed(1) : "—"}</span>}
-            sub="OVR per $100k of comp plus agent spend"
+            sub="Rating per $100k of comp plus agent spend"
           />
         </StatStrip>
 
         <div className="grid gap-2 xl:grid-cols-[1.2fr_1fr]">
-          <Panel title="Squad by department" sub="Weighted by verified output, so a seat that produced nothing does not drag the squad." bodyClassName="p-2">
+          <Panel title="Team by Department" sub="Weighted by verified output, so a seat that produced nothing does not drag the team." bodyClassName="p-2">
             {squadBoard ? (
               <div className="grid gap-2 sm:grid-cols-3">
                 {squadBoard.departments.map((row, index) => (
@@ -123,11 +123,11 @@ export function FrontOfficeBoard() {
                 ))}
               </div>
             ) : (
-              <Empty>Loading the squad.</Empty>
+              <Empty>Loading the team ratings.</Empty>
             )}
           </Panel>
 
-          <Panel title="Highest-value seats" sub="OVR per $100k of total comp plus agent spend. The seat that carries its cost best.">
+          <Panel title="Highest-Value Seats" sub="Rating per $100k of total comp plus agent spend. The seat that carries its cost best.">
             {topValues.length ? (
               <BarList
                 rows={topValues.map((row) => ({
@@ -158,8 +158,8 @@ export function FrontOfficeBoard() {
         </div>
 
         <Panel
-          title="Squad board"
-          sub="The card, the tier, the form and the moneyball verdict, seat by seat. Open a card for the six sub-scores and the scout read."
+          title="Team Performance"
+          sub="The card, the tier, the form and the value-for-cost verdict, seat by seat. Open a card for the six sub-scores and the evaluation summary."
           bodyClassName="p-0"
         >
           <TermTable
@@ -260,7 +260,7 @@ export function FrontOfficeBoard() {
               },
               {
                 key: "scout",
-                header: "Scout",
+                header: "Benchmark",
                 align: "right",
                 render: (row) =>
                   row.scout ? (
@@ -280,7 +280,7 @@ export function FrontOfficeBoard() {
           <Panel title="Load vs. efficiency" sub="The form diagnostic: overloaded seats, quiet seats, and the two that need a conversation.">
             <FormDiagnostic seats={rows} />
           </Panel>
-          <Panel title="Contracts to renegotiate" sub="Bottom quarter on value efficiency and above the squad median cost." bodyClassName="p-0">
+          <Panel title="Contracts to Renegotiate" sub="Bottom quarter on value efficiency and above the team median cost." bodyClassName="p-0">
             <TermTable
               rows={overpaid}
               empty="No contract is both expensive and underperforming. That is the point of the board."
@@ -288,9 +288,9 @@ export function FrontOfficeBoard() {
               dense
               columns={[
                 { key: "name", header: "Seat", render: (row) => <Link href={`/front-office/${row.subject.id}`} className="hover:text-amber">{row.subject.name}</Link> },
-                { key: "ovr", header: "OVR", align: "right", render: (row) => <span className="font-mono tabular-nums">{row.rating.ovr}</span> },
+                { key: "ovr", header: "Rating", align: "right", render: (row) => <span className="font-mono tabular-nums">{row.rating.ovr}</span> },
                 { key: "cost", header: "All-in", align: "right", render: (row) => <Num value={row.totalCost} /> },
-                { key: "value", header: "OVR / $100k", align: "right", render: (row) => <span className="font-mono tabular-nums text-down">{row.valueEfficiency.toFixed(1)}</span> },
+                { key: "value", header: "Rating / $100k", align: "right", render: (row) => <span className="font-mono tabular-nums text-down">{row.valueEfficiency.toFixed(1)}</span> },
               ]}
             />
           </Panel>
@@ -298,8 +298,8 @@ export function FrontOfficeBoard() {
 
         <p className="font-mono text-[10px] text-muted-foreground">
           A card is a reading off verified events, not a review. Fewer than ten verified events and the card is marked provisional. The
-          scout override is the owner&apos;s own read, shown beside the telemetry and never in place of it; every override is written to the
-          rating audit trail.
+          owner override is the owner&apos;s own evaluation, shown beside the telemetry and never in place of it; every override is written to
+          the rating audit trail.
         </p>
       </div>
     </div>

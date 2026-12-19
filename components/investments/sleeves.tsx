@@ -12,7 +12,7 @@ import { VENTURE_INSTRUMENTS, VENTURE_STAGES, VENTURE_STATUSES, type VentureInst
 import { pct } from "@/lib/format"
 
 /* ------------------------------------------------------------------ */
-/* Operating & incubated                                               */
+/* Private equity: controlled companies                                */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -32,8 +32,8 @@ export function OperatingSleeve({
   loading: boolean
   onEdit: (row: OperatingRow) => void
 }) {
-  if (loading) return <Empty>Reading the operating book…</Empty>
-  if (!rows.length) return <Empty>No operating companies on the portfolio yet.</Empty>
+  if (loading) return <Empty>Reading the controlled companies…</Empty>
+  if (!rows.length) return <Empty>No controlled companies on the portfolio yet.</Empty>
   const totalOwner = rows.reduce((sum, row) => sum + row.mark.ownerCents, 0)
   const totalInvested = rows.reduce((sum, row) => sum + row.investedCents, 0)
 
@@ -41,7 +41,7 @@ export function OperatingSleeve({
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <div className="border border-border bg-card px-2.5 py-1.5">
-          <Reading label="Owner's NAV share" value={dollars(totalOwner)} hint="The holdco's pro-rata share of every operating mark." />
+          <Reading label="HoldCo's Share of NAV" value={dollars(totalOwner)} hint="The holdco's pro-rata share of every controlled-company mark." />
         </div>
         <div className="border border-border bg-card px-2.5 py-1.5">
           <Reading label="Invested capital" value={dollars(totalInvested)} />
@@ -59,8 +59,8 @@ export function OperatingSleeve({
       </div>
 
       <Panel
-        title="Operating & incubated companies"
-        sub="The mark method, the inputs behind it, the enterprise value it implies, and the owner's share."
+        title="Private Equity · Controlled Companies"
+        sub="The mark method, the inputs behind it, the enterprise value it implies, and HoldCo's share."
         bodyClassName="p-0"
       >
         <TermTable
@@ -88,7 +88,7 @@ export function OperatingSleeve({
             },
             { key: "ev", header: "Enterprise value", align: "right", render: (row) => <Num value={row.mark.enterpriseValueCents / 100} /> },
             { key: "equity", header: "Equity (100%)", align: "right", render: (row) => <Num value={row.mark.equityValueCents / 100} /> },
-            { key: "owner", header: "Owner's NAV", align: "right", render: (row) => <Num value={row.mark.ownerCents / 100} /> },
+            { key: "owner", header: "HoldCo's Share", align: "right", render: (row) => <Num value={row.mark.ownerCents / 100} /> },
             {
               key: "gl",
               header: "G/L",
@@ -241,7 +241,7 @@ export function PublicSleeve({
  *
  * Real venture fields, a stage breakdown, a vintage breakdown, and the fund metrics a
  * reader actually asks for: MOIC, DPI, RVPI and TVPI. Each holding's own multiple is
- * computed from its check and its mark, so a single row can be read without the book.
+ * computed from its check and its mark, so a single row can be read without the ledger.
  */
 export function VentureSleeve({
   payload,
@@ -259,7 +259,7 @@ export function VentureSleeve({
   const [stage, setStage] = useState<"all" | VentureStage>("all")
   const [instrument, setInstrument] = useState<"all" | VentureInstrument>("all")
 
-  if (loading || !payload) return <Empty>Reading the venture book…</Empty>
+  if (loading || !payload) return <Empty>Reading the venture holdings…</Empty>
   const { metrics } = payload
   const rows = payload.rows.filter(
     (row) => (stage === "all" || row.stage === stage) && (instrument === "all" || row.instrument === instrument),

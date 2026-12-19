@@ -171,7 +171,7 @@ export function BriefPage() {
             <OpsLink href="/audit">Audit log</OpsLink>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            The brief is a reading, not a record: it stores nothing about the book. Its only memory is the day you last opened it, which
+            The brief is a reading, not a record: it stores nothing about the records. Its only memory is the day you last opened it, which
             stays in this browser.
           </p>
         </Panel>

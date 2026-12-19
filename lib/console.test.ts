@@ -4,7 +4,7 @@ import { groupEntries, rankEntries, scoreEntry, stepIndex, type ConsoleEntry } f
 const entries: ConsoleEntry[] = [
   { id: "a", group: "Companies", code: "NGL", label: "Northglass Systems", hint: "Vertical software" },
   { id: "b", group: "Companies", code: "HLF", label: "Helio Freight", hint: "Logistics" },
-  { id: "c", group: "Desks", code: "CAP", label: "Capital", hint: "Allocate the next dollar" },
+  { id: "c", group: "Desks", code: "CAP", label: "Capital", hint: "Capital allocation, ROIC, and hurdle rates" },
   { id: "d", group: "Agents", code: "AGC", label: "Ledger Clerk", hint: "Close assistant" },
 ]
 

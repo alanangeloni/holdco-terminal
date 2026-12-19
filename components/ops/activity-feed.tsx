@@ -56,9 +56,9 @@ export function ActivityFeed() {
   return (
     <div>
       <PageHead
-        kicker="Command center"
+        kicker="Operations"
         title="Activity"
-        job="A single feed for the book: what changed, who changed it, and when."
+        job="A single feed: what changed, who changed it, and when."
         lede="Everything a company member writes stays inside their wall. The feed is narrowed on the server before it reaches the browser."
         actions={
           <SegTabs
@@ -77,7 +77,7 @@ export function ActivityFeed() {
           <Stat label="Last 24 hours" value={String(today.length)} sub="most recent first" />
           <Stat label="People" value={String(people.filter((actor) => actor.kind === "human").length)} sub="on the roster" />
           <Stat label="Agents" value={String(people.filter((actor) => actor.kind === "agent").length)} sub="reporting in" />
-          <Stat label="Companies" value={String(OPS_COMPANIES.length)} sub="in the book" />
+          <Stat label="Companies" value={String(OPS_COMPANIES.length)} sub="in the portfolio" />
           <Stat label="Latest" value={events[0] ? relativeTime(events[0].createdAt) : "—"} sub="newest event" />
         </StatStrip>
 
