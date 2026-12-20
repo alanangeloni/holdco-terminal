@@ -172,7 +172,7 @@ function RecordSheetBody({
             {editing ? `Edit ${noun}` : `Add ${noun}`}
           </SheetTitle>
           <SheetDescription className="text-xs">
-            {description ?? (editing ? "Changes are written to the book and recorded in the audit log." : `A new ${noun} on the book. It can be archived later, never deleted.`)}
+            {description ?? (editing ? "Changes are written to the ledger and recorded in the audit log." : `A new ${noun} on the register. It can be archived later, never deleted.`)}
           </SheetDescription>
         </SheetHeader>
 

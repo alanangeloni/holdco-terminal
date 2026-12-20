@@ -65,7 +65,7 @@ const COMPANY_OVERVIEW_SECTIONS: OverviewSection[] = [
   },
   {
     id: "work",
-    title: "Who is on what",
+    title: "Workload by Person & Agent",
     empty: "Nothing in flight on this company.",
     href: "/work",
     home: "Work",

@@ -21,7 +21,7 @@ const STATUS_TONE = { late: "down", due: "warn", clear: "up" } as const
  *
  * The recurring work the book depends on: the close checks, the cash weekly, the
  * collections sweep. Running one advances its own next-due date by its cadence and
- * ticks the close check it keeps, so the checklist on Owner's math stays true.
+ * ticks the close check it keeps, so the checklist on Owner Earnings stays true.
  */
 export function RoutinesDesk() {
   const book = useScopedBook()
@@ -63,7 +63,7 @@ export function RoutinesDesk() {
       <PageHead
         kicker={`Close ${monthLabel(book.asOf)}`}
         title="Routines"
-        job="The recurring work the book depends on, and when each one next falls due."
+        job="The recurring work the close depends on, and when each one next falls due."
         lede="Running a routine advances its own next due date by its cadence, and ticks the close check it keeps."
         meta={
           <>
@@ -83,7 +83,7 @@ export function RoutinesDesk() {
       />
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
-          <Stat label="Routines" value={String(rows.length)} sub="across the book" />
+          <Stat label="Routines" value={String(rows.length)} sub="across the portfolio" />
           <Stat label="Late" value={<span className={late.length ? "font-mono text-down" : "font-mono"}>{late.length}</span>} sub="past their slot" />
           <Stat label="Due" value={String(rows.filter((row) => row.status === "due").length)} sub="inside a week" />
           <Stat label="Clear" value={String(rows.filter((row) => row.status === "clear").length)} sub="nothing to do yet" />
@@ -179,7 +179,7 @@ export function RoutinesDesk() {
             record={sheet.record}
             companies={book.companies.map((company) => ({ value: company.id, label: company.name }))}
             singular="routine"
-            description="A routine is the recurring work the book depends on. Running it advances its own next due date by its cadence."
+            description="A routine is the recurring work the close depends on. Running it advances its own next due date by its cadence."
             order={["title", "cadence", "ownerId", "nextDue", "steps"]}
           />
         ) : null}

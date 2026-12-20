@@ -52,7 +52,7 @@ export function sharesOf(sharesMilli: number) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Operating & incubated companies                                     */
+/* Private equity: controlled companies                               */
 /* ------------------------------------------------------------------ */
 
 export interface OperatingMark {
@@ -366,8 +366,8 @@ export interface RollUp {
   navCents: number
   /** T+0 plus T+1. What the holdco could raise by tomorrow. */
   liquidCents: number
-  /** Liquid net worth: liquid assets less every liability. */
-  liquidNetWorthCents: number
+  /** Liquid assets less every liability: what the holdco could raise by tomorrow, net of HoldCo debt. */
+  liquidAssetsNetOfDebtCents: number
   /** `liquid / debt`, basis points. `null` when there is no debt to cover. */
   liquidCoverBps: number | null
   /** Debt over assets, basis points. */
@@ -558,7 +558,7 @@ export function rollUp(
     debtCents,
     navCents,
     liquidCents,
-    liquidNetWorthCents: liquidCents - debtCents,
+    liquidAssetsNetOfDebtCents: liquidCents - debtCents,
     liquidCoverBps: debtCents > 0 ? Math.round((liquidCents / debtCents) * BPS) : null,
     leverageBps: assetsCents > 0 ? Math.round((debtCents / assetsCents) * BPS) : 0,
     costCents,

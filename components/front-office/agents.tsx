@@ -13,7 +13,7 @@ import { BackToBoard, formTone, tierTone } from "@/components/front-office/kit"
 /**
  * Agent cards.
  *
- * Every agent on the book as a card of its own: the OVR, the throughput it puts to
+ * Every agent on the roster as a card of its own: the rating, the throughput it puts to
  * work, the reliability of what it ships, and the human seat that owns it. The
  * owning-human link is the point of the view — an agent's credit lands on the seat
  * above it, so this page is where that line is drawn.
@@ -54,11 +54,11 @@ export function AgentCards() {
 
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
-          <Stat label="Agents rated" value={String(agents.length)} sub="on the book" />
-          <Stat label="Runs a month" value={<span className="font-mono tabular-nums">{num(totalRuns)}</span>} sub="across the fleet" />
+          <Stat label="Agents rated" value={String(agents.length)} sub="on the roster" />
+          <Stat label="Runs a month" value={<span className="font-mono tabular-nums">{num(totalRuns)}</span>} sub="across the roster" />
           <Stat label="Points banked" value={<span className="font-mono tabular-nums">{num(totalPoints)}</span>} sub="net of clawback and cap" />
           <Stat label="Annual cost" value={<span className="font-mono tabular-nums">{compactMoney(totalCost)}</span>} sub="all agents" />
-          <Stat label="Best card" value={<span className="font-mono tabular-nums">{agents.length ? Math.max(...agents.map((seat) => seat.rating.ovr)) : "—"}</span>} sub="highest agent OVR" />
+          <Stat label="Best card" value={<span className="font-mono tabular-nums">{agents.length ? Math.max(...agents.map((seat) => seat.rating.ovr)) : "—"}</span>} sub="highest agent rating" />
           <Stat label="Owners" value={String(new Set(agents.map((seat) => seat.subject.reportsToId)).size)} sub="human seats carrying the credit" />
         </StatStrip>
 
@@ -139,7 +139,7 @@ export function AgentCards() {
           ) : null}
         </div>
 
-        <Panel title="The fleet, side by side" sub="Every agent on one table, so a reader can see the spread rather than one card at a time." bodyClassName="p-0">
+        <Panel title="Agents, Side by Side" sub="Every agent on one table, so a reader can see the spread rather than one card at a time." bodyClassName="p-0">
           <TermTable
             rows={agents}
             empty="No agents on the register."
@@ -157,7 +157,7 @@ export function AgentCards() {
                   </Link>
                 ),
               },
-              { key: "ovr", header: "OVR", align: "right", sort: (row) => row.rating.ovr, render: (row) => <span className="font-mono tabular-nums">{row.rating.ovr}</span> },
+              { key: "ovr", header: "Rating", align: "right", sort: (row) => row.rating.ovr, render: (row) => <span className="font-mono tabular-nums">{row.rating.ovr}</span> },
               { key: "tier", header: "Tier", render: (row) => <Tag tone={tierTone(row.rating.tier)}>{TIER_LABEL[row.rating.tier]}</Tag> },
               { key: "form", header: "Form", render: (row) => <Tag tone={formTone(row.rating.form)}>{FORM_LABEL[row.rating.form]}</Tag> },
               { key: "runs", header: "Runs / mo", align: "right", sort: (row) => row.subject.monthlyRuns, render: (row) => <span className="font-mono tabular-nums">{num(row.subject.monthlyRuns)}</span> },

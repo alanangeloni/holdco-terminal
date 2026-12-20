@@ -17,7 +17,7 @@ import type { Book } from "@/lib/types"
  *
  * One view, two readings of the same companies:
  *
- *   - **Radar view** — a constellation of every company in scope around a centre.
+ *   - **Portfolio Map** — a constellation of every company in scope around a centre.
  *     A node's ring is its health tier, its arc is revenue velocity, its warning
  *     mark is a runway inside six months, and its pips are the people and agents
  *     currently assigned. Clicking a node opens its detail panel.
@@ -26,7 +26,7 @@ import type { Book } from "@/lib/types"
  *
  * Both read the payload `/api/ops/hud` settled for this session, so a company
  * member's view holds one company and no holdco-level flag. Every figure is one
- * the book already carries.
+ * the close already carries.
  */
 
 type View = "map" | "matrix"
@@ -70,16 +70,16 @@ export function PortfolioRadar({ book }: { book: Book }) {
     <section className="wr-panel wr-corners-4 min-w-0">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="font-mono text-[9px] tracking-[0.18em] text-amber/80">OVR</span>
-          <h2 className="truncate text-[11px] font-medium tracking-[0.16em] uppercase">Portfolio overview</h2>
+          <span className="font-mono text-[9px] tracking-[0.18em] text-amber/80">PORT</span>
+          <h2 className="truncate text-[11px] font-medium tracking-[0.16em] uppercase">Portfolio Map</h2>
           <span className="hidden font-mono text-[10px] text-muted-foreground sm:inline">
-            {nodes.length} compan{nodes.length === 1 ? "y" : "ies"} · {elevated} elevated · {hud.payload?.holdcoWide ? "holdco scope" : "company scope"}
+            {nodes.length} compan{nodes.length === 1 ? "y" : "ies"} · {elevated} elevated · {hud.payload?.holdcoWide ? "HOLDCO-WIDE" : "company scope"}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <div className="flex border border-border">
             {([
-              ["map", "Radar view"],
+              ["map", "Portfolio Map"],
               ["matrix", "Table view"],
             ] as const).map(([value, label]) => (
               <button
@@ -103,7 +103,7 @@ export function PortfolioRadar({ book }: { book: Book }) {
         <p className="px-2.5 py-6 text-[11px] text-muted-foreground">No company is in scope for this session.</p>
       ) : view === "map" ? (
         <div>
-          {/* A keyboard-reachable selector for the same companies the radar draws,
+          {/* A keyboard-reachable selector for the same companies the map draws,
               so it is usable without a pointer and every company is one Tab away. */}
           <div className="flex flex-wrap items-center gap-1 border-b border-border/60 px-2 py-1">
             <span className="font-mono text-[8.5px] tracking-[0.16em] text-muted-foreground uppercase">Companies</span>
@@ -139,7 +139,7 @@ export function PortfolioRadar({ book }: { book: Book }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Radar view                                                         */
+/* Portfolio Map                                                      */
 /* ------------------------------------------------------------------ */
 
 function RadarView({

@@ -190,7 +190,7 @@ export function Rail({
                   {badge !== null ? (
                     <span
                       className="border border-down/60 bg-down/15 px-1 font-mono text-[8.5px] tabular-nums text-down"
-                      title={`${badge} alert${badge === 1 ? "" : "s"} in the book`}
+                      title={`${badge} alert${badge === 1 ? "" : "s"} in the portfolio`}
                     >
                       {badge}
                     </span>

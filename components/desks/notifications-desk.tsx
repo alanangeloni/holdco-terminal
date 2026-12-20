@@ -46,7 +46,7 @@ export function NotificationsDesk() {
       <PageHead
         kicker={`Close ${monthLabel(book.asOf)}`}
         title="Notifications"
-        job="Every signal the book is raising, in one list."
+        job="Every signal the records are raising, in one list."
         lede="Derived from alerts, meetings, routines, work and filings. Marking one read hides it here; it comes back unread if the signal returns."
         meta={
           <>
@@ -127,7 +127,7 @@ export function NotificationsDesk() {
           )}
         </Panel>
         <p className="font-mono text-[9.5px] text-muted-foreground">
-          Read state is kept in this browser only, under the book&rsquo;s own storage key. Nothing about the book changes when you read a signal.
+          Read state is kept in this browser only, under the terminal&rsquo;s own storage key. Nothing about the records changes when you read a signal.
         </p>
       </div>
     </div>

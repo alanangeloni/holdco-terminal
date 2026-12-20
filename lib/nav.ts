@@ -45,7 +45,7 @@ export interface NavGroup {
  *   Portfolio - the companies as a portfolio: structure, pipeline, new bets
  *   Money     - the books, the cash, the budget, the next dollar
  *   Operations- the work, the assets behind it, the traffic
- *   People    - the roster, the goals, the hiring, the command center
+ *   People    - the roster, the goals, the hiring, the operations board
  *   Corporate - the record: dates, risks, minutes, documents, board pack
  *
  * Nothing was removed to create this grouping: every href here is a page that
@@ -56,13 +56,13 @@ export const NAV: NavGroup[] = [
   {
     id: "command",
     group: "Command",
-    blurb: "The read on the close, and the queue in front of you.",
+    blurb: "Monthly close summary and priority queue.",
     items: [
       { href: "/", code: "CMD", label: "Executive desk", hint: "The command view over the close" },
       { href: "/brief", code: "BRF", label: "Daily brief", hint: "What changed, what needs you, what is due" },
       { href: "/alerts", code: "ALR", label: "Alerts", hint: "Everything that crossed a line" },
-      { href: "/notifications", code: "NTF", label: "Notifications", hint: "Unread signals across the book" },
-      { href: "/week", code: "WK", label: "My week", hint: "What lands before Friday" },
+      { href: "/notifications", code: "NTF", label: "Notifications", hint: "Unread signals across the portfolio" },
+      { href: "/week", code: "WK", label: "My week", hint: "Due, blocked, and overdue this week" },
     ],
   },
   {
@@ -70,11 +70,11 @@ export const NAV: NavGroup[] = [
     group: "Portfolio",
     blurb: "The companies as a portfolio, not as tables.",
     items: [
-      { href: "/holdings", code: "HLD", label: "Holdings", hint: "Who owns whom, and the rollup" },
-      { href: "/investments", code: "NW", label: "Portfolio & NAV", hint: "Total HoldCo NAV, every sleeve, every mark" },
-      { href: "/deals", code: "M&A", label: "Deals & incubation", hint: "The acquisition pipeline and the studio" },
-      { href: "/ideas", code: "ORI", label: "Origination", hint: "Bets under research, and the ones that were killed" },
-      { href: "/demand", code: "DMD", label: "Customer's math", hint: "Concentration, retention, and the close memo" },
+      { href: "/holdings", code: "HLD", label: "Holdings", hint: "Operating subsidiaries and ownership structure" },
+      { href: "/investments", code: "NAV", label: "Portfolio & NAV", hint: "Total HoldCo NAV, every sleeve, every mark" },
+      { href: "/deals", code: "M&A", label: "M&A Pipeline & New Builds", hint: "Acquisition pipeline and the new-build programme" },
+      { href: "/ideas", code: "ORI", label: "New Venture Pipeline", hint: "New-build concepts under evaluation and declined" },
+      { href: "/demand", code: "DMD", label: "Customer Concentration & Retention", hint: "Concentration, retention, and the close memo" },
     ],
   },
   {
@@ -84,8 +84,8 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/financials", code: "P&L", label: "Statements", hint: "The closed month against the budget" },
       { href: "/treasury", code: "CSH", label: "Treasury", hint: "Cash, debt, loans, runway" },
-      { href: "/owner", code: "OWN", label: "Owner's math", hint: "Owner earnings on capital employed" },
-      { href: "/capital", code: "CAP", label: "Capital", hint: "Allocate the next dollar" },
+      { href: "/owner", code: "OWN", label: "Owner Earnings & Look-Through Returns", hint: "Owner earnings on capital employed" },
+      { href: "/capital", code: "CAP", label: "Capital", hint: "Capital allocation, ROIC, and hurdle rates" },
       { href: "/scenarios", code: "SCN", label: "Scenarios", hint: "Labeled what-ifs over the closed month" },
       { href: "/customers", code: "CUS", label: "Customers", hint: "Invoices, aging, and who owes what" },
       { href: "/vendors", code: "VEN", label: "Vendors", hint: "Bills, aging, and the cost mix" },
@@ -99,16 +99,16 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/work", code: "WRK", label: "Work", hint: "The board of everything in flight" },
       { href: "/crm", code: "CRM", label: "CRM & agents", hint: "Pipeline, accounts, and the team and agent board" },
-      { href: "/routines", code: "RTN", label: "Routines", hint: "The recurring work the book depends on" },
+      { href: "/routines", code: "RTN", label: "Routines", hint: "The recurring work the close depends on" },
       { href: "/assets", code: "AST", label: "Assets", hint: "What the companies own besides cash" },
       { href: "/audience", code: "WEB", label: "Audience", hint: "Traffic, channel mix, and social" },
-      { href: "/audit", code: "LOG", label: "Audit log", hint: "Every write the book recorded" },
+      { href: "/audit", code: "LOG", label: "Audit log", hint: "Every write the terminal recorded" },
     ],
   },
   {
     id: "people",
     group: "People & Agents",
-    blurb: "Who is on the book, what they owe, and what they are on.",
+    blurb: "The roster, what each seat is accountable for, and what it is on.",
     items: [
       { href: "/operations/who", code: "WHO", label: "Team board", hint: "Everyone and the work in front of them" },
       { href: "/operations/tasks", code: "TSK", label: "Tasks", hint: "The board and the list" },
@@ -123,8 +123,8 @@ export const NAV: NavGroup[] = [
       { href: "/kpis", code: "KPI", label: "KPI definitions", hint: "Targets, sources, and alert thresholds" },
       // Owner-only. The nav omits these for every other session, the page gate refuses
       // them on the server, and every /api/ratings route answers 403 to a non-owner.
-      { href: "/front-office", code: "FOC", label: "Front office", hint: "Owner-only: the squad OVR and the moneyball board", ownerOnly: true },
-      { href: "/front-office/cards", code: "CRD", label: "Player cards", hint: "Owner-only: the 0–99 card, six sub-scores, and the scout read", ownerOnly: true },
+      { href: "/front-office", code: "FOC", label: "Front office", hint: "Owner-only: team performance ratings and the value-for-cost board", ownerOnly: true },
+      { href: "/front-office/cards", code: "CRD", label: "Performance Cards", hint: "Owner-only: the 0–99 card, six sub-scores, and the evaluation summary", ownerOnly: true },
     ],
   },
   {
@@ -139,7 +139,7 @@ export const NAV: NavGroup[] = [
       { href: "/wiki", code: "WIK", label: "Wiki", hint: "Briefs, SOPs, and the long form" },
       { href: "/board-pack", code: "BPK", label: "Board pack", hint: "One holdco, one month, printable" },
       { href: "/reports", code: "RPT", label: "Reports studio", hint: "One-click institutional PDFs: research, board, lender, close, tax" },
-      { href: "/bi", code: "BI", label: "Ask the book", hint: "A private analyst over your own data" },
+      { href: "/bi", code: "BI", label: "BI Analyst", hint: "A private analyst over your own data" },
     ],
   },
   {

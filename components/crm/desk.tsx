@@ -152,7 +152,7 @@ export function CrmDesk() {
           <Stat
             label="SLA breaches"
             value={<span className={`font-mono tabular-nums ${metrics.capacity.filter((row) => row.slaHealth === "breach").length ? "text-down" : "text-up"}`}>{metrics.capacity.filter((row) => row.slaHealth === "breach").length}</span>}
-            sub={`${seats.filter((seat) => seat.kind === "agent").length} agents on the book`}
+            sub={`${seats.filter((seat) => seat.kind === "agent").length} agents on the roster`}
           />
         </StatStrip>
 

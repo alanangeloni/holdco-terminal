@@ -108,7 +108,7 @@ export function CorporateStructureDesk(props: StructureDeskProps) {
         kicker="Corporate"
         title="Corporate structure"
         job="Who owns whom, and what reaches the top."
-        lede="A multi-tier ownership record over the same companies the book already carries. Nothing here changes a company's own figures; it decides what share of them reaches the apex."
+        lede="A multi-tier ownership record over the same companies the terminal already carries. Nothing here changes a company's own figures; it decides what share of them reaches the apex."
         meta={
           <>
             <span className="text-amber">{scope === "holdco" ? "HOLDCO" : "YOUR COMPANY"}</span>

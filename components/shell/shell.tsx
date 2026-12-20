@@ -57,7 +57,7 @@ function useHoldcoStyle() {
  * carries the telemetry bar, the Lock-In overlay, and the keyboard sheet.
  *
  * Everything that needs the session's own readings comes from `HudProvider`,
- * mounted here once, so the header, the war room and Lock-In all read the same
+ * mounted here once, so the header, the executive desk and Lock-In all read the same
  * payload the server settled for this principal.
  */
 export function Shell({ children, scope }: { children: React.ReactNode; scope: ScopeValue }) {
@@ -172,7 +172,7 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
         </div>
         <div className="ml-2 hidden min-w-0 flex-1 overflow-hidden md:block">
           {pathname === "/" ? (
-            // The Command war room carries its own richer feed; one ribbon, not two.
+            // The executive desk carries its own richer feed; one ribbon, not two.
             <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
               <StatusPip tone="up" live label="Close loaded" />
               <span className="tracking-[0.18em] uppercase">Executive desk</span>
@@ -261,7 +261,7 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
           <span className="truncate">{book.activity[0]?.message ?? "No activity yet."}</span>
         </button>
         <span className="hidden shrink-0 items-center gap-3 sm:flex">
-          <Classification>{holdcoWide ? "holdco-wide" : "company scope"}</Classification>
+          <Classification>{holdcoWide ? "HOLDCO-WIDE" : "company scope"}</Classification>
           <span className="font-mono">{alerts.length} alerts</span>
           <Classification>close {book.asOf}</Classification>
         </span>
@@ -269,7 +269,7 @@ function ShellFrame({ children, scope }: { children: React.ReactNode; scope: Sco
           type="button"
           className="shrink-0 font-mono tracking-wider uppercase hover:text-amber"
           onClick={() => {
-            if (window.confirm("Reset the book to the seeded September close? Local edits will be replaced.")) reset()
+            if (window.confirm("Reset the portfolio to the seeded September close? Local edits will be replaced.")) reset()
           }}
         >
           Reset book

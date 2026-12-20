@@ -168,7 +168,7 @@ export function OperatingDrawer({
             ) : null}
 
             {method === "round" ? (
-              <Field label="Last post-money ($)" value={postMoney} onChange={setPostMoney} hint="On a 100% basis. The owner's share is applied after." />
+              <Field label="Last post-money ($)" value={postMoney} onChange={setPostMoney} hint="On a 100% basis. HoldCo's share is applied after." />
             ) : null}
 
             {method === "manual" ? <Field label="Manual mark ($)" value={manualMark} onChange={setManualMark} hint="Equity value on a 100% basis." /> : null}

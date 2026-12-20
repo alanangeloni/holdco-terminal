@@ -8,6 +8,7 @@ import {
   agentsOnline,
   feedFor,
   healthFor,
+  holdcoNavFor,
   humansOnline,
   nodesFor,
   pulseFor,
@@ -85,6 +86,32 @@ export async function buildHudPayload(principal: Principal, options: { operator?
   ])
   const ops = sliceOf(tasks, actors)
 
+  /**
+   * Total HoldCo NAV, from the portfolio's own mark-to-market series.
+   *
+   * Only a holdco-wide session reads it, and only through the same repository the
+   * portfolio desk uses, so the top bar and the desk can never print two different
+   * totals. A read that fails leaves the reading `null` rather than falling back to
+   * book equity: an unread mark is not a mark.
+   */
+  const pulse = pulseFor(book, wide ? null : scope)
+  if (wide) {
+    try {
+      const { ensureInvestmentsSeed } = await import("@/lib/investments/seed")
+      const { listSnapshots } = await import("@/lib/investments/repo")
+      await ensureInvestmentsSeed()
+      const snapshots = await listSnapshots(principal)
+      const nav = holdcoNavFor(snapshots.map((row) => ({ date: row.date, navCents: row.navCents })))
+      if (nav) {
+        pulse.holdcoNav = nav.navCents
+        pulse.holdcoNavDelta = nav.deltaPct
+      }
+    } catch {
+      pulse.holdcoNav = null
+      pulse.holdcoNavDelta = null
+    }
+  }
+
   const cleared = new Set(Object.keys(options.operator?.cleared ?? {}))
   const priorities = buildPriorities({
     book,
@@ -101,7 +128,7 @@ export async function buildHudPayload(principal: Principal, options: { operator?
     holdcoWide: wide,
     scope,
     health: healthFor({ book, ops, scope: wide ? null : scope, holdcoWide: wide, today }),
-    pulse: pulseFor(book, wide ? null : scope),
+    pulse,
     nodes: nodesFor({ book, ops, scope: wide ? null : scope, holdcoWide: wide, today }),
     priorities,
     feed: feedFor({

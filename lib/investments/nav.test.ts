@@ -295,7 +295,7 @@ describe("the roll-up", () => {
   it("counts T+0 and T+1 as liquid and covers debt with them", () => {
     const result = rollUp(basePortfolio({ cash: [cash], liabilities: [liability] }), { ownershipFor: () => 8_000 })
     expect(result.liquidCents).toBe(1_000_000_00)
-    expect(result.liquidNetWorthCents).toBe(1_000_000_00 - 1_500_000_00)
+    expect(result.liquidAssetsNetOfDebtCents).toBe(1_000_000_00 - 1_500_000_00)
     expect(result.liquidCoverBps).toBe(Math.round((1_000_000_00 / 1_500_000_00) * 10_000))
   })
 

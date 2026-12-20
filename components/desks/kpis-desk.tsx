@@ -71,7 +71,7 @@ export function KpisDesk() {
           <TermTable
             rows={board}
             getKey={(row) => row.kpi.id}
-            empty="No KPIs on the book yet."
+            empty="No KPIs on the register yet."
             dense
             maxHeight={520}
             exportName="kpi-definitions"

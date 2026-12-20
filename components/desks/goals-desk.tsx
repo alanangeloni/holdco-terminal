@@ -50,7 +50,7 @@ export function GoalsDesk() {
         title="Goals"
         job="What each company is trying to do this quarter, and the work behind it."
         actions={<EditButton collection="objectives" size="sm" variant="outline" label="New goal" onClick={() => setSheet({ record: null })} />}
-        lede="An objective carries its key results. The work that serves it is the book's own work list, so a goal shows the tasks actually open behind it."
+        lede="An objective carries its key results. The work that serves it is the terminal's own work list, so a goal shows the tasks actually open behind it."
         meta={
           <>
             <span>{objectives.length} objectives</span>
@@ -63,7 +63,7 @@ export function GoalsDesk() {
       />
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
-          <Stat label="Objectives" value={String(objectives.length)} sub="across the book" />
+          <Stat label="Objectives" value={String(objectives.length)} sub="across the portfolio" />
           <Stat label="Average progress" value={<span className="font-mono">{pct(average)}</span>} sub="every objective" />
           <Stat label="At halfway" value={String(onTrack.length)} sub="50% or better" />
           <Stat label="Behind" value={<span className={objectives.length - onTrack.length ? "font-mono text-amber" : "font-mono"}>{objectives.length - onTrack.length}</span>} sub="inside 50%" />

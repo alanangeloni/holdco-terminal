@@ -26,7 +26,7 @@ function OnePager({ idea }: { idea: Idea }) {
         </a>
       ) : null}
       {idea.stage === "greenlit" ? (
-        <div className="mt-1 font-mono text-[10px] text-amber uppercase">Permission to build. Not an operating company.</div>
+        <div className="mt-1 font-mono text-[10px] text-amber uppercase">Approved to build. Not yet an operating company.</div>
       ) : null}
     </div>
   )
@@ -43,29 +43,29 @@ export function OriginationDesk() {
   return (
     <div>
       <PageHead
-        kicker="Origination"
-        title="Ideas"
-        job="Keep the ideas that are not companies yet."
-        lede="A shelf for niche scouting and one-pagers. Research until you say go. Greenlit is permission to build, not an operating company. Passed and parked ideas stay here."
+        kicker="New Venture Pipeline"
+        title="New Venture Pipeline"
+        job="New-build concepts that are not companies yet."
+        lede="One register for niche research and one-pagers. Research until you approve a build. Greenlit is approval to build, not an operating company. Declined and deferred concepts stay here."
         meta={
           <>
-            <span>{ideas.length} ideas on the shelf</span>
+            <span>{ideas.length} concepts on the register</span>
             <span>·</span>
             <span>{ideas.filter((idea) => idea.stage === "greenlit").length} greenlit</span>
             <span>·</span>
             <span>{ideas.filter((idea) => idea.stage === "research").length} in research</span>
           </>
         }
-        actions={<Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>New idea</Button>}
+        actions={<Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>New concept</Button>}
       />
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
           <Stat label="Research" value={String(ideas.filter((idea) => idea.stage === "research").length)} sub="still being read" />
-          <Stat label="Greenlit" value={String(ideas.filter((idea) => idea.stage === "greenlit").length)} sub="permission to build" />
-          <Stat label="Weak" value={String(ideas.filter((idea) => idea.stage === "weak").length)} sub="passed for now" />
-          <Stat label="Parked" value={String(ideas.filter((idea) => idea.stage === "parked").length)} sub="kept on the shelf" />
+          <Stat label="Greenlit" value={String(ideas.filter((idea) => idea.stage === "greenlit").length)} sub="approved to build" />
+          <Stat label="Weak" value={String(ideas.filter((idea) => idea.stage === "weak").length)} sub="declined for now" />
+          <Stat label="Parked" value={String(ideas.filter((idea) => idea.stage === "parked").length)} sub="deferred, kept on the register" />
           <Stat label="With a link" value={String(ideas.filter((idea) => idea.link.trim()).length)} sub="one-pager attached" />
-          <Stat label="Shelf" value={String(ideas.length)} sub="nothing is deleted" />
+          <Stat label="Register" value={String(ideas.length)} sub="nothing is deleted" />
         </StatStrip>
         <Panel title="In play" sub="Research first, then greenlit. Each row keeps its own one-pager." bodyClassName="p-0">
           <TermTable
@@ -90,16 +90,16 @@ export function OriginationDesk() {
             ]}
           />
         </Panel>
-        <Panel title="Passed or waiting" sub="Declined and parked ideas keep their kill reason so the argument does not repeat." bodyClassName="p-0">
+        <Panel title="Declined or Deferred" sub="Declined and deferred concepts keep their reason so the case is not re-opened without new information." bodyClassName="p-0">
           <TermTable
             rows={waiting}
-            empty="Nothing passed or parked."
+            empty="Nothing declined or deferred."
             getKey={(row) => row.id}
             columns={[
               { key: "name", header: "Idea", render: (row) => row.name },
               { key: "stage", header: "Stage", render: (row) => <Tag tone={row.stage === "weak" ? "down" : "warn"}>{STAGE_LABEL[row.stage]}</Tag> },
               { key: "pager", header: "One-pager", render: (row) => row.summary },
-              { key: "kill", header: "Kill reason", render: (row) => <span className="block max-w-[20rem] truncate text-muted-foreground">{row.killReason || "—"}</span> },
+              { key: "kill", header: "Reason", render: (row) => <span className="block max-w-[20rem] truncate text-muted-foreground">{row.killReason || "—"}</span> },
               {
                 key: "act",
                 header: "",

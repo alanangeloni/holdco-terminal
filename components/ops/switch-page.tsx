@@ -58,7 +58,7 @@ export function SwitchPage() {
                     ))}
                   </span>
                 ) : (
-                  <span className="font-mono text-[10px] text-muted-foreground">every company in the book</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">every company in the portfolio</span>
                 )}
               </>
             ) : (
@@ -171,7 +171,7 @@ export function SwitchPage() {
             </thead>
             <tbody>
               {[
-                ["Holdco owner / admin", "Every company", "Command, treasury, capital, owner's math, board pack", "Indexes the whole book"],
+                ["Holdco owner / admin", "Every company", "Command, treasury, capital, owner earnings, board pack", "Indexes the whole portfolio"],
                 ["Company member", "Only their list", "Hidden — the page answers 403", "Narrowed to their companies"],
                 ["Agent", "Same rule, per token", "Hidden — the API answers 403", "API reads are narrowed the same way"],
               ].map(([roleLabel, companies, desks, search]) => (

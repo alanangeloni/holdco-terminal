@@ -26,11 +26,11 @@ this PR does not fix.
 | `/companies/[id]` | 13-tab cockpit per company | The tabs are the best part of the app |
 | `/corporate` | Officers, cap table, filings, risk matrix | Clear |
 | `/customers` | Aging, invoices, customers | Clear, but see the duplication below |
-| `/demand` | Customer's math, close memo, decisions | Overlapped Scorecard and Capital |
+| `/demand` | Customer Concentration & Retention, close memo, decisions | Overlapped Scorecard and Capital |
 | `/financials` | Statements, monthly table, budget comparison | The best-built desk in the app |
 | `/holdings` | Holdco tree, all companies, ownership | Clear |
 | `/holdings/[id]` | Holdco rollup with full/weighted toggle | Clear |
-| `/ideas` | Origination pipeline | Under-built |
+| `/ideas` | New Venture Pipeline | Under-built |
 | `/operations/activity` | Global feed | Fine |
 | `/operations/collab` | Channels and posts | Fine |
 | `/operations/tasks` | Task board and list | Fine |
@@ -38,7 +38,7 @@ this PR does not fix.
 | `/operations/team` | Roster, roles, tokens | Fine |
 | `/operations/team/[id]` | One profile | Fine |
 | `/operations/who` | Unit board | The strongest of the command center |
-| `/owner` | Owner's math, covenants, cash tie, close checklist | Very dense, 11 panels |
+| `/owner` | Owner Earnings & Look-Through Returns, covenants, cash tie, close checklist | Very dense, 11 panels |
 | `/people` | People and agent register | Overlaps `/operations/team` |
 | `/reports` | Printable board pack | Good |
 | `/scorecard` | KPIs and objectives | The canonical KPI home |
@@ -70,8 +70,8 @@ These are the real ones, ranked by how often a reader hits them.
 ## 3. Confusing navigation
 
 1. **The old grouping was by data type, not by job.** "Picture", "Books",
-   "Market", "Firm", "Command center", "Record", "Look". A newcomer cannot guess
-   that Owner's math is under *Picture* and Treasury is under *Books*.
+   "Market", "Firm", "Operations", "Record", "Look". A newcomer cannot guess
+   that Owner Earnings is under *Picture* and Treasury is under *Books*.
 2. **28 flat entries in a single scroll**, with no sub-headings inside a group.
 3. **Two people desks** (`/people`, `/operations/team`) with no indication which
    one is authoritative.
@@ -140,7 +140,7 @@ What that told us:
    what it means or where its number comes from.
 10. **No budgets desk.** The budget columns exist on every statement and are only
     visible as a second column on the P&L.
-11. **No scenarios.** Two fixed stresses exist on Owner's math and nothing else.
+11. **No scenarios.** Two fixed stresses exist on Owner Earnings and nothing else.
 12. **No CRM pipeline desk.** Deals live inside the Revenue tab of one company.
 13. **No hiring tracker.** Open roles are a list of titles.
 14. **No recurring work.** The close checklist is a fixed four rows.
@@ -194,11 +194,11 @@ the palette and the breadcrumbs.
 | Group | What it answers | Desks |
 | --- | --- | --- |
 | **Command** | What changed, what needs me, what is due | Executive desk (`/`), Alerts, My week |
-| **Portfolio** | The companies as a portfolio | Holdings, Origination, Customer's math |
-| **Money** | The books and the next dollar | Statements, Treasury, Owner's math, Capital, Customers, Vendors, **Books** (reserved) |
+| **Portfolio** | The companies as a portfolio | Holdings, New Venture Pipeline, Customer Concentration & Retention |
+| **Money** | The books and the next dollar | Statements, Treasury, Owner Earnings, Capital, Customers, Vendors, **Books** (reserved) |
 | **Operations** | The work and the assets | Work, Assets, Audience |
 | **People & Agents** | Who is on the book and what they are on | Unit board, Tasks, Channels, Roster, Activity, Register, Scorecard |
-| **Corporate** | The record that survives the month | Corporate, Wiki, Board pack, **Ask the book** (reserved) |
+| **Corporate** | The record that survives the month | Corporate, Wiki, Board pack, **BI Analyst** (reserved) |
 | **Look** | The skin | Styles |
 
 Every route that existed before is still a page. Nothing was renamed or moved on
@@ -214,7 +214,7 @@ without touching the nav again:
 | Slot | Route | Group | Page-scope rule |
 | --- | --- | --- | --- |
 | Books | `/books` | Money | `holdco` — a rollup, walled off from company members |
-| Ask the book | `/bi` | Corporate | `company` — answers over the caller's own companies |
+| BI Analyst | `/bi` | Corporate | `company` — answers over the caller's own companies |
 
 Both pages say "in progress" and print no figures. Neither invents a number.
 
@@ -260,9 +260,11 @@ the reading, the ordering, and the wall.
 
 ### What the HUD does not do
 
-- It does not compute a new financial figure. Net worth is balance-sheet equity
-  straight off the consolidated statement; cash and net income come from the same
-  close; velocity is the same month-over-month the desks print.
+- It does not compute a new financial figure. Book equity is balance-sheet equity
+  straight off the consolidated statement; Total HoldCo NAV is the portfolio's own
+  persisted mark series, read through the same repository the portfolio desk uses;
+  cash and net income come from the same close; velocity is the same month-over-month
+  the desks print.
 - It does not score the business. The priority queue is desk telemetry: it counts
   work items and pays points for clearing them, and it never writes to a
   statement, a KPI, or a capital record.

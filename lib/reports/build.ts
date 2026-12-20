@@ -178,7 +178,7 @@ function riskList(facts: ReportFacts, subject: CompanyFacts, limit = 6): ReportB
   return {
     kind: "list",
     title: "Key risk factors and open alerts",
-    sub: "Every line is a record the book is carrying at this close, not a hypothetical.",
+    sub: "Every line is a record the portfolio is carrying at this close, not a hypothetical.",
     empty: "No alert is firing on this close.",
     items: alerts.slice(0, limit).map((alert) => ({
       label: alert.title,
@@ -361,8 +361,8 @@ function equityResearch(facts: ReportFacts, meta: ReportMeta): ReportPage[] {
             {
               kind: "list",
               title: "Watchlist entities outside the consolidation",
-              sub: "Companies the book tracks but does not roll up.",
-              empty: "Every company on the book is inside the consolidation.",
+              sub: "Companies the records track but do not roll up.",
+              empty: "Every company on the register is inside the consolidation.",
               items: facts.watchlist.map((company) => ({
                 label: company.name,
                 detail: `${company.industry} · ${fmtMoney(company.current?.revenue ?? 0)} revenue · ${fmtPct(company.current?.grossMargin ?? 0)} gross margin`,
@@ -406,13 +406,13 @@ function equityResearch(facts: ReportFacts, meta: ReportMeta): ReportPage[] {
                     cells: [row.name, fmtMoney(row.amount), fmtPct(row.share)],
                     tones: { 2: row.share > 0.3 ? "warn" : "neutral" },
                   }))
-                : [{ kind: "note", cells: ["No invoice on the book", "—", "—"] }],
+                : [{ kind: "note", cells: ["No invoice on the register", "—", "—"] }],
               note: "A share above 30% is flagged as concentration risk on the risk page.",
             },
             {
               kind: "table",
               title: "Product and service lines",
-              sub: "Revenue by line, with the retention and price the book records.",
+              sub: "Revenue by line, with the retention and price the records hold.",
               columns: [
                 { label: "Line", width: 200 },
                 { label: "Revenue", align: "right" },
@@ -423,7 +423,7 @@ function equityResearch(facts: ReportFacts, meta: ReportMeta): ReportPage[] {
                 ? subject.productLines.map((line) => ({
                     cells: [line.name, fmtMoney(line.revenue), line.retention === null ? "—" : fmtPct(line.retention), line.price === null ? "—" : fmtMoney(line.price, { cents: true })],
                   }))
-                : [{ kind: "note", cells: ["No product line on the book", "—", "—", "—"] }],
+                : [{ kind: "note", cells: ["No product line on the register", "—", "—", "—"] }],
             },
             costMixBars(subject),
             {
@@ -545,7 +545,7 @@ function boardPacket(facts: ReportFacts, meta: ReportMeta): ReportPage[] {
     thesisTitle: "Executive summary",
     thesis: [
       `This packet is generated from the live book at the ${meta.periodLabel} close and is intended for board and investor distribution. Every figure traces to the statements and registers the operating desks read.`,
-      facts.holdcoDescription ? reportText(facts.holdcoDescription) : `${subject.name} is an operating holding company with ${facts.companies.length} entities on the book.`,
+      facts.holdcoDescription ? reportText(facts.holdcoDescription) : `${subject.name} is an operating holding company with ${facts.companies.length} entities in the portfolio.`,
       `The board is asked to note the scorecard, confirm the cash and runway position, and decide the capital asks listed on page three.`,
     ],
   }
@@ -662,7 +662,7 @@ function boardPacket(facts: ReportFacts, meta: ReportMeta): ReportPage[] {
       {
         kind: "list",
         title: "Objectives and decisions needed",
-        sub: "Each objective with its owner and the progress the book records.",
+        sub: "Each objective with its owner and the progress the records hold.",
         empty: "No objective is on the register.",
         items: decisions.slice(0, 6).map((objective) => ({
           label: `${objective.company} · ${objective.title}`,
@@ -961,7 +961,7 @@ function eliminationsTable(facts: ReportFacts): TableBlock {
   return {
     kind: "table",
     title: "Consolidated eliminations summary",
-    sub: "Intercompany balances inside the scope, carried as the book carries them.",
+    sub: "Intercompany balances inside the scope, carried as the records hold them.",
     columns: [
       { label: "Line", width: 200 },
       { label: "Amount", align: "right" },
@@ -1040,8 +1040,8 @@ function taxPackage(facts: ReportFacts, meta: ReportMeta): ReportPage[] {
     thesisTitle: "Filing summary",
     thesis: [
       `This package is generated from the live book at the ${meta.periodLabel} close and is prepared for the CPA and the year-end file. It carries the annual income statement, the year-end balance sheet, retained earnings and owner earnings, expense by account, and the vendor summary.`,
-      `The window is the trailing twelve closed months the book holds through ${meta.periodLabel}. Where the entity has fewer than twelve months on the book, the window is those months and the count is stated above.`,
-      `Depreciation, maintenance capital, and owner earnings are the same figures the owner's math desk prints; nothing in this package is recomputed on a different basis.`,
+      `The window is the trailing twelve closed months the records hold through ${meta.periodLabel}. Where the entity has fewer than twelve months on the register, the window is those months and the count is stated above.`,
+      `Depreciation, maintenance capital, and owner earnings are the same figures the Owner Earnings desk prints; nothing in this package is recomputed on a different basis.`,
     ],
   }
 
@@ -1184,7 +1184,7 @@ function vendorSummary(facts: ReportFacts) {
 /* ------------------------------------------------------------------ */
 
 function coverPage(cover: CoverBlock, meta: ReportMeta): ReportPage {
-  // The recipient and cover note are part of the request, not the book, so they are
+  // The recipient and cover note are part of the request, not the records, so they are
   // carried on the cover itself and drawn under the subtitle — before any figure, so
   // a reader sees who the file was prepared for first.
   return {

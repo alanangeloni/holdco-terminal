@@ -118,6 +118,28 @@ describe("the workspace sub-tab strip respects both walls", () => {
       expect(text).not.toMatch(/scout/i)
     }
   })
+
+  it("gives the Portfolio strip all five portfolio desks for the owner", () => {
+    // The Portfolio strip is the one place a reader moves between the marked
+    // portfolio, the acquisition pipeline and the new-venture register. All five
+    // must be there, in reading order, for a holdco-wide owner.
+    const portfolio = FAMILIES.find((family) => family.id === "portfolio")!
+    expect(portfolio.tabs).toEqual(["/holdings", "/investments", "/deals", "/ideas", "/demand"])
+    const tabs = hrefs(familyTabs(portfolio, OWNER))
+    for (const href of ["/holdings", "/investments", "/deals", "/ideas", "/demand"]) {
+      expect(tabs, href).toContain(href)
+    }
+  })
+
+  it("keeps the holdco-only portfolio desks out of a company member's strip", () => {
+    // Every desk in the Portfolio strip — holdings, the marked portfolio, the
+    // acquisition pipeline, the new-venture register and customer concentration —
+    // is holdco-only, so a member's strip is empty rather than a row of walls. That
+    // is the wall working: the strip never offers a desk the page gate would refuse.
+    const portfolio = FAMILIES.find((family) => family.id === "portfolio")!
+    expect(hrefs(familyTabs(portfolio, MEMBER))).toEqual([])
+    expect(hrefs(familyTabs(portfolio, OWNER))).toHaveLength(5)
+  })
 })
 
 describe("the pinned desks", () => {

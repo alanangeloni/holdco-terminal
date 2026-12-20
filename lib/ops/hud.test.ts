@@ -87,7 +87,11 @@ describe("the HUD payload over HTTP", () => {
     const owner = (await (await hudGet(await sessionRequest(SEED_ACTOR_IDS.owner))).json()) as HudPayload
     const member = (await (await hudGet(await sessionRequest(SEED_ACTOR_IDS.northglassLead))).json()) as HudPayload
     expect(member.pulse.cash).toBeLessThan(owner.pulse.cash)
-    expect(member.pulse.netWorth).toBeLessThan(owner.pulse.netWorth)
+    expect(member.pulse.bookEquity).toBeLessThan(owner.pulse.bookEquity)
+    // Total HoldCo NAV is a holdco reading: the owner gets the marked total, and a
+    // company member gets none at all rather than a share of one.
+    expect(owner.pulse.holdcoNav).toBeGreaterThan(0)
+    expect(member.pulse.holdcoNav).toBeNull()
   })
 
   it("settles a member's health on the server, from their own company only", async () => {

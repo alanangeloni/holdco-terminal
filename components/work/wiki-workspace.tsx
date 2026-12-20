@@ -103,7 +103,7 @@ export function WikiWorkspace({ companyId, embedded = false }: { companyId?: str
         <PageHead
           kicker="Corporate"
           title="Wiki"
-          job="Live block docs, so a memo reads the book instead of quoting it."
+          job="Live block docs, so a memo reads the ledger instead of quoting it."
           lede="Type / for a block. A KPI strip, a board slice and a metric badge all read the same data the desks do, which is why a memo here cannot go stale."
           meta={
             <>

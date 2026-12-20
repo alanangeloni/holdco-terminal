@@ -68,8 +68,8 @@ describe("the portfolio desk is holdco-only", () => {
     const entry = hits.find((hit) => hit.href === "/investments")
     expect(entry).toBeDefined()
     expect(entry?.label).toBe("Portfolio & NAV")
-    // The desk's own code travels in the haystack, so a search for `NW` finds it.
-    expect(entry?.haystack).toContain("nw")
+    // The desk's own code travels in the haystack, so a search for `NAV` finds it.
+    expect(entry?.haystack).toContain("nav")
     expect(hits.filter((hit) => hit.href === "/investments")).toHaveLength(1)
   })
 

@@ -16,7 +16,7 @@ import { useWorkspace } from "@/lib/ops/workspace-client"
 /**
  * God-Mode Lock-In.
  *
- * A full-bleed focus surface over the desk: pick the three needle-movers for the
+ * A full-bleed focus surface over the desk: pick the three priorities for the
  * session, run a timer, tick subtasks, and ship cards — each ship pays its points
  * into the same operator scoreboard the rest of the terminal reads, so the streak
  * and the weekly bar move here first.
@@ -255,7 +255,7 @@ export function LockInOverlay({ onExit }: { onExit: () => void }) {
       <div className="relative grid min-h-0 flex-1 gap-2 overflow-y-auto p-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:overflow-hidden">
         <section className="flex min-h-0 flex-col border border-border bg-card">
           <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-            <span className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Top three needle-movers</span>
+            <span className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Top 3 Priorities</span>
             <span className="font-mono text-[9px] text-muted-foreground">{sessionXp} pts this session</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -387,7 +387,7 @@ export function LockInOverlay({ onExit }: { onExit: () => void }) {
 
           <section className="flex min-h-0 flex-1 flex-col border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border px-2.5 py-1.5">
-              <span className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Pick your needle-movers</span>
+              <span className="font-mono text-[9px] tracking-[0.2em] text-amber uppercase">Select Top 3 Priorities</span>
               <span className="font-mono text-[9px] text-muted-foreground">{live.length} open</span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">

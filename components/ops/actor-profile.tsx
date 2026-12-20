@@ -164,14 +164,14 @@ export function ActorProfile({ actorId }: { actorId: string }) {
                     </div>
                   ))}
                   <p className="pt-1 font-mono text-[9.5px] text-muted-foreground">
-                    Holdco rollups, treasury, capital, owner&apos;s math, the board pack and other companies stay hidden.
+                    Holdco rollups, treasury, capital, owner earnings, the board pack and other companies stay hidden.
                   </p>
                 </div>
               )
             ) : (
               <div className="grid gap-1 text-xs">
                 <div className="flex items-center justify-between">
-                  <span>Every company in the book</span>
+                  <span>Every company in the portfolio</span>
                   <Tag tone="accent">holdco wide</Tag>
                 </div>
                 <p className="font-mono text-[9.5px] text-muted-foreground">Owners and admins see the rollups, the capital desk, and the board pack.</p>

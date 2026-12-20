@@ -34,7 +34,7 @@ export function Lattice({ snap }: { snap: Snapshot }) {
     { label: "AP", value: <Num value={snap.ap} />, hint: "Accounts payable at the close." },
   ]
   const book: Cell[] = [
-    { label: "SESS", value: <Num value={snap.sessions} kind="num" />, hint: "Site sessions across the book." },
+    { label: "SESS", value: <Num value={snap.sessions} kind="num" />, hint: "Site sessions across the portfolio." },
     { label: "CONV", value: <span className="font-mono tabular-nums">{pct(snap.convRate)}</span>, hint: "Goal conversions divided by sessions." },
     { label: "FOLLOWERS", value: <Num value={snap.followers} kind="num" />, hint: "Followers counted across every platform." },
     { label: "BOOK", value: <Num value={snap.book} />, hint: "Book value of the assets on the register." },

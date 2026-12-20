@@ -163,7 +163,7 @@ export function HoldingsDesk() {
           <Stat label="Companies" value={String(book.companies.length)} sub={`${book.companies.filter((company) => !company.holdcoId).length} standalone`} />
           <Stat label="Revenue" value={<span className="font-mono tabular-nums">{money(revenue)}</span>} sub="this close" />
           <Stat label="Net income" value={<span className="font-mono tabular-nums">{money(net)}</span>} sub={`${pct(revenue ? net / revenue : 0)} margin`} />
-          <Stat label="Alerts" value={String(deriveAlerts(book, todayISO()).length)} sub="across the book" />
+          <Stat label="Alerts" value={String(deriveAlerts(book, todayISO()).length)} sub="across the portfolio" />
           <Stat label="Needs fixing" value={String(book.companies.filter((company) => company.health === "fix" || company.health === "stop").length)} sub="fix or stop" />
           <Stat label="Book value" value={<span className="font-mono tabular-nums">{money(book.assets.reduce((sum, asset) => sum + asset.bookValue, 0))}</span>} sub="assets on the register" />
         </StatStrip>
@@ -223,7 +223,7 @@ export function HoldingsDesk() {
                   onClick={() =>
                     setConfirm({
                       title: `Remove ${holdco.name}?`,
-                      body: "Subsidiaries stay in the book as standalone companies.",
+                      body: "Subsidiaries stay on the register as standalone companies.",
                       run: () => removeHoldco(holdco.id),
                     })
                   }
@@ -266,7 +266,7 @@ export function HoldingsDesk() {
                   note: HEALTH_LABEL[company.health],
                 }))
                 .sort((left, right) => right.value - left.value)}
-              empty="No revenue on the book yet."
+              empty="No revenue on the close yet."
             />
           </Panel>
           <Panel title="Ownership" sub="A company can sit under another company, not only under the holdco." bodyClassName="p-0">
@@ -287,7 +287,7 @@ export function HoldingsDesk() {
             />
           </Panel>
         </div>
-        <Panel title="All companies" sub="Every company in the book, filtered by the health tier above." bodyClassName="p-0">
+        <Panel title="All companies" sub="Every company in the portfolio, filtered by the health tier above." bodyClassName="p-0">
           <TermTable
             rows={listed}
             getKey={(row) => row.id}

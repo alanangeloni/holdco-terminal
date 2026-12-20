@@ -231,7 +231,7 @@ function ChartSkeleton() {
 export interface ChartFrameProps {
   title?: ReactNode
   sub?: ReactNode
-  /** A three-letter code shown before the title, in the War Room's voice. */
+  /** A three-letter code shown before the title, in the terminal's own voice. */
   code?: string
   /** The current reading, already formatted. */
   value?: ReactNode

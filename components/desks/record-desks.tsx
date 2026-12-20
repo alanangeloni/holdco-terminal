@@ -629,7 +629,7 @@ export function HoldcoDesk({ id }: { id: string }) {
     book.asOf,
   ).map((row) => ({ period: row.period, ...row.values }) as Record<string, string | number>)
   if (!holdco) {
-    return <div className="p-6 text-sm text-muted-foreground">That holding company is not in the book.</div>
+    return <div className="p-6 text-sm text-muted-foreground">That holding company is not on the register.</div>
   }
   const assetBook = Object.entries(
     book.assets

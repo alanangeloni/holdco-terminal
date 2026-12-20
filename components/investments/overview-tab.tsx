@@ -104,10 +104,10 @@ export function OverviewTab({
           hint="HoldCo debt only. An operating company's debt is netted out inside its mark."
         />
         <KpiCard
-          label="Liquid Net Worth"
-          value={compactDollars(roll.liquidNetWorthCents)}
+          label="Liquid Assets, Net of HoldCo Debt"
+          value={compactDollars(roll.liquidAssetsNetOfDebtCents)}
           sub={`${dollars(roll.liquidCents)} T+0 / T+1 · ${dollars(roll.debtCents)} debt`}
-          hint="What the holdco could raise by tomorrow, less every liability."
+          hint="What the holdco could raise by tomorrow, less every HoldCo liability."
           onClick={() => onSleeve("cash")}
         />
         <KpiCard
@@ -123,7 +123,7 @@ export function OverviewTab({
 
       <div className="grid gap-2 xl:grid-cols-[1.65fr_1fr]">
         <Panel
-          title="Net worth — total value"
+          title="Total HoldCo NAV · mark-to-market"
           sub={`${data.series.length} persisted snapshots. Every point is a recorded mark-to-market, never a simulated walk.`}
           action={
             <Button size="xs" variant="outline" onClick={onRecord} disabled={recording}>
@@ -267,7 +267,7 @@ export function OverviewTab({
             <Tag tone={concentration.hhi > 2_500 ? "warn" : "neutral"}>{concentration.hhi > 2_500 ? "Concentrated" : "Diversified"}</Tag>
           </div>
           <p className="mt-1 text-[10.5px] text-muted-foreground">
-            A higher score means fewer positions carry more of the book. Below 1,500 is broadly diversified; above 2,500 is concentrated.
+            A higher score means fewer positions carry more of the portfolio. Below 1,500 is broadly diversified; above 2,500 is concentrated.
           </p>
           <div className="mt-2 flex flex-col gap-1">
             {concentration.top.map((position, index) => (

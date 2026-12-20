@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { cn } from "cn"
 import {
   TermBarList,
@@ -110,14 +110,43 @@ export function WarRoom() {
   }, [book, companies, snap.cash])
 
   /**
-   * Net worth, month by month: the equity line of the consolidated statement.
+   * Total HoldCo NAV, month by month, from the portfolio's own mark series.
    *
-   * The window the hero panel offers runs over every month the book holds, so this
-   * is built from the full period list rather than from the span the desk is
-   * currently showing — a reader who picks `5Y` should get five years, not five
-   * years of whatever the span toggle happened to leave in the series.
+   * In HoldCo scope this is the daily/weekly mark-to-market series the portfolio
+   * desk records, reduced to its last point in each month — the real Total HoldCo
+   * NAV, not consolidated operating-company book equity. In a single-company scope
+   * the panel falls back to that company's own shareholders' equity from the close,
+   * and says so in its title.
    */
-  const netWorth = useMemo(() => {
+  const [navSeries, setNavSeries] = useState<{ period: string; nav: number }[] | null>(null)
+  useEffect(() => {
+    // Only a holdco-wide session reads the marked series. The reading is selected
+    // by scope at render, so nothing has to be cleared here.
+    if (!holdcoWide) return
+    let cancelled = false
+    fetch("/api/investments/snapshots?timeframe=ALL", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`NAV series failed (${response.status})`)
+        return (await response.json()) as { series: { date: string; navCents: number }[] }
+      })
+      .then((body) => {
+        if (cancelled) return
+        const byMonth = new Map<string, { period: string; nav: number }>()
+        for (const point of body.series) {
+          byMonth.set(point.date.slice(0, 7), { period: point.date.slice(0, 7), nav: point.navCents / 100 })
+        }
+        setNavSeries([...byMonth.values()].sort((a, b) => a.period.localeCompare(b.period)))
+      })
+      .catch(() => {
+        if (!cancelled) setNavSeries([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [holdcoWide])
+
+  /** Shareholders' equity, month by month: the equity line of the consolidated statement. */
+  const bookEquity = useMemo(() => {
     const periods = [...new Set(book.statements.map((statement) => statement.period))]
       .filter((period) => period <= book.asOf)
       .sort()
@@ -126,6 +155,10 @@ export function WarRoom() {
       return statement ? [{ period, equity: statement.equity }] : []
     })
   }, [book, companies])
+
+  /** The hero series for the scope: marked NAV for HoldCo, book equity for one company. */
+  const equitySeries = holdcoWide ? navSeries ?? [] : bookEquity
+  const equityKey = holdcoWide ? "nav" : "equity"
 
   /** The balance-sheet split the allocation ring draws: what the assets are made of. */
   const balance = useMemo(() => {
@@ -192,11 +225,11 @@ export function WarRoom() {
             <h1 className="mt-0.5 font-mono text-lg font-medium tracking-[0.08em] uppercase">Command</h1>
             <p className="max-w-3xl text-xs text-muted-foreground">
               {holdcoWide
-                ? "Consolidated picture across every company in the book. Subsidiary math rolls up at 100%."
-                : "Your companies only. The wall hides the rest of the holding company, and every figure here is drawn from your own books."}
+                ? "Consolidated picture across every operating company in the portfolio. Subsidiary figures roll up at 100%."
+                : "Your companies only. The wall hides the rest of the holding company, and every figure here is drawn from your own records."}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-muted-foreground">
-              <span>{companies.length} units</span>
+              <span>{companies.length} companies</span>
               <span className="text-border">/</span>
               <span className={highAlerts ? "text-down" : ""}>{highAlerts} elevated</span>
               <span className="text-border">/</span>
@@ -339,27 +372,51 @@ export function WarRoom() {
         <Lattice snap={snap} />
 
         <div className="grid gap-2 xl:grid-cols-[1.35fr_1fr]">
-          <OpsPanel code="NAV" title="Net worth · total value" sub="Closing equity across the book, month by month. The window is yours to pick." power>
+          <OpsPanel
+            code="NAV"
+            title={holdcoWide ? "Total HoldCo NAV · mark-to-market" : "Shareholders' Equity"}
+            sub={
+              holdcoWide
+                ? "Every sleeve at the holdco's own share, marked to market, month by month. The window is yours to pick."
+                : "This company's own shareholders' equity from the close, month by month. The window is yours to pick."
+            }
+            power
+          >
             <HeroChartPanel
-              data={netWorth}
-              dataKey="equity"
-              name="Equity"
-              series={[{ key: "equity", name: "Equity", color: palette[0] }]}
-              title="Net worth"
+              data={equitySeries}
+              dataKey={equityKey}
+              name={holdcoWide ? "Total HoldCo NAV" : "Shareholders' Equity"}
+              series={[{ key: equityKey, name: holdcoWide ? "Total HoldCo NAV" : "Shareholders' Equity", color: palette[0] }]}
+              title={holdcoWide ? "Total HoldCo NAV" : "Shareholders' Equity"}
               code="NAV"
               asOf={book.asOf}
               initialTimeframe="1Y"
-              exportName="war-room-net-worth"
-              emptyLabel="No closed month to value yet."
+              exportName="holdco-nav"
+              emptyLabel={holdcoWide ? "No recorded mark to value yet." : "No closed month to value yet."}
               sub={undefined}
             >
               {(points) => (
-                <TermArea data={points} dataKey="equity" name="Equity" height="h-44" autoDirectionColor endLabels={false} />
+                <TermArea
+                  data={points}
+                  dataKey={equityKey}
+                  name={holdcoWide ? "Total HoldCo NAV" : "Shareholders' Equity"}
+                  height="h-44"
+                  autoDirectionColor
+                  endLabels={false}
+                />
               )}
             </HeroChartPanel>
           </OpsPanel>
 
-          <OpsPanel code="ALLOC" title="Allocation · asset class" sub="What the book is made of at this close.">
+          <OpsPanel
+            code="ALLOC"
+            title={holdcoWide ? "Consolidated Asset Composition" : "Asset Composition"}
+            sub={
+              holdcoWide
+                ? "What the consolidated balance sheet is made of at this close. Not the portfolio sleeve allocation."
+                : "What this company's balance sheet is made of at this close."
+            }
+          >
             <TermDonut
               slices={allocationSlices([
                 { label: "Cash", value: Math.max(0, balance.cash) },
@@ -377,7 +434,7 @@ export function WarRoom() {
         </div>
 
         <div className="grid gap-2 xl:grid-cols-[1.35fr_1fr]">
-          <OpsPanel code="CF" title="Cash flow · this close" sub="Opening cash, the three activities, and where the balance landed.">
+          <OpsPanel code="CF" title="Cash Flow · Closed Month" sub="Opening cash, the three activities, and where the balance landed.">
             {cashFlow ? (
               <>
                 <TermSankey
@@ -424,7 +481,7 @@ export function WarRoom() {
                     value: last ? formatValue(last.revenue, "money") : undefined,
                     delta: last && prior ? deltaOf(last.revenue, prior.revenue) : null,
                     deltaNote: "revenue vs the prior month",
-                    exportName: "war-room-revenue-net-income",
+                    exportName: "command-revenue-net-income",
                   }}
                 />
               )
@@ -445,7 +502,7 @@ export function WarRoom() {
                     value: last ? formatValue(last.cash, "money") : undefined,
                     delta: last && prior ? deltaOf(last.cash, prior.cash) : null,
                     deltaNote: "cash vs the prior month",
-                    exportName: "war-room-cash",
+                    exportName: "command-cash",
                   }}
                 />
               )
@@ -458,7 +515,7 @@ export function WarRoom() {
                 { key: "Actual", name: "Actual", color: palette[0] },
                 { key: "Budget", name: "Budget", color: palette[2] },
               ]}
-              frame={{ exportName: "war-room-revenue-versus-budget", delta: null }}
+              frame={{ exportName: "command-revenue-versus-budget", delta: null }}
             />
           </OpsPanel>
           <OpsPanel code="COST" title="Cost mix" sub="Every dollar of cost, stacked to total cost.">
@@ -471,11 +528,11 @@ export function WarRoom() {
                 { key: "G&A", name: "G&A", color: palette[5] },
                 { key: "Other", name: "Other", color: palette[6] },
               ]}
-              frame={{ exportName: "war-room-cost-mix" }}
+              frame={{ exportName: "command-cost-mix" }}
             />
           </OpsPanel>
           <OpsPanel code="MIX" title="Revenue by company">
-            <TermHBar data={contribution} frame={{ exportName: "war-room-revenue-by-company" }} />
+            <TermHBar data={contribution} frame={{ exportName: "command-revenue-by-company" }} />
           </OpsPanel>
           <OpsPanel
             code="ALR"
@@ -525,7 +582,7 @@ export function WarRoom() {
           ) : null}
           <OpsPanel
             code="WRK"
-            title="Who is on what"
+            title="Workload by Person & Agent"
             action={<OpsLink href="/operations/who">Board</OpsLink>}
           >
             {doing.length === 0 ? <p className="px-1 py-3 text-[11px] text-muted-foreground">Nothing is in progress.</p> : null}
@@ -544,12 +601,12 @@ export function WarRoom() {
           </OpsPanel>
         </div>
 
-        <OpsPanel code="CLOSE" title="Latest month, by unit" bodyClassName="p-0" power>
+        <OpsPanel code="CLOSE" title="Latest Month, by Company" bodyClassName="p-0" power>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="text-[9.5px] tracking-[0.1em] text-amber uppercase">
-                  {["Unit", "Status", "Revenue", "Margin", "Net", "Return", "12M"].map((header, index) => (
+                  {["Company", "Status", "Revenue", "Margin", "Net", "Return", "12M"].map((header, index) => (
                     <th
                       key={header}
                       className={`border-b border-border bg-card px-2 py-1.5 font-medium whitespace-nowrap ${index >= 2 && index <= 5 ? "text-right" : "text-left"}`}

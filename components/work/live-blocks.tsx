@@ -22,7 +22,7 @@ import { TASK_STATUS_LABEL, type Task } from "@/lib/ops/types"
  */
 
 export function LiveKpiStrip({ block, payload }: { block: KpiBlock; payload: WorkspacePayload | null }) {
-  if (!payload) return <Placeholder label="KPI strip" note="Reading the book…" />
+  if (!payload) return <Placeholder label="KPI strip" note="Reading the portfolio…" />
   const company = block.companyId ? payload.companies.find((entry) => entry.id === block.companyId) : null
   const metrics = block.companyId
     ? metricsForCompany(payload, block.companyId)
@@ -52,7 +52,7 @@ export function LiveKpiStrip({ block, payload }: { block: KpiBlock; payload: Wor
 }
 
 export function LiveMetricBadge({ block, payload }: { block: MetricBlock; payload: WorkspacePayload | null }) {
-  if (!payload) return <Placeholder label="Metric" note="Reading the book…" inline />
+  if (!payload) return <Placeholder label="Metric" note="Reading the portfolio…" inline />
   const metric = (block.companyId ? metricsForCompany(payload, block.companyId) : payload.metrics).find((entry) => entry.id === block.metric) ?? payload.metrics[0]
   const company = block.companyId ? payload.companies.find((entry) => entry.id === block.companyId) : null
   if (!metric) return <Placeholder label="Metric" note="No figure in scope" inline />

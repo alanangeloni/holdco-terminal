@@ -23,7 +23,7 @@ export function CostAndAllocation({ actorId }: { actorId: string }) {
 
   if (!person) {
     return (
-      <Panel title="Cost & allocation" sub="From the book's economics register.">
+      <Panel title="Cost & allocation" sub="From the economics register.">
         <Empty>
           This identity has no linked economics record, so no cost is shown. Cost lives on{" "}
           <Link href="/people" className="underline hover:text-amber">
@@ -44,7 +44,7 @@ export function CostAndAllocation({ actorId }: { actorId: string }) {
   return (
     <Panel
       title="Cost & allocation"
-      sub={`The economics for this identity, held on the book record “${person.name}”.`}
+      sub={`The economics for this identity, held on the cost record “${person.name}”.`}
       action={
         <Link href="/people" className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase hover:text-amber">
           People economics
@@ -111,7 +111,7 @@ export function CostAndAllocation({ actorId }: { actorId: string }) {
       </div>
 
       <p className="mt-2 border-t border-border pt-1.5 font-mono text-[9.5px] text-muted-foreground">
-        Cost, allocation and home company are the book&rsquo;s; the identity above is the roster&rsquo;s.{" "}
+        Cost, allocation and home company are the register&rsquo;s; the identity above is the roster&rsquo;s.{" "}
         <Tag tone="neutral">link {person.actorId}</Tag>
       </p>
     </Panel>

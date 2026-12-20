@@ -21,11 +21,11 @@ import type { CapitalAsk, Company, Idea, Recommendation } from "@/lib/types"
 /**
  * The allocation cockpit.
  *
- * The desk that was already on `/capital`: every open ask side by side, the latest
- * call, and the log of kills and parks. It is kept here, under the new pool HUD and
- * simulator, because an ask is the thing the pool is actually arguing about — a
- * deployment decision arrives on this desk as a request for a specific amount of
- * money, and the cockpit is where it is decided.
+ * The desk that was already on `/capital`: every open request side by side, the
+ * current allocation decision, and the log of declined and deferred requests. It is
+ * kept here, under the pool HUD and simulator, because a request is the thing the
+ * pool is actually deciding — a deployment decision arrives on this desk as a request
+ * for a specific amount of capital, and the cockpit is where it is decided.
  *
  * The figures are the existing ones: dry powder from the capital settings, the asks
  * from the book, and the owner-earnings math from `lib/alloc`. Nothing here invents a
@@ -108,7 +108,7 @@ export function AskCockpit() {
     <div className="grid gap-2">
       <Panel
         title="Open asks"
-        sub={`${openRows.length} open · ${log.length} killed or parked · call dated ${capital.callDate || "—"}`}
+        sub={`${openRows.length} open · ${log.length} declined or deferred · decision dated ${capital.callDate || "—"}`}
         action={
           <Button
             size="sm"
@@ -129,13 +129,13 @@ export function AskCockpit() {
             value={String(openRows.filter((row) => row.recommendation === "do").length)}
             sub={`${openRows.filter((row) => row.recommendation === "dont").length} to decline`}
           />
-          <Stat label="Stealing focus" value={String(openRows.filter((row) => stealsPriority(row)).length)} sub="would displace #1" />
-          <Stat label="Killed or parked" value={String(log.length)} sub="kept on the record" />
+          <Stat label="Competing with Top Priority" value={String(openRows.filter((row) => stealsPriority(row)).length)} sub="would displace #1" />
+          <Stat label="Declined or Deferred" value={String(log.length)} sub="kept on the record" />
           <Stat label="#1 priority" value={priority?.name ?? "None"} sub="next dollar lands here" />
         </StatStrip>
       </Panel>
 
-      <Panel title="Can the next dollar cover the asks" sub="Dry powder against the open asks that want cash. A gauge reads at a glance; the table below is the detail.">
+      <Panel title="Deployable Capital vs. Open Requests" sub="Deployable capital against the open requests that want cash. A gauge reads at a glance; the table below is the detail.">
         {(() => {
           const wanted = openRows.filter((row) => row.kind === "cash" && row.cashAmount).reduce((sum, row) => sum + (row.cashAmount ?? 0), 0)
           const funded = capital.deployableCash
@@ -170,19 +170,19 @@ export function AskCockpit() {
         currency={book.holdcos[0]?.currency ?? "USD"}
         holdcoWide
         options={allocationOptions(book)}
-        title="Allocate the next dollar"
+        title="Capital Requests"
         limit={6}
-        sub="Every open ask side by side, with the owner-earnings math and the conviction read."
+        sub="Every open request side by side, with the owner-earnings math and the underwriting summary."
       />
 
       <div className="flex flex-wrap items-center gap-2">
         <OpsLink href="/">Executive desk</OpsLink>
         <span className="font-mono text-[9.5px] text-muted-foreground">
-          Kill, park, and double down write to the same ask record the tables below show.
+          Decline, defer, and double down write to the same request record the tables below show.
         </span>
       </div>
 
-      <Panel title="The call" sub="Dry powder, the #1 priority, and the sentence the whole desk is arguing about.">
+      <Panel title="Current Allocation Decision" sub="Deployable capital, the #1 priority, and the decision the desk is working to.">
         <section className="grid gap-3 md:grid-cols-[180px_240px_1fr_auto] md:items-end">
           <label className="grid gap-1">
             <span className="text-[10px] tracking-wider text-amber uppercase">Dry powder</span>
@@ -206,15 +206,15 @@ export function AskCockpit() {
           </label>
           <p className="text-[11px] text-muted-foreground">Available to buy or fund things. Operating cash stays on the treasury desk.</p>
           <Button size="sm" variant="outline" onClick={saveCall}>
-            Save call
+            Save decision
           </Button>
         </section>
       </Panel>
 
-      <Panel title="Latest call" sub="The call note is the sentence the whole desk is arguing about.">
+      <Panel title="Last Allocation Decision" sub="The decision note records the current allocation stance.">
         <div className="grid gap-2">
           <label className="grid max-w-xs gap-1">
-            <span className="text-[10px] tracking-wider text-amber uppercase">Call date</span>
+            <span className="text-[10px] tracking-wider text-amber uppercase">Decision date</span>
             <Input value={callDate} type="date" onChange={(event) => setCallDate(event.target.value)} className="h-8 font-mono text-xs" />
           </label>
           <Textarea value={callNote} onChange={(event) => setCallNote(event.target.value)} className="min-h-16 text-xs" />
@@ -234,7 +234,7 @@ export function AskCockpit() {
         </div>
       </Panel>
 
-      <Panel title={`Open asks · ${openRows.length}`} sub="Every open ask, with the recommendation, the why, and the cheaper alternative." bodyClassName="p-0">
+      <Panel title={`Open asks · ${openRows.length}`} sub="Every open request, with the recommendation, the rationale, and the cheaper alternative." bodyClassName="p-0">
         <TermTable
           rows={openRows}
           empty="No open asks."
@@ -262,7 +262,7 @@ export function AskCockpit() {
               render: (row) =>
                 stealsPriority(row) ? (
                   <div>
-                    <div className="font-mono text-[10px] text-down">STEALS #1</div>
+                    <div className="font-mono text-[10px] text-down">DISPLACES #1</div>
                     {row.focusNote ? <div className="text-muted-foreground">{row.focusNote}</div> : null}
                   </div>
                 ) : (
@@ -287,10 +287,10 @@ export function AskCockpit() {
         />
       </Panel>
 
-      <Panel title="Kills and parks" sub="Declined and parked asks stay here so the same argument does not come back twice." bodyClassName="p-0">
+      <Panel title="Declined & Deferred Requests" sub="Declined and deferred requests stay here so the same case is not re-opened without new information." bodyClassName="p-0">
         <TermTable
           rows={log}
-          empty="No kills or parks yet."
+          empty="No declined or deferred requests yet."
           getKey={(row) => row.id}
           dense
           columns={[

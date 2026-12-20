@@ -19,15 +19,15 @@ import type { Snapshot } from "@/lib/front-office/types"
 import { BackToBoard, formTone, SubScoreBars, TierLadder, tierTone } from "@/components/front-office/kit"
 
 /**
- * A player card.
+ * A performance card.
  *
- * The card is the whole reading of one seat: the OVR, the tier, the six sub-scores
+ * The card is the whole reading of one seat: the rating, the tier, the six sub-scores
  * with their weights, the badges, the points ledger split solo against agent, the
- * score over time, and the owner's scout read beside the telemetry rather than in
+ * score over time, and the owner's evaluation beside the telemetry rather than in
  * place of it.
  *
- * The scout override is the only write on this page. It posts to `/api/ratings/seat`,
- * which refuses a non-owner with the fixed `403`, and the computed OVR on the card is
+ * The owner override is the only write on this page. It posts to `/api/ratings/seat`,
+ * which refuses a non-owner with the fixed `403`, and the computed rating on the card is
  * never touched by it.
  */
 
@@ -61,7 +61,7 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
 
   const data = card.data
   const scout = data?.scout ?? null
-  const draftKey = scout ? `${scout.scoutOvr}:${scout.updatedAt}` : "none"
+  const draftKey = scout ? `${scout.updatedAt}:${scout.scoutOvr}` : "none"
   const activeDraft = draft && draft.key === draftKey ? draft : { key: draftKey, ovr: scout ? String(scout.scoutOvr) : "", note: scout?.note ?? "" }
   const scoutDraft = activeDraft.ovr
   const noteDraft = activeDraft.note
@@ -96,7 +96,7 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
   const submit = async () => {
     const value = Number(scoutDraft)
     if (!Number.isFinite(value) || value < 0 || value > 99) {
-      setError("A scout OVR is a whole number from 0 to 99.")
+      setError("A benchmark rating is a whole number from 0 to 99.")
       return
     }
     setBusy(true)
@@ -151,10 +151,10 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
   return (
     <div>
       <PageHead
-        kicker="Owner only · Player card"
+        kicker="Owner only · Performance card"
         title={subject.name}
         job={`${subject.role} · ${ROLE_PROFILE_LABEL[subject.profile]} profile · ${DEPARTMENT_LABEL[subject.department]}`}
-        lede="A reading off verified events, not a review. The scout override is the owner's own read, shown beside the telemetry and never in place of it."
+        lede="A reading off verified events, not a review. The owner override is the owner's own evaluation, shown beside the telemetry and never in place of it."
         meta={
           <>
             <span>{subject.kind === "agent" ? "Agent" : "Person"}</span>
@@ -172,14 +172,14 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
       <div className="grid gap-2 p-2 lg:p-3">
         <StatStrip>
           <Stat
-            label="Telemetry OVR"
+            label="Telemetry Rating"
             value={<span className="font-mono text-[18px] tabular-nums">{rating.ovr}</span>}
             sub={`${TIER_LABEL[rating.tier]} · ${TIER_BAND[rating.tier]}`}
             delta={data.history.move ? `${data.history.move.delta > 0 ? "+" : ""}${data.history.move.delta}` : undefined}
             deltaTone={data.history.move?.tone}
           />
           <Stat
-            label="Scout OVR"
+            label="Benchmark Rating"
             value={<span className="font-mono text-[18px] tabular-nums">{scout ? scout.scoutOvr : "—"}</span>}
             sub={scoutDelta === null ? "no override on file" : `${scoutDelta >= 0 ? "+" : ""}${scoutDelta} against telemetry`}
           />
@@ -190,10 +190,10 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
         </StatStrip>
 
         <div className="grid gap-2 xl:grid-cols-[1.15fr_1fr]">
-          <Panel title="The card" sub="Six role-weighted readings. The weight beside each one is its share of the OVR under this seat's profile.">
+          <Panel title="The Card" sub="Six role-weighted readings. The weight beside each one is its share of the rating under this seat's profile.">
             <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
               <div className="flex flex-col items-center justify-start gap-1 border border-border bg-background/40 px-2 py-3">
-                <span className="font-mono text-[9px] tracking-[0.18em] text-muted-foreground uppercase">OVR</span>
+                <span className="font-mono text-[9px] tracking-[0.18em] text-muted-foreground uppercase">Rating</span>
                 <span className="font-mono text-5xl leading-none tabular-nums text-amber">{rating.ovr}</span>
                 <Tag tone={tierTone(rating.tier)}>{TIER_LABEL[rating.tier]}</Tag>
                 {rating.provisional ? <Tag tone="neutral" title="Fewer than ten verified events">Provisional</Tag> : null}
@@ -213,23 +213,23 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
             </div>
           </Panel>
 
-          <Panel title="Scout override" sub="The owner's own read. Stored apart from the telemetry, shown beside it, and logged in the rating audit trail.">
+          <Panel title="Owner Override" sub="The owner's own read. Stored apart from the telemetry, shown beside it, and logged in the rating audit trail.">
             <div className="grid gap-2">
               <div className="grid grid-cols-[6rem_1fr] items-end gap-2">
                 <label className="grid gap-1">
-                  <span className="font-mono text-[9px] tracking-[0.12em] text-amber uppercase">Scout OVR</span>
+                  <span className="font-mono text-[9px] tracking-[0.12em] text-amber uppercase">Benchmark Rating</span>
                   <Input
                     value={scoutDraft}
                     onChange={(event) => setScoutDraft(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
                     className="h-8 font-mono text-xs tabular-nums"
                     inputMode="numeric"
                     placeholder="0–99"
-                    aria-label="Scout OVR"
+                    aria-label="Benchmark Rating"
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => void submit()} disabled={busy}>
-                    {scout ? "Update scout read" : "Set scout read"}
+                    {scout ? "Update evaluation" : "Set evaluation"}
                   </Button>
                   {scout ? (
                     <Button size="sm" variant="ghost" className="text-down" onClick={() => void clear()} disabled={busy}>
@@ -239,13 +239,13 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
                 </div>
               </div>
               <label className="grid gap-1">
-                <span className="font-mono text-[9px] tracking-[0.12em] text-amber uppercase">Scouting note</span>
+                <span className="font-mono text-[9px] tracking-[0.12em] text-amber uppercase">Evaluation Note</span>
                 <Textarea
                   value={noteDraft}
                   onChange={(event) => setNoteDraft(event.target.value)}
                   className="min-h-16 text-xs"
-                  placeholder="What the book does not show."
-                  aria-label="Scouting note"
+                  placeholder="What the telemetry does not show."
+                  aria-label="Evaluation note"
                 />
               </label>
               {error ? <p className="font-mono text-[10px] text-down">{error}</p> : null}
@@ -255,12 +255,12 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
                   <span className="tabular-nums">{rating.ovr}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                  <span className="text-muted-foreground">Scout</span>
+                  <span className="text-muted-foreground">Benchmark</span>
                   <span className="tabular-nums text-amber">{scout ? scout.scoutOvr : "not set"}</span>
                 </div>
                 {scout?.note ? <p className="text-[10.5px] text-muted-foreground">“{scout.note}”</p> : null}
                 <p className="font-mono text-[9px] text-muted-foreground">
-                  The telemetry OVR is never overwritten. Clearing the override leaves it exactly where it was.
+                  The telemetry rating is never overwritten. Clearing the override leaves it exactly where it was.
                 </p>
               </div>
             </div>
@@ -270,8 +270,8 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
         <div className="grid gap-2 xl:grid-cols-[1.2fr_1fr]">
           <ChartPanel
             title="Score over time"
-            code="OVR"
-            sub="Monthly snapshots, read off the events that had occurred by each close. The last point is the OVR on the card."
+            code="RATE"
+            sub="Monthly snapshots, read off the events that had occurred by each close. The last point is the rating on the card."
             value={<span className="font-mono tabular-nums">{rating.ovr}</span>}
             delta={data.history.move ? data.history.move.delta / 100 : null}
             deltaNote="vs prior close"
@@ -282,7 +282,7 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
                 <thead>
                   <tr className="text-amber">
                     <th className="border-b border-border px-2 py-1 text-left">Close</th>
-                    <th className="border-b border-border px-2 py-1 text-right">OVR</th>
+                    <th className="border-b border-border px-2 py-1 text-right">Rating</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -310,7 +310,7 @@ export function PlayerCard({ subjectId }: { subjectId: string }) {
             height="h-60"
           >
             {chart ? (
-              <svg viewBox={`0 0 ${chart.width} ${chart.height}`} className="h-full w-full" role="img" aria-label={`${subject.name} OVR over time`}>
+              <svg viewBox={`0 0 ${chart.width} ${chart.height}`} className="h-full w-full" role="img" aria-label={`${subject.name} rating over time`}>
                 {chart.ticks.map((tick) => (
                   <g key={tick}>
                     <line x1={chart.pad.left} y1={chart.y(tick)} x2={chart.width - chart.pad.right} y2={chart.y(tick)} stroke="var(--border)" strokeDasharray="1 3" />
@@ -495,7 +495,7 @@ function Row({ label, value, tone, strong }: { label: string; value: React.React
   )
 }
 
-/** A card's small OVR chip, used where a list needs one number and no card. */
+/** A card's small rating chip, used where a list needs one number and no card. */
 export function OvrChip({ ovr }: { ovr: number }) {
   return <span className="grid size-7 place-items-center border border-amber/40 bg-amber/10 font-mono text-[11px] tabular-nums text-amber">{ovr}</span>
 }

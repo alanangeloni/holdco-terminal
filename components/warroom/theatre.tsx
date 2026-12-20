@@ -152,7 +152,7 @@ export function Deployment({ book, currency, holdcoWide }: { book: Book; currenc
     <OpsPanel
       code="CAP"
       title="Capital deployment"
-      sub={`call dated ${status.callDate || "—"}`}
+      sub={`decision dated ${status.callDate || "—"}`}
       tone={status.pressure !== null && status.pressure > 1 ? "critical" : "neutral"}
       action={<OpsLink href={holdcoWide ? "/capital" : `/companies/${book.capital.priorityCompanyId ?? ""}`} tone="amber">Allocation</OpsLink>}
       power
@@ -170,7 +170,7 @@ export function Deployment({ book, currency, holdcoWide }: { book: Book; currenc
         />
       </ReadoutStrip>
       <div className="mt-2 grid gap-1">
-        <SectionRule right={<span className="font-mono text-[9px] text-muted-foreground">{status.openAsks} open</span>}>Queued</SectionRule>
+        <SectionRule right={<span className="font-mono text-[9px] text-muted-foreground">{status.openAsks} open</span>}>Requests in order</SectionRule>
         {leader ? (
           <div className="border border-border/70 bg-background/40 p-1.5">
             <div className="flex items-baseline justify-between gap-2">
@@ -183,14 +183,14 @@ export function Deployment({ book, currency, holdcoWide }: { book: Book; currenc
               {leader.company?.name ?? "Holdco"} · {RECOMMENDATION_LABEL[leader.ask.recommendation]}
             </div>
             <div className="mt-1">
-              <ConvictionMeter value={leader.conviction} label="Top conviction" />
+              <ConvictionMeter value={leader.conviction} label="Highest-Conviction Allocation" />
             </div>
           </div>
         ) : (
-          <p className="px-1 py-2 text-[11px] text-muted-foreground">No open ask. The next dollar is uncommitted.</p>
+          <p className="px-1 py-2 text-[11px] text-muted-foreground">No open request. Deployable capital is uncommitted.</p>
         )}
         <DataRow label="#1 priority" value={status.priorityName ?? "None set"} tone="warn" />
-        <p className="mt-1 border-l border-amber/40 pl-2 text-[11px] text-muted-foreground">{status.callNote || "No call note recorded."}</p>
+        <p className="mt-1 border-l border-amber/40 pl-2 text-[11px] text-muted-foreground">{status.callNote || "No allocation decision recorded."}</p>
         {pressure !== null ? <Track value={pressure} tone={pressure > 100 ? "down" : "warn"} label="Requested against dry powder" /> : null}
       </div>
     </OpsPanel>
@@ -240,8 +240,8 @@ interface OpsState {
 }
 
 /**
- * The unit-status board: agents and people as operators with a mission and a
- * state. It reads the same server routes the command center does, so a scoped
+ * The unit-status board: agents and people as operators with a current item and a
+ * state. It reads the same server routes the operations board does, so a scoped
  * session gets its own slice and never the wider roster.
  */
 export function AgentOps({ compact = false }: { compact?: boolean }) {
@@ -261,7 +261,7 @@ export function AgentOps({ compact = false }: { compact?: boolean }) {
         setState({ tasks: taskBody.tasks ?? [], actors: actorBody.actors ?? [] })
       })
       .catch(() => {
-        // The rest of the desk keeps working when the command center is down.
+        // The rest of the desk keeps working when the operations board is down.
       })
     return () => {
       cancelled = true

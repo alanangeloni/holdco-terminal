@@ -9,13 +9,13 @@ import { DealBoard, type DealCard } from "./deal-board"
 import { IncubationLab, type IncubationCard } from "./incubation-lab"
 
 /**
- * The M&A and incubation desk.
+ * The M&A pipeline and new-builds desk.
  *
- * Two tabs over one server payload: the acquisition pipeline and the incubation lab.
+ * Two tabs over one server payload: the acquisition pipeline and the new-build programme.
  * Both are holdco-level books, so the page is gated on the server and every
  * `/api/deals/*` route refuses a company member before reading a row.
  *
- * The tabs are `Deal flow` and `Studio` rather than letters, because the rail already
+ * The tabs are `Deal flow` and `New Builds` rather than letters, because the rail already
  * carries `M&A` as the desk's own code and a second letter would be one too many.
  */
 
@@ -118,7 +118,7 @@ export function DealsDesk() {
   if (deals.error) {
     return (
       <div>
-        <PageHead kicker="M&A and incubation" title="Deals" job="What the holdco buys, and what it builds." />
+        <PageHead kicker="M&A Pipeline & New Builds" title="M&A Pipeline & New Builds" job="What the holdco acquires, and what it builds." />
         <div className="p-3">
           <Panel title="Not available">
             <Empty>{deals.error}</Empty>
@@ -131,10 +131,10 @@ export function DealsDesk() {
   if (!payload) {
     return (
       <div>
-        <PageHead kicker="M&A and incubation" title="Deals" job="What the holdco buys, and what it builds." />
+        <PageHead kicker="M&A Pipeline & New Builds" title="M&A Pipeline & New Builds" job="What the holdco acquires, and what it builds." />
         <div className="p-3">
           <Panel title="Reading the pipeline">
-            <Empty>Reading the acquisition pipeline and the incubation lab.</Empty>
+            <Empty>Reading the acquisition pipeline and the new-build programme.</Empty>
           </Panel>
         </div>
       </div>
@@ -152,10 +152,10 @@ export function DealsDesk() {
   return (
     <div>
       <PageHead
-        kicker="M&A & incubation engine"
-        title="Deals"
-        job="A niche-SaaS pipeline with a price discipline, and a studio that earns its next stage."
-        lede="Both tabs read one server payload and are held to the same hurdles the capital desk uses. Drag a card one stage at a time; the rule is enforced on the server as well."
+        kicker="M&A pipeline & new builds"
+        title="M&A Pipeline & New Builds"
+        job="A niche software pipeline with a price discipline, and a new-build programme that earns its next stage."
+        lede="Both tabs read one server payload and are held to the same hurdle rates the capital desk uses. Drag a card one stage at a time; the rule is enforced on the server as well."
         meta={
           <>
             <span>{live.length} live targets</span>
@@ -169,7 +169,7 @@ export function DealsDesk() {
             </span>
           </>
         }
-        actions={<SegTabs options={[{ value: "acquisitions", label: "Deal flow", count: payload.deals.length }, { value: "incubations", label: "Studio", count: payload.incubations.length }]} value={tab} onChange={setTab} />}
+        actions={<SegTabs options={[{ value: "acquisitions", label: "Deal flow", count: payload.deals.length }, { value: "incubations", label: "New Builds", count: payload.incubations.length }]} value={tab} onChange={setTab} />}
       />
 
       <div className="grid gap-2 p-2 lg:p-3">
@@ -187,7 +187,7 @@ export function DealsDesk() {
           <Stat label="In diligence or beyond" value={String(inDiligence.length)} sub="diligence, LOI, closing" />
           <Stat label="Asking price" value={<span className="font-mono tabular-nums">{compactMoney(pipelineValue)}</span>} sub="across the live pipeline" />
           <Stat label="Live theses" value={String(liveTheses.length)} sub={`${payload.incubations.filter((row) => row.stage === "sunset").length} sunset`} />
-          <Stat label="Studio capital" value={<span className="font-mono tabular-nums">{compactMoney(studioSpent)}</span>} sub={`of ${compactMoney(studioCap)} committed`} />
+          <Stat label="New-Build Capital" value={<span className="font-mono tabular-nums">{compactMoney(studioSpent)}</span>} sub={`of ${compactMoney(studioCap)} committed`} />
           <Stat label="Graduated" value={String(graduated)} sub="spun out to operating companies" />
         </StatStrip>
 
@@ -212,7 +212,7 @@ export function DealsDesk() {
         )}
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-[9.5px] text-muted-foreground">
-          <span>The pipeline and the lab are holdco books.</span>
+          <span>The pipeline and the new-build programme are holdco books.</span>
           <span>·</span>
           <span>Every route behind this desk answers 403 to a company member, and the page refuses them before it renders.</span>
         </div>

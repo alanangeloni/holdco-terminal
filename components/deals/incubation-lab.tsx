@@ -22,16 +22,16 @@ import { BurnGauge, Field } from "@/components/capital/kit"
 import { DragBoard } from "./drag-board"
 
 /**
- * Tab B — the incubation lab.
+ * Tab B — the new-build programme.
  *
- * A stage-gated board for the studio. Every thesis carries the thing that decides it:
+ * A stage-gated board for new builds. Every new build carries the thing that decides it:
  * the cap it was given against what it has spent, the traction it has earned, and the
  * kill criterion it agreed to be judged by. The burn gauge turns amber past 75% and
  * red past 95%, so a thesis that is running out of room says so before it is asked for
- * more money.
+ * more capital.
  *
  * Graduation is a one-click flow that records the spin-out and points at the Books
- * layer, where the company's own set of books is opened. The studio does not open a
+ * layer, where the company's own set of books is opened. A new build does not open a
  * second kind of company.
  */
 
@@ -78,7 +78,7 @@ export function IncubationLab({
 
   return (
     <Panel
-      title="Incubation lab"
+      title="New Builds"
       sub={`${live.length} live · ${compactMoney(deployed)} spent of ${compactMoney(caps)} committed · ${compactMoney(mrr)} weekly MRR`}
       action={
         <Button
@@ -89,7 +89,7 @@ export function IncubationLab({
             setOpenId(null)
           }}
         >
-          New thesis
+          New build
         </Button>
       }
     >
@@ -223,7 +223,7 @@ function IncubationDrawer({
     <Sheet open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-xl">
         <SheetHeader className="border-b border-border px-4 py-3">
-          <SheetTitle className="text-sm">{creating ? "New incubation thesis" : merged.name || "Thesis"}</SheetTitle>
+          <SheetTitle className="text-sm">{creating ? "New build" : merged.name || "New build"}</SheetTitle>
           <SheetDescription className="font-mono text-[10px] text-muted-foreground">
             {creating ? "A thesis, a lead, and the criterion that would kill it." : merged.thesis}
           </SheetDescription>
@@ -245,7 +245,7 @@ function IncubationDrawer({
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="Thesis name">
+            <Field label="New build name">
               <Input value={String(form.name ?? "")} onChange={(event) => set("name", event.target.value)} className="h-8 font-mono text-xs" placeholder="Yield Ledger" />
             </Field>
             <Field label="Lead">

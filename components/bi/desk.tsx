@@ -15,11 +15,11 @@ import type { BiConversation, BiPin, ChartSpec, ResultTable } from "@/lib/bi/typ
 /**
  * The BI desk.
  *
- * A chat surface over the terminal's own book. The analyst streams an answer, the
+ * A chat surface over the terminal's own records. The analyst streams an answer, the
  * charts it draws arrive as validated specs, and every figure in the prose is
  * repeated under the answer with the page it came from.
  *
- * The desk never reads the book itself: every figure comes from /api/bi/chat,
+ * The desk never reads the records itself: every figure comes from /api/bi/chat,
  * which runs the typed tool layer against the caller's wall. That is why a
  * member's desk answers only about their own companies.
  */
@@ -162,7 +162,7 @@ export function BiDesk({
   const pinnedIds = useMemo(() => new Set(pins.map((pin) => pin.chart.id)), [pins])
   const basicMode = desk.mode === "fallback"
   // The wall the desk answers behind, stated plainly rather than guessed at. A
-  // signed-out visitor gets the seeded book to look at but no answer, so the footer
+  // signed-out visitor gets the seeded portfolio to look at but no answer, so the footer
   // says that instead of claiming a scope it cannot serve.
   const scopeLabel = !scope.signedIn
     ? "sign in to ask"
@@ -288,7 +288,7 @@ export function BiDesk({
               {desk.thinking ? (
                 <div className="flex items-center gap-2 px-1 font-mono text-[10px] text-muted-foreground">
                   <StatusPip tone="warn" live label="Thinking" />
-                  reading the book…
+                  reading the portfolio…
                 </div>
               ) : null}
               {desk.error ? (
@@ -366,7 +366,7 @@ export function BiDesk({
                 )}
               </form>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[9px] text-muted-foreground">
-                <span>answers only from the book</span>
+                <span>answers only from the portfolio</span>
                 <span>·</span>
                 <span>{scopeLabel}</span>
                 <span className="ml-auto">read only</span>
@@ -468,8 +468,8 @@ function TurnView({
         </div>
         <div className="mt-1 text-[12px] leading-relaxed">{turn.body}</div>
         <div className="mt-1 font-mono text-[9.5px] text-muted-foreground">
-          The wall is enforced from your account, not from the question. A holdco owner or admin sees the wider book; ask one of them, or
-          rephrase about a company in your scope.
+          The wall is enforced from your account, not from the question. A holdco owner or admin sees the wider portfolio; ask one of them,
+          or rephrase about a company in your scope.
         </div>
       </div>
     )

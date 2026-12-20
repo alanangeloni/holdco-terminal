@@ -18,6 +18,11 @@ import { todayISO } from "@/lib/format"
  * clock, how many agents are live, the portfolio pulse with its deltas, the desk's
  * own progression, and the Lock-In switch.
  *
+ * The scope reading is the one figure whose meaning changes with the scope, so it is
+ * labelled for what it is: `NAV` is Total HoldCo NAV marked to market across every
+ * sleeve, and `EQUITY` is a single company's own book equity. A company member never
+ * receives the holdco total, and an unread mark prints a dash rather than a zero.
+ *
  * Every figure is from `/api/ops/hud`, which is settled from the session on the
  * server. A company member's bar reads their own company, and never the holdco
  * rollup.
@@ -92,7 +97,14 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
   const currency = "USD"
 
   const pulse = payload?.pulse
-  const netWorth = deltaChip(pulse?.netWorthDelta ?? null)
+  // HoldCo scope reads Total HoldCo NAV (mark-to-market); a company scope reads that
+  // company's own book equity. The two are never mixed: an unread mark prints a dash.
+  const scopeLabel = payload?.holdcoWide ? "NAV" : "EQUITY"
+  const scopeValue = payload?.holdcoWide ? pulse?.holdcoNav ?? null : pulse ? pulse.bookEquity : null
+  const scopeDelta = deltaChip(payload?.holdcoWide ? pulse?.holdcoNavDelta ?? null : pulse?.bookEquityDelta ?? null)
+  const scopeTitle = payload?.holdcoWide
+    ? "Total HoldCo NAV: every sleeve marked to market at the holdco's own share, less HoldCo debt. Change is against the prior recorded mark."
+    : "Shareholders' equity on the books of the companies in this scope, and its month-over-month change. This is book equity, not a mark-to-market total."
   const cash = deltaChip(pulse?.cashDelta ?? null)
   const netIncome = deltaChip(pulse?.netIncomeDelta ?? null)
   const rank = rankFor(hud.operator.xp)
@@ -163,12 +175,12 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
 
         <span className="hidden h-4 w-px self-center bg-border lg:block" />
 
-        {/* The pulse. Net worth, cash, monthly net income, each with its own delta. */}
+        {/* The pulse. Scope reading, cash, monthly net income, each with its own delta. */}
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="flex items-baseline gap-1" title="Balance-sheet equity across the companies in scope, and its month-over-month change.">
-            <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">NW</span>
-            <span className="tabular-nums text-foreground">{compactMoney(pulse?.netWorth ?? 0, currency)}</span>
-            <Delta tone={netWorth.tone}>{netWorth.text}</Delta>
+          <span className="flex items-baseline gap-1" title={scopeTitle}>
+            <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">{scopeLabel}</span>
+            <span className="tabular-nums text-foreground">{scopeValue === null ? "—" : compactMoney(scopeValue, currency)}</span>
+            <Delta tone={scopeDelta.tone}>{scopeDelta.text}</Delta>
           </span>
           <span className="flex items-baseline gap-1" title="Closing cash across the companies in scope, and its month-over-month change.">
             <span className="text-[8.5px] tracking-[0.18em] text-muted-foreground uppercase">Cash</span>
@@ -250,7 +262,7 @@ export function TelemetryBar({ onOpenShortcuts }: { onOpenShortcuts: () => void 
             ))}
           </ul>
           <p className="mt-1 font-mono text-[9px] text-muted-foreground">
-            Portfolio health is computed from the records on the book and the board. Nothing on this bar is a sample: every count
+            Portfolio health is computed from the records on the close and the board. Nothing on this bar is a sample: every count
             opens the record it came from.
           </p>
         </div>
